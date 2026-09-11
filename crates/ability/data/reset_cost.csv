@@ -1,0 +1,9 @@
+ability_grade,locked_count,fame_cost
+rare,0,100
+epic,0,200
+unique,0,1500
+unique,1,3000
+unique,2,5500
+legendary,0,8000
+legendary,1,11000
+legendary,2,16000

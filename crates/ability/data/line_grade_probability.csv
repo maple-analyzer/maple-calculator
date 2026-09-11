@@ -1,0 +1,10 @@
+ability_grade,line,rare,epic,unique,legendary
+epic,1,,100.00,,
+epic,2,100.00,,,
+epic,3,100.00,,,
+unique,1,,,100.00,
+unique,2,70.00,30.00,,
+unique,3,70.00,30.00,,
+legendary,1,,,,100.00
+legendary,2,,85.00,15.00,
+legendary,3,,85.00,15.00,

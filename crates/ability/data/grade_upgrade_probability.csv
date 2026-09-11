@@ -1,0 +1,4 @@
+from_grade,to_grade,probability
+rare,epic,100.00
+epic,unique,2.00
+unique,legendary,1.00
