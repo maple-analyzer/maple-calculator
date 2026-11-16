@@ -9,23 +9,22 @@ just weights    →   uv run python tools/…           →   regenerates data/o
 ```
 
 `main.py` loads `data/*.csv`, evaluates the three stages from [model.md](model.md) for
-**every** option under every reset type, writes `table.md` for the options selected in
+**every** option under each (goal, reset type) in `TABLES`, writes `table.md` for the options selected in
 [option-selection.md](option-selection.md), and rewrites the README results block
 ([readme-results.md](readme-results.md)). It prints one line per file written.
 
 ## `table.md` layout
 
-One section per **(goal, reset type, currency)**: goals in `ACCEPTED_GRADES` order, then
-reset types in CSV order, then the currencies `reset_cost.csv` makes available, in column
-order. A currency is a section, never a
-column. Each section holds one table per cost mode:
+One section per entry of **`TABLES`** — a (goal, reset type) pair — in that order. A cell
+holds every currency the reset charges, joined as `fame/meso` in `reset_cost.csv` column
+order. Each section holds one table per cost mode:
 
 ```markdown
 # 어빌리티 옵션별 기대 비용
 
 <header: ability grade, goals and their grades, what the ranges mean>
 
-## 유니크 이상 · 재설정 · 명성치
+## 레/유/유 · 재설정
 
 잠글 수 있는 옵션 수: 2번 줄 <n>개, 3번 줄 <n>개
 
@@ -37,16 +36,13 @@ column. Each section holds one table per cost mode:
 
 ### 반값 이벤트
 
-<same table at the event multiplier, or the note "반값 이벤트 적용 여부가 아직 공지되지 않았습니다.">
+<same table at the event multipliers>
 
-## 유니크 이상 · 고급 재설정 · 명성치
-...
-
-## 레전드리 · 재설정 · 명성치
+## 레/레/레 · 고급 재설정
 ...
 ```
 
-Section titles come from display maps in `main.py` (`RESET_TYPE_NAMES`, `CURRENCY_NAMES`);
+Section titles come from `GOALS` and the display map `RESET_TYPE_NAMES` in `main.py`;
 a key missing from a map is an error, not an English heading.
 
 Rules:
@@ -62,24 +58,22 @@ Rules:
 - Values are whole units of their currency, thousands-separated. (The README uses 만 / 억 —
   [readme-results.md](readme-results.md).)
 - **No cross-section comparison** ([problem.md](problem.md#reset-type-and-currency)).
+- `TABLES` naming a reset type absent from the CSVs is an error.
 
 ## Cost modes
 
 `reset_cost.csv` holds the list price (정가). The 반값 이벤트 is a multiplier on the cost,
-given **per (reset type, currency)** in `EVENT_MULTIPLIER` in `main.py` — an event may cover
-one pair and not another. A pair the CSV makes available but `EVENT_MULTIPLIER` does not
-mention is an error, never a silent `1.0`.
-
-**`None` means unannounced**, not `1.0` or `0.5`: that section shows its 정가 table and a
-one-line note in place of the event table, because a guessed number would look exactly like
-a real one.
+given **per (reset type, currency)** in `EVENT_MULTIPLIER` in `main.py` — the 2026 event
+halves fame on both reset types and leaves `advanced`'s meso at `1.0` (user, 2026-11-16). A
+currency the CSV prices but `EVENT_MULTIPLIER` does not mention is an error, never a silent
+`1.0`.
 
 ## Parameters used for the table
 
 | parameter | value in `table.md` | why |
 | --- | --- | --- |
 | ability grade | `legendary` | project scope |
-| reset types | every `reset_type` in the CSVs | [domain.md §1](domain.md#1-structure-of-an-ability) |
-| currencies | every non-blank `*_cost` column per reset type | [domain.md §4](domain.md#4-cost) |
-| goals (accepted grades for the non-first lines) | 유니크 이상 `{unique, legendary}`, 레전드리 `{legendary}` | [problem.md](problem.md#target-grade-set) |
+| (goal, reset type) | `TABLES`: 레/유/유 · `normal`, 레/레/레 · `advanced` | [problem.md](problem.md#reset-type-and-currency) |
+| currencies | every non-blank `*_cost` column of the reset type, together | [domain.md §4](domain.md#4-cost) |
+| goals (accepted grades per line) | `GOALS` | [problem.md](problem.md#target-grade-set) |
 | locked option types (stages 2, 3) | every admissible choice, reduced to min/max | [model.md](model.md#the-locked-types-are-a-range-not-a-constant) |

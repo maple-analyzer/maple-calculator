@@ -1,7 +1,7 @@
 """Expected cost of rolling a target ability option.
 
 Reads the disclosure data in `data/`, evaluates the three stages specified in
-`docs/model.md` for every reset type and currency, and writes `table.md` plus the README
+`docs/model.md` for every (goal, reset type) in `TABLES`, and writes `table.md` plus the README
 results block. See `docs/output.md` and `docs/readme-results.md` for the output contract.
 
 Nothing about the game is hardcoded: option weights, per-line grade distributions, the
@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import strategy
+
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 OUT = ROOT / "table.md"
@@ -27,26 +29,34 @@ SELECTION = ROOT / "docs" / "option-selection.md"
 # --- Parameters for the generated table (not game data; see docs/output.md) ---------------
 
 ABILITY_GRADE = "legendary"
-# Target goal for the non-first lines: display name -> accepted grades. One table set per goal.
-ACCEPTED_GRADES = {"유니크 이상": ("unique", "legendary"), "레전드리": ("legendary",)}
-FIRST_LINE = 1  # the line every stage rerolls and never locks
+# A goal names the accepted grades of every line, in line order (line 1 first).
+GOALS = {
+    "레/유/유": (("legendary",), ("unique",), ("unique",)),
+    "레/레/레": (("legendary",), ("legendary",), ("legendary",)),
+}
+# The tables to render: (goal, reset type). A display decision, not a derivation.
+TABLES = (("레/유/유", "normal"), ("레/레/레", "advanced"))
+FIRST_LINE = 1  # the line the stage tables reroll and never lock
 
-# Cost multiplier per (reset type, currency); None = the event's coverage is unannounced.
+# Cost multiplier per (reset type, currency) during the 반값 이벤트.
 LIST_PRICE = "정가"
 EVENT = "반값 이벤트"
 EVENT_MULTIPLIER = {
     ("normal", "fame"): 0.5,
-    ("advanced", "fame"): None,
-    ("advanced", "meso"): None,
+    ("advanced", "fame"): 0.5,
+    ("advanced", "meso"): 1.0,
 }
+# Meso value of one unit of each currency, used only to rank strategies that charge both.
+# User's valuation (2026-11-16): 5,000 fame traded for 2.5M meso during the last event.
+MESO_VALUE = {"meso": 1.0, "fame": 500.0}
 
 # Display text only.
 RESET_TYPE_NAMES = {"normal": "재설정", "advanced": "고급 재설정"}
-CURRENCY_NAMES = {"fame": "명성치", "meso": "메소"}
 README_UNITS = {
     "fame": ("만", 4, 0),
     "meso": ("억", 8, 1),
 }  # unit, power of ten, decimals
+RANGE_DASH = " – "
 
 ID_COLUMNS = ("option_key", "option_ko")
 COST_SUFFIX = "_cost"
@@ -82,6 +92,22 @@ class Chart:
         if unknown:
             raise ValueError(f"unknown grade(s): {sorted(unknown)}")
         return np.array([g in accepted for g in self.grades], dtype=float)
+
+    def goal_masks(self, goal: str) -> dict[int, np.ndarray]:
+        """Accepted-grade mask per line for a goal in `GOALS`."""
+        grades = GOALS[goal]
+        if len(grades) != len(self.lines):
+            raise ValueError(
+                f"goal {goal!r} names {len(grades)} lines, chart has {self.lines}"
+            )
+        return {line: self.grade_mask(g) for line, g in zip(self.lines, grades)}
+
+    def stage_grades(self, goal: str) -> tuple[str, ...]:
+        """The one accepted grade set the stage tables apply to every non-first line."""
+        sets = {g for line, g in zip(self.lines, GOALS[goal]) if line != FIRST_LINE}
+        if len(sets) != 1:
+            raise ValueError(f"goal {goal!r} differs between non-first lines: {sets}")
+        return sets.pop()
 
     def index_of(self, keys: tuple[str, ...]) -> list[int]:
         lookup = {k: i for i, k in enumerate(self.keys)}
@@ -160,7 +186,7 @@ def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
     for column in currencies:
         values = costs[column]
         if values.isna().all():
-            continue  # blank = this reset type cannot be paid in this currency
+            continue  # blank = this reset type does not charge this currency
         if values.isna().any():
             raise ValueError(
                 f"{column} is priced for only some lock counts of {reset_type!r}"
@@ -390,23 +416,43 @@ def evaluate(chart: Chart, accepted_grades: tuple[str, ...]) -> list[Stage]:
     ]
 
 
-def load_selection(path: Path = SELECTION) -> list[tuple[str, tuple[str, ...]]]:
-    """The curated rows from docs/option-selection.md: (label, option_keys)."""
-    parts = path.read_text(encoding="utf-8").split("\n## Rows\n", 1)
+def _doc_table(path: Path, section: str, columns: list[str]) -> list[list[str]]:
+    """Cells of the one Markdown table under `## {section}` in `path`."""
+    parts = path.read_text(encoding="utf-8").split(f"\n## {section}\n", 1)
     if len(parts) != 2:
-        raise ValueError(f"{path.name} has no '## Rows' section")
+        raise ValueError(f"{path.name} has no '## {section}' section")
     table = [
         ln for ln in parts[1].split("\n## ", 1)[0].splitlines() if ln.startswith("|")
     ]
     header, _, *entries = table
-    if [c.strip() for c in header.strip("|").split("|")] != ["label", "option_key"]:
-        raise ValueError(f"{path.name} rows table must have columns label, option_key")
-    rows = []
-    for entry in entries:
-        label, keys = (c.strip() for c in entry.strip().strip("|").split("|"))
-        rows.append((label, tuple(k.strip().strip("`") for k in keys.split(","))))
-    if not rows:
-        raise ValueError(f"{path.name} selects no options")
+    if [c.strip() for c in header.strip("|").split("|")] != columns:
+        raise ValueError(f"{path.name} {section} table must have columns {columns}")
+    if not entries:
+        raise ValueError(f"{path.name} {section} table is empty")
+    return [[c.strip() for c in e.strip().strip("|").split("|")] for e in entries]
+
+
+def _keys(cell: str) -> tuple[str, ...]:
+    return tuple(k.strip().strip("`") for k in cell.split(","))
+
+
+def load_selection(path: Path = SELECTION) -> list[tuple[str, tuple[str, ...]]]:
+    """The curated rows from docs/option-selection.md: (label, option_keys)."""
+    return [
+        (label, _keys(keys))
+        for label, keys in _doc_table(path, "Rows", ["label", "option_key"])
+    ]
+
+
+def load_combinations(path: Path = SELECTION) -> list[tuple[str, tuple[str, ...]]]:
+    """The curated target sets from docs/option-selection.md: (goal, option_keys)."""
+    rows = [
+        (goal, _keys(keys))
+        for goal, keys in _doc_table(path, "Combinations", ["goal", "option_key"])
+    ]
+    unknown = [goal for goal, _ in rows if goal not in dict(TABLES)]
+    if unknown:
+        raise ValueError(f"combinations name goals without a table: {unknown}")
     return rows
 
 
@@ -425,10 +471,8 @@ def select(chart: Chart, stages: list[Stage], selection) -> list[tuple[str, int]
     return rows
 
 
-def format_value(cost: float, p: float, currency: str, compact: bool) -> str:
+def format_cost(cost: float, p: float, currency: str, compact: bool) -> str:
     """Expected cost as a full integer, or in the README's 만 / 억 units when `compact`."""
-    if p <= 0:
-        return "—"
     if not compact:
         return f"{round(cost / p):,}"
     unit, power, decimals = README_UNITS[currency]
@@ -436,14 +480,41 @@ def format_value(cost: float, p: float, currency: str, compact: bool) -> str:
     return f"{scaled.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP):,}{unit}"
 
 
-def section_title(goal: str, chart: Chart, currency: str) -> str:
-    return f"{goal} · {RESET_TYPE_NAMES[chart.reset_type]} · {CURRENCY_NAMES[currency]}"
+def format_bundle(prices: dict[str, float], p: float, compact: bool) -> str:
+    """Every currency one reset charges, joined as `fame/meso`; `—` when unreachable."""
+    if p <= 0:
+        return "—"
+    return "/".join(format_cost(c, p, cur, compact) for cur, c in prices.items())
+
+
+def prices(chart: Chart, locks: int, multiplier: dict[str, float]) -> dict[str, float]:
+    """What one reset with `locks` locked lines charges, per currency."""
+    return {cur: chart.cost[cur][locks] * multiplier[cur] for cur in chart.cost}
+
+
+def price_table(
+    chart: Chart, multiplier: dict[str, float]
+) -> dict[int, dict[str, float]]:
+    """Locked line count -> currency -> price per reset."""
+    counts = next(iter(chart.cost.values()))
+    return {k: prices(chart, k, multiplier) for k in counts}
+
+
+def event_multiplier(chart: Chart) -> dict[str, float]:
+    missing = [c for c in chart.cost if (chart.reset_type, c) not in EVENT_MULTIPLIER]
+    if missing:
+        raise ValueError(f"no {EVENT} multiplier for {chart.reset_type!r}: {missing}")
+    return {c: EVENT_MULTIPLIER[(chart.reset_type, c)] for c in chart.cost}
+
+
+def section_title(goal: str, chart: Chart) -> str:
+    return f"{goal} · {RESET_TYPE_NAMES[chart.reset_type]}"
 
 
 def stage_table(
-    chart, stages, rows, currency: str, multiplier: float, compact: bool
+    chart, stages, rows, multiplier: dict[str, float], compact: bool
 ) -> list[str]:
-    """One Markdown table; a range is two columns in table.md and one `최선~최악` cell in README."""
+    """One Markdown table; a range is two columns in table.md and one cell in README."""
     header = ["옵션"]
     for s in stages:
         if s.ranged and not compact:
@@ -457,12 +528,12 @@ def stage_table(
     for label, i in rows:
         cells = [label]
         for s in stages:
-            price = chart.cost[currency][s.locks] * multiplier
+            bundle = prices(chart, s.locks, multiplier)
             best, worst = (
-                format_value(price, p[i], currency, compact) for p in (s.best, s.worst)
+                format_bundle(bundle, p[i], compact) for p in (s.best, s.worst)
             )
             if compact:
-                cells.append(best if best == worst else f"{best}~{worst}")
+                cells.append(best if best == worst else f"{best}{RANGE_DASH}{worst}")
             else:
                 cells += [best, worst] if s.ranged else [best]
         lines.append("| " + " | ".join(cells) + " |")
@@ -473,60 +544,84 @@ def render_table_md(sections) -> str:
     out = [
         "# 어빌리티 옵션별 기대 비용",
         "",
-        f"- 어빌리티 등급: `{ABILITY_GRADE}` (1번 줄 레전드리)",
-        "- 2·3번 줄 목표: "
+        f"- 어빌리티 등급: `{ABILITY_GRADE}`",
+        "- 목표(줄별 허용 등급): "
         + ", ".join(
-            f"{goal} (`{', '.join(grades)}`)"
-            for goal, grades in ACCEPTED_GRADES.items()
+            f"{goal} (`{' / '.join(','.join(g) for g in grades)}`)"
+            for goal, grades in GOALS.items()
+        ),
+        "- 값이 `a/b`이면 1회에 두 재화를 모두 내는 재설정입니다 (명성치/메소).",
+        "",
+        (
+            "**2·3단계는 범위입니다.** 어떤 옵션을 잠그느냐에 따라 확률이 달라지므로, 잠금 "
+            "조합을 전수 탐색해 최선(가장 싼)과 최악(가장 비싼)을 적었습니다 — "
+            "[docs/model.md](docs/model.md#the-locked-types-are-a-range-not-a-constant). 옵션 목록은 "
+            "[docs/option-selection.md](docs/option-selection.md)를 따릅니다."
         ),
         "",
-        "**2·3단계는 범위입니다.** 어떤 옵션을 잠그느냐에 따라 확률이 달라지므로, 잠금 "
-        "조합을 전수 탐색해 최선(가장 싼)과 최악(가장 비싼)을 적었습니다 — "
-        "[docs/model.md](docs/model.md#the-locked-types-are-a-range-not-a-constant). 옵션 목록은 "
-        "[docs/option-selection.md](docs/option-selection.md)를 따릅니다.",
-        "",
     ]
-    for goal, chart, stages, rows, currency in sections:
+    for goal, chart, stages, rows in sections:
         lockable = ", ".join(
             f"{ln}번 줄 {len(chart.lockable(ln))}개" for ln in chart.other_lines
         )
+        list_price = {c: 1.0 for c in chart.cost}
         out += [
-            f"## {section_title(goal, chart, currency)}",
+            f"## {section_title(goal, chart)}",
             "",
             f"잠글 수 있는 옵션 수: {lockable}",
             "",
-        ]
-        out += [
             f"### {LIST_PRICE}",
             "",
-            *stage_table(chart, stages, rows, currency, 1.0, compact=False),
+            *stage_table(chart, stages, rows, list_price, compact=False),
+            "",
+            f"### {EVENT}",
+            "",
+            *stage_table(chart, stages, rows, event_multiplier(chart), compact=False),
             "",
         ]
-        multiplier = EVENT_MULTIPLIER[(chart.reset_type, currency)]
-        out += [f"### {EVENT}", ""]
-        if multiplier is None:
-            out += [f"{EVENT} 적용 여부가 아직 공지되지 않았습니다.", ""]
-        else:
-            out += [
-                *stage_table(chart, stages, rows, currency, multiplier, compact=False),
-                "",
-            ]
     return "\n".join(out)
+
+
+def combination_table(selection) -> list[str]:
+    """Optimal strategy vs the cheapest fixed stage order, at 반값 이벤트 prices."""
+    labels = {k: label for label, keys in selection for k in keys}
+    charts = dict(load_table_charts())
+    lines = [
+        "| 목표 | 옵션 | 최적 전략 | 고정 순서 최선<br>(단계별 합) |",
+        "| --- | --- | ---: | ---: |",
+    ]
+    for goal, keys in load_combinations():
+        chart = charts[goal]
+        problem = strategy.build(
+            chart, chart.goal_masks(goal), tuple(chart.index_of(keys))
+        )
+        table = price_table(chart, event_multiplier(chart))
+        sol = strategy.solve(problem, table, MESO_VALUE)
+        plan = strategy.best_plan(problem, table, MESO_VALUE, FIRST_LINE)
+        cells = [
+            "—"
+            if x is None
+            else format_bundle(x.spend[strategy.EMPTY], 1.0, compact=True)
+            for x in (sol, None if plan is None else plan[1])
+        ]
+        names = "<br>".join(
+            labels.get(k, chart.names[chart.keys.index(k)]) for k in keys
+        )
+        lines.append(
+            f"| {goal} · {RESET_TYPE_NAMES[chart.reset_type]} | {names} | {cells[0]} | {cells[1]} |"
+        )
+    return lines
 
 
 def render_readme_block(sections) -> str:
     out = []
-    for goal, chart, stages, rows, currency in sections:
-        multiplier = EVENT_MULTIPLIER[(chart.reset_type, currency)]
-        if multiplier is None:
-            mode, multiplier = f"{LIST_PRICE} — {EVENT} 적용 여부 미공지", 1.0
-        else:
-            mode = EVENT
-        out += [f"### {section_title(goal, chart, currency)} ({mode})", ""]
+    for goal, chart, stages, rows in sections:
+        out += [f"### {section_title(goal, chart)}", ""]
         out += [
-            *stage_table(chart, stages, rows, currency, multiplier, compact=True),
+            *stage_table(chart, stages, rows, event_multiplier(chart), compact=True),
             "",
         ]
+    out += ["### 옵션 조합", "", *combination_table(load_selection()), ""]
     return "\n".join(out)
 
 
@@ -540,20 +635,23 @@ def replace_block(text: str, block: str) -> str:
     return text[: i + len(start)] + "\n\n" + block + "\n" + text[j:]
 
 
+def load_table_charts() -> list[tuple[str, Chart]]:
+    """(goal, chart) per entry of `TABLES`; a reset type absent from the CSVs is an error."""
+    known = reset_types()
+    out = []
+    for goal, reset_type in TABLES:
+        if reset_type not in known:
+            raise ValueError(f"TABLES names unknown reset type {reset_type!r}")
+        out.append((goal, load_chart(ABILITY_GRADE, reset_type)))
+    return out
+
+
 def main() -> None:
     selection = load_selection()
-    charts = [load_chart(ABILITY_GRADE, reset_type) for reset_type in reset_types()]
     sections = []
-    for goal, accepted_grades in ACCEPTED_GRADES.items():
-        for chart in charts:
-            stages = evaluate(chart, accepted_grades)
-            rows = select(chart, stages, selection)
-            for currency in chart.cost:
-                if (chart.reset_type, currency) not in EVENT_MULTIPLIER:
-                    raise ValueError(
-                        f"no {EVENT} multiplier entry for {(chart.reset_type, currency)}"
-                    )
-                sections.append((goal, chart, stages, rows, currency))
+    for goal, chart in load_table_charts():
+        stages = evaluate(chart, chart.stage_grades(goal))
+        sections.append((goal, chart, stages, select(chart, stages, selection)))
 
     OUT.write_text(render_table_md(sections), encoding="utf-8")
     README.write_text(

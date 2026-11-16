@@ -1,0 +1,381 @@
+"""Cheapest way to complete a set of target options on one ability.
+
+Specified in docs/strategy.md. A state is what is locked: a set of (line, target position)
+pairs. After every reset the player sees the locked lines plus whatever targets the free
+lines now show, and picks the next lock set from those. The expected cost of the best such
+policy solves a Bellman equation over the (few dozen) states, found here by policy
+iteration: evaluate a policy exactly with one linear solve, improve it greedily, repeat.
+
+This module only computes. It takes a `Chart` and plain dicts; game numbers still come from
+`data/*.csv` through `main.load_chart`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from itertools import chain, combinations, permutations
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from main import Chart
+
+State = frozenset[tuple[int, int]]  # (line, index into `targets`)
+Prices = dict[int, dict[str, float]]  # locked line count -> currency -> price per reset
+
+EMPTY: State = frozenset()
+TIE = 1e-12  # relative margin a new choice must beat to replace the current one
+
+
+def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
+    return np.divide(
+        num, den, out=np.zeros(np.broadcast_shapes(num.shape, den.shape)), where=den > 0
+    )
+
+
+# --- One reset ---------------------------------------------------------------------------
+
+
+def roll_outcomes(
+    chart: Chart, masks: dict[int, np.ndarray], targets: tuple[int, ...], state: State
+) -> dict[State, float]:
+    """P(the free lines show exactly these target hits) for one reset from `state`.
+
+    A hit is (line, target position): a free line showing a not-yet-locked target at a grade
+    that line accepts. Free lines resolve in line order, each excluding the locked options
+    and every option an earlier free line drew (docs/domain.md §3), so the joint is built
+    one free line at a time as an (o, accepted?) pair per line.
+    """
+    q = chart.option
+    n_opt, n_grade = q.shape
+    locked = {line: targets[t] for line, t in state}
+    free = [line for line in chart.lines if line not in locked]
+    excluded = list(locked.values())
+    base = 1.0 - q[excluded].sum(axis=0) if excluded else np.ones(n_grade)
+
+    joint = np.ones(())  # axes: (o, accepted) per free line drawn so far
+    removed = np.zeros(n_grade)  # axes: o per earlier free line, then grade
+    for i, line in enumerate(free):
+        den = base - removed
+        w, m = chart.line_grade[line], masks[line]
+        cond = np.stack(
+            [_safe_div(w * m, den) @ q.T, _safe_div(w * (1 - m), den) @ q.T], axis=-1
+        )  # earlier o's, new o, accepted
+        cond[..., excluded, :] = 0.0
+        for j in range(i):  # the new line cannot repeat an earlier free line's option
+            shape = [1] * (i + 1)
+            shape[j] = shape[i] = n_opt
+            cond = np.where(
+                np.eye(n_opt, dtype=bool).reshape(shape)[..., None], 0.0, cond
+            )
+        for j in range(
+            i
+        ):  # line cond's earlier-o axes up with joint's (o, accepted) pairs
+            cond = np.expand_dims(cond, 2 * j + 1)
+        joint = joint[..., None, None] * cond
+        removed = removed[..., None, :] + q.reshape((1,) * i + (n_opt, n_grade))
+
+    none = len(targets)
+    label = np.full((n_opt, 2), none)
+    for t, o in enumerate(targets):
+        if o not in excluded:
+            label[o, 0] = t  # accepted grade only; axis 1 index 0 is "accepted"
+    code = np.zeros(joint.shape, dtype=int)
+    for i in range(len(free)):
+        shape = [1] * joint.ndim
+        shape[2 * i], shape[2 * i + 1] = n_opt, 2
+        code = code + label.reshape(shape) * (none + 1) ** i
+    mass = np.bincount(
+        code.ravel(), weights=joint.ravel(), minlength=(none + 1) ** len(free)
+    )
+
+    out: dict[State, float] = {}
+    for c in np.flatnonzero(mass):
+        digits = [(c // (none + 1) ** i) % (none + 1) for i in range(len(free))]
+        hits = frozenset((line, int(t)) for line, t in zip(free, digits) if t != none)
+        out[hits] = out.get(hits, 0.0) + float(mass[c])
+    return out
+
+
+# --- The decision problem ----------------------------------------------------------------
+
+
+def placeable(
+    chart: Chart, masks: dict[int, np.ndarray], line: int, option: int
+) -> bool:
+    """Whether `option` can show on `line` at a grade the line accepts."""
+    return bool((chart.line_grade[line] * masks[line] * chart.option[option]).sum() > 0)
+
+
+@dataclass(frozen=True)
+class Problem:
+    chart: Chart
+    masks: dict[int, np.ndarray]
+    targets: tuple[int, ...]
+    lockable_lines: tuple[int, ...]
+    states: tuple[
+        State, ...
+    ]  # every lock set the player could hold, terminal ones included
+    shown: dict[
+        State, list[tuple[State, float]]
+    ]  # non-terminal state -> (locks ∪ hits, P)
+
+    def terminal(self, s: State) -> bool:
+        return len(s) == len(self.targets)
+
+    def options(self, shown: State) -> list[State]:
+        """Next lock sets after seeing `shown`: any subset, keeping only lockable lines.
+
+        Every target on display at once completes the ability whether or not it is
+        locked, so the full set is always on offer when shown.
+        """
+        if self.terminal(shown):
+            return [shown]
+        keep = [h for h in shown if h[0] in self.lockable_lines]
+        return [frozenset(c) for c in _subsets(keep)]
+
+    def completable(self, s: State) -> bool:
+        """The remaining targets can still be matched to distinct free lines."""
+        left = [t for t in range(len(self.targets)) if t not in {t for _, t in s}]
+        free = [line for line in self.chart.lines if line not in {ln for ln, _ in s}]
+        return any(
+            all(
+                placeable(self.chart, self.masks, ln, self.targets[t])
+                for ln, t in zip(lines, left)
+            )
+            for lines in permutations(free, len(left))
+        )
+
+
+def _subsets(items):
+    return chain.from_iterable(combinations(items, r) for r in range(len(items) + 1))
+
+
+def build(
+    chart: Chart,
+    masks: dict[int, np.ndarray],
+    targets: tuple[int, ...],
+    lockable_lines: tuple[int, ...] | None = None,
+) -> Problem:
+    if len(set(targets)) != len(targets):
+        raise ValueError(f"duplicate targets: {targets}")
+    if len(targets) > len(chart.lines):
+        raise ValueError(f"{len(targets)} targets for {len(chart.lines)} lines")
+    lockable_lines = chart.lines if lockable_lines is None else lockable_lines
+
+    states = []
+    for lines in _subsets(chart.lines):
+        for ts in permutations(range(len(targets)), len(lines)):
+            s = frozenset(zip(lines, ts))
+            terminal = len(s) == len(targets)
+            if not terminal and any(ln not in lockable_lines for ln in lines):
+                continue
+            if all(placeable(chart, masks, ln, targets[t]) for ln, t in s):
+                states.append(s)
+    shown = {}
+    for s in states:
+        if len(s) < len(targets):
+            dist = roll_outcomes(chart, masks, targets, s)
+            shown[s] = [(s | hits, p) for hits, p in dist.items()]
+    return Problem(chart, masks, targets, tuple(lockable_lines), tuple(states), shown)
+
+
+# --- Solving -----------------------------------------------------------------------------
+
+Policy = dict[State, dict[State, State]]  # state -> shown -> next lock set
+
+
+@dataclass(frozen=True)
+class Solution:
+    """Remaining expected cost per state under one policy, scalar and per currency."""
+
+    problem: Problem
+    policy: Policy
+    value: dict[State, float]  # meso-equivalent
+    spend: dict[State, dict[str, float]]
+
+    @property
+    def start(self) -> float:
+        return self.value[EMPTY]
+
+
+def scalar_prices(prices: Prices, meso_value: dict[str, float]) -> dict[int, float]:
+    return {
+        k: sum(meso_value[c] * v for c, v in row.items()) for k, row in prices.items()
+    }
+
+
+def _reachable(problem: Problem, policy: Policy) -> set[State]:
+    reach, frontier = {EMPTY}, [EMPTY]
+    while frontier:
+        s = frontier.pop()
+        if problem.terminal(s):
+            continue
+        for shown, _ in problem.shown[s]:
+            nxt = policy[s][shown]
+            if nxt not in reach:
+                reach.add(nxt)
+                frontier.append(nxt)
+    return reach
+
+
+def _solve_linear(
+    problem: Problem,
+    policy: Policy,
+    states: set[State],
+    costs: dict[State, list[float]],
+) -> dict[State, np.ndarray]:
+    """`V = c + P V` on the non-terminal `states`; terminal states cost nothing.
+
+    A policy that can loop forever makes the system singular.
+    """
+    live = [s for s in problem.states if s in states and not problem.terminal(s)]
+    index = {s: i for i, s in enumerate(live)}
+    step = np.eye(len(live))
+    for s in live:
+        for shown, p in problem.shown[s]:
+            nxt = policy[s][shown]
+            if nxt in index:
+                step[index[s], index[nxt]] -= p
+    solved = np.linalg.solve(step, np.array([costs[s] for s in live]))
+    width = solved.shape[1]
+    out = {
+        s: np.zeros(width)
+        for s in problem.states
+        if s in states and problem.terminal(s)
+    }
+    out.update(zip(live, solved))
+    return out
+
+
+def _costs(
+    problem: Problem, prices: Prices, meso_value: dict[str, float]
+) -> dict[State, list[float]]:
+    """Per state: meso-equivalent price of one reset, then the price in each currency."""
+    scalar = scalar_prices(prices, meso_value)
+    return {
+        s: [scalar[len(s)], *prices[len(s)].values()]
+        for s in problem.states
+        if not problem.terminal(s)
+    }
+
+
+def evaluate(
+    problem: Problem, policy: Policy, prices: Prices, meso_value: dict[str, float]
+) -> Solution:
+    """Exact expected cost of a policy over the states it reaches from `EMPTY`."""
+    solved = _solve_linear(
+        problem,
+        policy,
+        _reachable(problem, policy),
+        _costs(problem, prices, meso_value),
+    )
+    currencies = list(next(iter(prices.values())))
+    return Solution(
+        problem,
+        policy,
+        {s: float(v[0]) for s, v in solved.items()},
+        {s: dict(zip(currencies, map(float, v[1:]))) for s, v in solved.items()},
+    )
+
+
+def _initial_policy(problem: Problem) -> Policy:
+    """Lock as much as can still be completed, preferring to keep what is locked.
+
+    From a completable state this grows the lock set with positive probability and never
+    shrinks it, so every state reaches a terminal one: a proper starting policy.
+    """
+    ok = {s: problem.completable(s) for s in problem.states}
+    policy: Policy = {}
+    for s, outcomes in problem.shown.items():
+        policy[s] = {}
+        for shown, _ in outcomes:
+            policy[s][shown] = max(
+                problem.options(shown),
+                key=lambda o: (ok[o], len(o), s <= o, sorted(o)),
+            )
+    return policy
+
+
+def evaluate_everywhere(
+    problem: Problem, policy: Policy, prices: Prices, meso_value: dict[str, float]
+) -> dict[State, float]:
+    """Scalar value of every state under a policy proper everywhere, not only from `EMPTY`."""
+    solved = _solve_linear(
+        problem, policy, set(problem.states), _costs(problem, prices, meso_value)
+    )
+    return {s: float(v[0]) for s, v in solved.items()}
+
+
+def solve(
+    problem: Problem, prices: Prices, meso_value: dict[str, float]
+) -> Solution | None:
+    """The cheapest policy by policy iteration; `None` if the targets cannot all be placed."""
+    if not problem.completable(EMPTY):
+        return None
+    policy = _initial_policy(problem)
+    while True:
+        value = evaluate_everywhere(problem, policy, prices, meso_value)
+        changed = False
+        for s, outcomes in problem.shown.items():
+            for shown, _ in outcomes:
+                current = policy[s][shown]
+                best = min(problem.options(shown), key=lambda o: (value[o], sorted(o)))
+                if value[best] < value[current] - TIE * max(1.0, value[current]):
+                    policy[s][shown] = best
+                    changed = True
+        if not changed:
+            return evaluate(problem, policy, prices, meso_value)
+
+
+# --- Fixed-order plans (the stage tables, chained) ---------------------------------------
+
+
+def plan_policy(
+    problem: Problem, order: tuple[int, ...], first_line: int
+) -> Policy | None:
+    """The stage tables' way of playing, as a policy.
+
+    `order` lists target positions: all but the last go on non-first lines, in that order,
+    each locked the moment it shows on a free non-first line; the last goes on
+    `first_line`. Every other hit is ignored, including a full board shown early, so the
+    expected cost equals the sum of the matching stage costs. `None` if the plan cannot
+    be played under this goal.
+    """
+    *others, last = order
+    if not placeable(problem.chart, problem.masks, first_line, problem.targets[last]):
+        return None
+    if any(
+        not any(
+            placeable(problem.chart, problem.masks, ln, problem.targets[t])
+            for ln in problem.chart.lines
+            if ln != first_line
+        )
+        for t in others
+    ):
+        return None
+    policy: Policy = {}
+    for s, outcomes in problem.shown.items():
+        policy[s] = {}
+        k = len(s)
+        for shown, _ in outcomes:
+            new = shown - s
+            if k < len(others):
+                pick = [h for h in new if h[1] == others[k] and h[0] != first_line]
+            else:
+                pick = [h for h in new if h[1] == last and h[0] == first_line]
+            policy[s][shown] = s | frozenset(pick[:1])
+    return policy
+
+
+def best_plan(
+    problem: Problem, prices: Prices, meso_value: dict[str, float], first_line: int
+) -> tuple[tuple[int, ...], Solution] | None:
+    """The cheapest fixed order; `None` if no order is playable."""
+    found = []
+    for order in permutations(range(len(problem.targets))):
+        policy = plan_policy(problem, order, first_line)
+        if policy is not None:
+            found.append((order, evaluate(problem, policy, prices, meso_value)))
+    return min(found, key=lambda x: x[1].start) if found else None

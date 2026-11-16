@@ -2,7 +2,8 @@
 
 We want, for each option type `T`, the **expected cost of obtaining `T` on a given line at
 a given grade**, by repeatedly resetting a `legendary` ability until it appears — for each
-reset type, in each currency that reset type accepts ([domain.md §4](domain.md#4-cost)).
+reset type, in every currency that reset type charges ([domain.md §4](domain.md#4-cost)).
+For a *set* of options, see [strategy.md](strategy.md).
 
 Every roll is i.i.d. and the player rerolls until success, so for a per-roll success
 probability `p` and a per-roll cost `c`:
@@ -17,18 +18,18 @@ on both.
 
 ## Reset type and currency
 
-Both are **parameters**, and every stage is evaluated for every available
-(reset type, currency) pair:
+The reset type is a **parameter**. One reset charges every currency its row prices, so each
+cell reports all of them together (`fame/meso`):
 
-| reset type | currencies | line 2/3 grade distribution |
+| reset type | currencies charged per reset | line 2/3 grade distribution |
 | --- | --- | --- |
 | `normal` | fame | no `legendary` |
-| `advanced` | fame, meso | includes `legendary` |
+| `advanced` | fame **and** meso | includes `legendary` |
 
-The pairs are independent answers, one table each. **Comparing reset types or currencies
-against each other is out of scope** (user decision, 2026-09-17): `advanced` is meant to be
-the pricier way to chase better lines, and fame and meso have no exchange rate. The project
-reports each pair's table and nothing across them.
+**Comparing reset types against each other is out of scope** (user decision, 2026-09-17).
+Each goal is rendered under the one reset type it is played with (`TABLES` in `main.py`,
+user decision 2026-11-16): 레/유/유 under `normal` (`advanced` is plainly dearer for it),
+레/레/레 under `advanced` (unreachable under `normal`).
 
 One cross-type fact is still used, as a correctness check rather than a comparison: stage 3
 rerolls only line 1, and line 1's row is the same under both reset types
@@ -39,27 +40,26 @@ more option types.
 ## Target grade set
 
 What counts as a hit on lines 2/3 is a parameter, an *accepted grade set* — not an
-`== unique` test. The output uses two goals, one table set each (`ACCEPTED_GRADES` in
-`main.py`): **유니크 이상** `{unique, legendary}` and **레전드리** `{legendary}`.
-Under `normal` lines 2/3 never roll `legendary`, so the 레전드리 goal is unreachable in
-stages 1–2 there. Stage 3 does not use the set, so it is the same under both goals, and an
-option with no `unique` probability gets identical values under both goals in every stage.
+`== unique` test. A goal gives the accepted grades of every line (`GOALS` in `main.py`):
+**레/유/유** `{legendary} / {unique} / {unique}` and **레/레/레** `{legendary}` on all three.
+The stage tables apply the non-first lines' set and require it to be the same on both;
+stage 3 does not use it.
 `epic` is explicitly *not* accepted (the reference sheet's "에픽 + 유니크" columns are
 out of scope).
 
 ## The three stages
 
-Notation: `L1/L2/L3` are the three lines. `c(m, $, k)` is the price of one reset of type
-`m` in currency `$` with `k` locked lines, from `reset_cost.csv`, ability grade `legendary`.
+Notation: `L1/L2/L3` are the three lines. `c(m, k)` is the price of one reset of type
+`m` with `k` locked lines, in every currency it charges, from `reset_cost.csv`, ability grade `legendary`.
 
 They are numbered in the order a player rolls them, which is also the order of increasing
 lock count and increasing price.
 
 | stage | function | Locked | Rerolled | Cost/roll | Success condition |
 | --- | --- | --- | --- | --- | --- |
-| **1단계** | `stage_one` | — | L1, L2, L3 | `c(m, $, 0)` | L2 **or** L3 draws `T` at an accepted grade |
-| **2단계** | `stage_two` | one of L2/L3 | L1 + the other of L2/L3 | `c(m, $, 1)` | the rerolled L2/L3 line draws `T` at an accepted grade |
-| **3단계** | `stage_three` | L2, L3 | L1 | `c(m, $, 2)` | L1 draws `T` (always `legendary`) |
+| **1단계** | `stage_one` | — | L1, L2, L3 | `c(m, 0)` | L2 **or** L3 draws `T` at an accepted grade |
+| **2단계** | `stage_two` | one of L2/L3 | L1 + the other of L2/L3 | `c(m, 1)` | the rerolled L2/L3 line draws `T` at an accepted grade |
+| **3단계** | `stage_three` | L2, L3 | L1 | `c(m, 2)` | L1 draws `T` (always `legendary`) |
 
 ### Why these three
 
@@ -105,8 +105,8 @@ Hardcoding any of the following is a bug:
    the line's grade distribution;
 7. that lines 2 and 3 are interchangeable — they share a row today, not by definition;
 8. the set of reset types — read the `reset_type` values from the CSVs;
-9. which currencies a reset type accepts — a blank cell in `reset_cost.csv` means
-   unavailable, so no `if reset_type == "advanced"` currency test;
+9. which currencies a reset type charges — a blank cell in `reset_cost.csv` means not
+   charged, so no `if reset_type == "advanced"` currency test;
 10. which reset types and currencies a discount event covers — a parameter per
     (reset type, currency), see [output.md](output.md#cost-modes).
 

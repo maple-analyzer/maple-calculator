@@ -38,3 +38,14 @@ the chart says which options are worth rolling for.
 | 크리티컬 확률 % 증가 | `crit_rate` |
 | 공격 속도 1단계 증가 | `attack_speed` |
 | 패시브 스킬 레벨 증가 | `passive_skill_level` |
+
+## Combinations
+
+Target sets for the README's 옵션 조합 table, each solved by [strategy.md](strategy.md) under
+the reset type `TABLES` pairs with its goal. Same shape rules as Rows: one table, keys in
+backticks, comma-separated; a goal must be a key of `GOALS` that `TABLES` renders. Added
+one at a time as the user asks (first: 2026-11-16).
+
+| goal | option_key |
+| --- | --- |
+| 레/레/레 | `passive_skill_level`, `boss_damage`, `abnormal_status_damage` |

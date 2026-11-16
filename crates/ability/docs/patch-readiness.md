@@ -15,7 +15,7 @@ rejects duplicate keys.
 | derived quantity | `normal` | `advanced` | where |
 | --- | --- | --- | --- |
 | which options can sit on, and be locked on, lines 2/3 | 36 — the legendary-only types are impossible there | all 41 | `Chart.lockable` |
-| whether a line 2/3 hit counts | `unique` only, since `legendary` has probability 0 | `unique` or `legendary` | `ACCEPTED_GRADES` mask |
+| whether a line 2/3 hit counts | `unique` only, since `legendary` has probability 0 | `unique` or `legendary` | goal mask (`GOALS`) |
 | whether locking line 2 differs from locking line 3 | no, the rows are identical | no, the rows are identical | `stage_two_range` enumerates both |
 
 The legendary-only types are never named in code; `Chart.lockable` recomputes them from the

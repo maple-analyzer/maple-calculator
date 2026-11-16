@@ -21,21 +21,24 @@ import shutil
 import tempfile
 from dataclasses import replace
 from fractions import Fraction
-from itertools import permutations, product
+from itertools import combinations, permutations, product
 from pathlib import Path
 
 import numpy as np
 
+import strategy as st
 from main import (
-    ACCEPTED_GRADES,
     DATA,
     FIRST_LINE,
+    GOALS,
+    MESO_VALUE,
     Chart,
     load_chart,
+    price_table,
     reset_types,
+    stage_one,
     stage_three,
     stage_three_range,
-    stage_one,
     stage_two,
     stage_two_range,
 )
@@ -49,6 +52,12 @@ PROBES = (
     "passive_skill_level",
 )
 TOLERANCE = 1e-12
+# Accepted grade sets for lines 2/3 exercised by the stage checks, wider than the shipped goals.
+ACCEPTED = {
+    "unique": ("unique",),
+    "unique or better": ("unique", "legendary"),
+    "legendary": ("legendary",),
+}
 
 passed = failed = 0
 
@@ -132,6 +141,91 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
     return p_a, p_b, p_c
 
 
+# --- The strategy model, transcribed literally from docs/strategy.md ---------------------
+
+COMBOS = (
+    ("passive_skill_level", "boss_damage", "abnormal_status_damage"),
+    ("boss_damage", "abnormal_status_damage", "attack"),
+)
+
+
+def brute_roll(chart: Chart, masks, targets, state) -> dict:
+    """P(hit set) for one reset, by walking every (grade, option) of every free line."""
+    q, w = chart.option, chart.line_grade
+    locked = {line: targets[t] for line, t in state}
+    free = [line for line in chart.lines if line not in locked]
+    out: dict = {}
+
+    def d(o, g, excluded):
+        if o in excluded:
+            return 0.0
+        left = 1 - sum(q[e, g] for e in excluded)
+        return q[o, g] / left if left > 0 else 0.0
+
+    def walk(i, excluded, prob, hits):
+        if i == len(free):
+            key = frozenset(hits)
+            out[key] = out.get(key, 0.0) + prob
+            return
+        line = free[i]
+        for g in range(len(chart.grades)):
+            if w[line][g] == 0:
+                continue
+            for o in range(len(chart.keys)):
+                p = d(o, g, excluded)
+                if p == 0:
+                    continue
+                hit = (
+                    [(line, targets.index(o))]
+                    if masks[line][g] and o in targets
+                    else []
+                )
+                walk(i + 1, excluded + [o], prob * w[line][g] * p, hits + hit)
+
+    walk(0, list(locked.values()), 1.0, [])
+    return out
+
+
+def bellman_residual(sol: st.Solution, prices, meso_value) -> float:
+    """max |V(s) - (c(s) + Σ P(shown) · min over next lock sets V)| over every state."""
+    problem = sol.problem
+    full = st.evaluate_everywhere(problem, sol.policy, prices, meso_value)
+    worst = 0.0
+    for s in problem.states:
+        if len(s) == len(problem.targets):
+            continue
+        c = sum(meso_value[cur] * v for cur, v in prices[len(s)].items())
+        total = c
+        for shown, p in problem.shown[s]:
+            if len(shown) == len(problem.targets):
+                continue  # every target on display: done, nothing more to pay
+            keep = [h for h in shown if h[0] in problem.lockable_lines]
+            best = min(
+                full[frozenset(sub)]
+                for r in range(len(keep) + 1)
+                for sub in combinations(keep, r)
+            )
+            total += p * best
+        worst = max(worst, abs(full[s] - total) / full[s])
+    return worst
+
+
+def stage_sum(chart: Chart, masks, targets, order, prices) -> float:
+    """The stage tables chained: a, then b on the other non-first line, then c on line 1."""
+    a, b, c = (targets[t] for t in order)
+    accepted = masks[chart.other_lines[0]]
+    free = chart.other_lines[1]
+    scalar = {
+        k: sum(MESO_VALUE[cur] * v for cur, v in row.items())
+        for k, row in prices.items()
+    }
+    return (
+        scalar[0] / stage_one(chart, accepted)[a]
+        + scalar[1] / stage_two(chart, [a], free, accepted=accepted)[b]
+        + scalar[2] / stage_three(chart, [a, b])[c]
+    )
+
+
 # --- Chart variants ----------------------------------------------------------------------
 
 
@@ -191,9 +285,7 @@ def main() -> None:
         ),
     }
 
-    for (label, chart), (goal, grades) in product(
-        charts.items(), ACCEPTED_GRADES.items()
-    ):
+    for (label, chart), (goal, grades) in product(charts.items(), ACCEPTED.items()):
         print(f"\n{label} — {goal}")
         accepted = chart.grade_mask(grades)
 
@@ -256,7 +348,7 @@ def main() -> None:
             )
             spans[(lk, free)] = np.nanmax(np.where(v > 0, v, np.nan)[:, probes[1]])
         alike = np.allclose(
-            list(spans.values()), list(spans.values())[0], equal_nan=True
+            list(spans.values()), next(iter(spans.values())), equal_nan=True
         )  # nan: unreachable goal
         symmetric = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
         check(
@@ -267,7 +359,74 @@ def main() -> None:
             else f"rows differ -> {len(set(spans.values()))} distinct spans",
         )
 
-    # 5. reset types: loader integrity and the cross-type identity
+    # 5. the strategy: roll distribution, plan = stage sum, optimality
+    for label, chart in charts.items():
+        print(f"\nstrategy — {label}")
+        prices = price_table(chart, {cur: 1.0 for cur in chart.cost})
+        rows_alike = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
+        line_one_certain = chart.line_grade[FIRST_LINE].max() == 1.0
+        sums, gaps, optimal_ok, bellman, mass = 0.0, 0.0, True, 0.0, 0.0
+        roll_gap = 0.0
+        for goal, keys in product(GOALS, COMBOS):
+            masks = chart.goal_masks(goal)
+            targets = tuple(chart.index_of(keys))
+            problem = st.build(chart, masks, targets)
+            mass = max(
+                [mass] + [abs(sum(p for _, p in o) - 1) for o in problem.shown.values()]
+            )
+            for s in problem.shown:
+                if len(s) == 1 or (len(s) == 0 and label.startswith("real")):
+                    if len(s) == 0 and goal != next(iter(GOALS)):
+                        continue  # one start state per chart keeps the brute force fast
+                    want = brute_roll(chart, masks, targets, s)
+                    got = st.roll_outcomes(chart, masks, targets, s)
+                    roll_gap = max(
+                        [roll_gap]
+                        + [
+                            abs(want.get(k, 0) - got.get(k, 0))
+                            for k in set(want) | set(got)
+                        ]
+                    )
+            sol = st.solve(problem, prices, MESO_VALUE)
+            if sol is None:
+                continue
+            bellman = max(bellman, bellman_residual(sol, prices, MESO_VALUE))
+            scalar = sum(MESO_VALUE[c] * v for c, v in sol.spend[st.EMPTY].items())
+            sums = max(sums, abs(scalar - sol.start) / sol.start)
+            for order in permutations(range(len(targets))):
+                policy = st.plan_policy(problem, order, FIRST_LINE)
+                if policy is None:
+                    continue
+                plan = st.evaluate(problem, policy, prices, MESO_VALUE).start
+                optimal_ok &= sol.start <= plan * (1 + TOLERANCE)
+                if rows_alike and line_one_certain:
+                    want = stage_sum(chart, masks, targets, order, prices)
+                    gaps = max(gaps, abs(plan - want) / want)
+        check(
+            "roll distribution matches the brute-force walk",
+            roll_gap < TOLERANCE,
+            f"max Δ = {roll_gap:.2e}",
+        )
+        check("every state's outcomes sum to 1", mass < 1e-12, f"max Δ = {mass:.2e}")
+        if rows_alike and line_one_certain:
+            check(
+                "a fixed-order plan costs exactly the stage tables' sum",
+                gaps < 1e-9,
+                f"max rel Δ = {gaps:.2e}",
+            )
+        check("the optimal policy is no dearer than any fixed order", optimal_ok)
+        check(
+            "the optimal values satisfy the Bellman equation",
+            bellman < 1e-9,
+            f"max rel Δ = {bellman:.2e}",
+        )
+        check(
+            "per-currency spend adds up to the ranked scalar",
+            sums < 1e-9,
+            f"max rel Δ = {sums:.2e}",
+        )
+
+    # 6. reset types: loader integrity and the cross-type identity
     print("\nreset types")
     first_rows = [c.line_grade[FIRST_LINE] for c in real.values()]
     if all(np.array_equal(r, first_rows[0]) for r in first_rows):
@@ -285,7 +444,7 @@ def main() -> None:
             all(np.array_equal(t, threes[0]) for t in threes),
         )
     check(
-        "a currency with a blank price is unavailable, not free",
+        "a blank price means the currency is not charged, not free",
         all(
             all(v > 0 for prices in c.cost.values() for v in prices.values())
             for c in real.values()
@@ -305,7 +464,7 @@ def main() -> None:
         loader_rejects(append_row("reset_cost.csv", "phantom,legendary,0,1,")),
     )
 
-    # 6. exact weights make renormalization unnecessary — checked in exact arithmetic,
+    # 7. exact weights make renormalization unnecessary — checked in exact arithmetic,
     #    not in floating point, since that is the whole point of storing weights
     print("\ndata")
     weights = list(csv.DictReader((DATA / "option_weight.csv").open()))
@@ -325,14 +484,14 @@ def main() -> None:
         f"max Δ = {np.abs(base.option.sum(axis=0) - 1).max():.1e}",
     )
 
-    # 7. no game constant smuggled into the code
+    # 8. no game constant smuggled into the code
     banned = re.compile(
         r"0\.15|0\.85|0\.83|\b85\.|\b83\.|\b15\."
         r"|==\s*[\"'](unique|legendary|normal|advanced|fame|meso)[\"']"
     )
     offenders = [
         f"{p.name}:{i}"
-        for p in (Path("main.py"), Path("check.py"))
+        for p in (Path("main.py"), Path("strategy.py"), Path("check.py"))
         for i, line in enumerate(p.read_text().splitlines(), 1)
         if banned.search(line) and "line2=" not in line and "line3=" not in line
     ]

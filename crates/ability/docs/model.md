@@ -11,20 +11,19 @@ Read [domain.md](domain.md) (mechanics, assumptions A1–A4) and [problem.md](pr
 | `G` | option grades, `{rare, epic, unique, legendary}` | — |
 | `q[o][g]` | P(option `o` \| grade `g`), exact, `Σ_o q[o][g] = 1` | `option_weight.csv` |
 | `m` | reset type, `normal` / `advanced` | parameter |
-| `$` | currency, `fame` / `meso` | parameter |
 | `w[i][g]` | P(line `i` has grade `g`), ability grade `legendary`, reset type `m` | `line_grade_probability.csv` |
 | `G⁺` | accepted grades for lines 2/3, one per goal ([problem.md](problem.md#target-grade-set)) | parameter |
-| `c(k)` | price per reset with `k` locked lines, reset type `m`, currency `$` | `reset_cost.csv` |
+| `c(k)` | price per reset with `k` locked lines, reset type `m`, in every currency it charges | `reset_cost.csv` |
 | `T` | the target option type | parameter |
 | `K` | set of locked option types (possibly empty) | parameter |
 
-Blank cells in the CSVs are `0` — except a blank price, which means the currency is
-unavailable, and that (`m`, `$`) pair is not evaluated at all.
+Blank cells in the CSVs are `0` — except a blank price, which means that currency is not
+charged by reset type `m`.
 
 **Every formula below is for one fixed `m`**, written without the subscript to keep it
-readable: `w` means `w_m`. The option chart `q` has no `m` — both reset types share it. `c`
-is fixed per (`m`, `$`), and `p` does not depend on `$`, so each `p` is computed once per
-reset type and divided into each of that type's prices.
+readable: `w` means `w_m`. The option chart `q` has no `m` — both reset types share it. `c` is
+a bundle (one price per charged currency), and `p` does not depend on the currency, so each
+`p` is computed once per reset type and divided into every currency's price.
 
 ### The exclusion-aware draw
 

@@ -53,10 +53,15 @@ User shorthand, as used in conversation:
 
 `just main` runs `uv run python main.py`, which writes `table.md` — expected cost per
 stage for the options in [docs/option-selection.md](docs/option-selection.md), one section
-per (goal, reset type, currency) — goals 유니크 이상 / 레전드리 on lines 2/3 — at list price and at 반값 이벤트 price (a multiplier per pair,
-`None` while unannounced) — and regenerates the README block between the
-`<!-- results:* -->` markers. Contracts: [docs/output.md](docs/output.md),
-[docs/readme-results.md](docs/readme-results.md).
+per (goal, reset type) in `TABLES` (레/유/유 · 재설정, 레/레/레 · 고급 재설정), every charged
+currency in one cell (`fame/meso`), at list price and at 반값 이벤트 price (a multiplier per
+(reset type, currency)) — and regenerates the README block between the
+`<!-- results:* -->` markers (반값 이벤트 only, plus the 옵션 조합 table). Contracts:
+[docs/output.md](docs/output.md), [docs/readme-results.md](docs/readme-results.md).
+
+`just combo [--goal 레/레/레] <option_key>...` prints the cheapest strategy for a set of
+targets ([docs/strategy.md](docs/strategy.md)). One `advanced` reset charges fame **and**
+meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`.
 
 Reset types differ only in data (line grade rows, prices); every reset type goes through the
 same `load_chart` → stage functions → renderer path. Never branch on a reset type.
@@ -67,7 +72,7 @@ same `load_chart` → stage functions → renderer path. Never branch on a reset
 [docs/model.md](docs/model.md), under every real reset type's chart and three hypothetical
 ones (lines 2/3 rolling legendary, lines 2/3 differing from each other, line 1 no longer
 certain), each under every goal, plus loader checks (duplicate keys, reset type missing from one CSV).
-Run it after touching `main.py` or any CSV. Adding a stage means adding its brute-force
+Run it after touching `main.py`, `strategy.py` or any CSV. Adding a stage means adding its brute-force
 twin there too — that cross-check is the only thing standing between a vectorization slip
 and a silently wrong table.
 

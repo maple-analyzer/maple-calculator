@@ -85,12 +85,12 @@ Price per reset, one column per currency.
 | `reset_type` | str | `normal` / `advanced` |
 | `ability_grade` | str | |
 | `locked_count` | int | 0, 1 or 2 |
-| `fame_cost` | int \| blank | 명성치; blank = this reset cannot be paid in fame |
-| `meso_cost` | int \| blank | 메소; blank = this reset cannot be paid in meso |
+| `fame_cost` | int \| blank | 명성치; blank = this reset does not charge fame |
+| `meso_cost` | int \| blank | 메소; blank = this reset does not charge meso |
 
-Rows absent from the file are impossible in game (locking below `unique`). A blank currency
-cell follows the same convention as a blank option cell — unavailable, not free. Today meso
-is blank on every `normal` row.
+Rows absent from the file are impossible in game (locking below `unique`). A reset charges
+every non-blank currency of its row, all at once. Today meso is blank on every `normal`
+row, so `normal` charges fame only.
 
 Event discounts are not stored here; see [output.md](output.md#cost-modes).
 

@@ -107,9 +107,10 @@ number of locked lines), in one or more **currencies**:
 | 명성치 | `fame` | yes | yes, at a higher price |
 | 메소 | `meso` | no | yes |
 
-The player picks the currency per roll. Fame and meso have no exchange rate in this project,
-so an expected cost is always stated *in one currency* and never summed or compared across
-currencies. Locking is not available below `unique`.
+**One reset charges every currency its row prices** — an `advanced` reset costs fame *and*
+meso (corrected by the user, 2026-11-16; it is not a choice between them). Expected costs are
+reported per currency, side by side. They are summed only to rank strategies
+([strategy.md](strategy.md), A7). Locking is not available below `unique`.
 
 Temporary discounts such as the 반값 이벤트 are not prices — they are multipliers applied on
 top of this table ([output.md](output.md#cost-modes)). Which reset types and currencies a
