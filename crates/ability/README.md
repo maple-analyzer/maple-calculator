@@ -120,7 +120,7 @@ just weights     # 공개 확률표에서 data/option_weight.csv 재생성
 | [docs/rationalization.md](docs/rationalization.md) | 반올림된 공개 확률에서 정확한 정수 가중치 복원 |
 | [docs/output.md](docs/output.md) | `table.md` 형식 |
 | [docs/readme-results.md](docs/readme-results.md) | 위 결과 표 형식 (만 / 억 단위) |
-| [docs/option-selection.md](docs/option-selection.md) | 표에 넣을 옵션과 조합 목록 (`main.py`가 읽음) |
+| [docs/option-selection.md](docs/option-selection.md) | 표에 넣을 옵션과 조합 목록 (`ability/selection.py`가 읽음) |
 | [docs/reference.md](docs/reference.md) | 외부 기대값 시트와의 비교 (재설정 · 명성치) |
 | [docs/patch-readiness.md](docs/patch-readiness.md) | 게임 패치를 CSV 수정만으로 반영하기 위한 규칙과 검사 |
 | [docs/todo.md](docs/todo.md) | 남은 작업 |

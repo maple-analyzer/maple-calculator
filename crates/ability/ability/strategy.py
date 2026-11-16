@@ -7,7 +7,7 @@ policy solves a Bellman equation over the (few dozen) states, found here by poli
 iteration: evaluate a policy exactly with one linear solve, improve it greedily, repeat.
 
 This module only computes. It takes a `Chart` and plain dicts; game numbers still come from
-`data/*.csv` through `main.load_chart`.
+`data/*.csv` through `ability.chart.load_chart`.
 """
 
 from __future__ import annotations
@@ -15,24 +15,16 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import chain, combinations, permutations
-from typing import TYPE_CHECKING
 
 import numpy as np
 
-if TYPE_CHECKING:
-    from main import Chart
+from ability.chart import Chart, safe_div
+from ability.pricing import Prices, to_meso
 
 State = frozenset[tuple[int, int]]  # (line, index into `targets`)
-Prices = dict[int, dict[str, float]]  # locked line count -> currency -> price per reset
 
 EMPTY: State = frozenset()
 TIE = 1e-12  # relative margin a new choice must beat to replace the current one
-
-
-def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
-    return np.divide(
-        num, den, out=np.zeros(np.broadcast_shapes(num.shape, den.shape)), where=den > 0
-    )
 
 
 # --- One reset ---------------------------------------------------------------------------
@@ -53,16 +45,17 @@ def roll_outcomes(
     locked = {line: targets[t] for line, t in state}
     free = [line for line in chart.lines if line not in locked]
     excluded = list(locked.values())
-    base = 1.0 - q[excluded].sum(axis=0) if excluded else np.ones(n_grade)
+    base = chart.remaining(excluded)
 
     joint = np.ones(())  # axes: (o, accepted) per free line drawn so far
     removed = np.zeros(n_grade)  # axes: o per earlier free line, then grade
     for i, line in enumerate(free):
         den = base - removed
         w, m = chart.line_grade[line], masks[line]
+        # axes: earlier o's, new o, accepted
         cond = np.stack(
-            [_safe_div(w * m, den) @ q.T, _safe_div(w * (1 - m), den) @ q.T], axis=-1
-        )  # earlier o's, new o, accepted
+            [safe_div(w * m, den) @ q.T, safe_div(w * (1 - m), den) @ q.T], axis=-1
+        )
         cond[..., excluded, :] = 0.0
         for j in range(i):  # the new line cannot repeat an earlier free line's option
             shape = [1] * (i + 1)
@@ -70,9 +63,8 @@ def roll_outcomes(
             cond = np.where(
                 np.eye(n_opt, dtype=bool).reshape(shape)[..., None], 0.0, cond
             )
-        for j in range(
-            i
-        ):  # line cond's earlier-o axes up with joint's (o, accepted) pairs
+        # line cond's earlier-o axes up with joint's (o, accepted) pairs
+        for j in range(i):
             cond = np.expand_dims(cond, 2 * j + 1)
         joint = joint[..., None, None] * cond
         removed = removed[..., None, :] + q.reshape((1,) * i + (n_opt, n_grade))
@@ -115,12 +107,10 @@ class Problem:
     masks: dict[int, np.ndarray]
     targets: tuple[int, ...]
     lockable_lines: tuple[int, ...]
-    states: tuple[
-        State, ...
-    ]  # every lock set the player could hold, terminal ones included
-    shown: dict[
-        State, list[tuple[State, float]]
-    ]  # non-terminal state -> (locks ∪ hits, P)
+    # every lock set the player could hold, terminal ones included
+    states: tuple[State, ...]
+    # non-terminal state -> (locks ∪ hits, P)
+    shown: dict[State, list[tuple[State, float]]]
 
     def terminal(self, s: State) -> bool:
         return len(s) == len(self.targets)
@@ -202,9 +192,7 @@ class Solution:
 
 
 def scalar_prices(prices: Prices, meso_value: dict[str, float]) -> dict[int, float]:
-    return {
-        k: sum(meso_value[c] * v for c, v in row.items()) for k, row in prices.items()
-    }
+    return {k: to_meso(row, meso_value) for k, row in prices.items()}
 
 
 def _reachable(problem: Problem, policy: Policy) -> set[State]:

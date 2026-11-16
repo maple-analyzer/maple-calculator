@@ -8,7 +8,7 @@ just check      →   uv run python check.py          →   correctness + patch-
 just weights    →   uv run python tools/…           →   regenerates data/option_weight.csv
 ```
 
-`main.py` loads `data/*.csv`, evaluates the three stages from [model.md](model.md) for
+`main.py` loads `data/*.csv` (through `ability/`), evaluates the three stages from [model.md](model.md) for
 **every** option under each (goal, reset type) in `TABLES`, writes `table.md` for the options selected in
 [option-selection.md](option-selection.md), and rewrites the README results block
 ([readme-results.md](readme-results.md)). It prints one line per file written.
@@ -42,7 +42,7 @@ order. Each section holds one table per cost mode:
 ...
 ```
 
-Section titles come from `GOALS` and the display map `RESET_TYPE_NAMES` in `main.py`;
+Section titles come from `GOALS` and the display map `RESET_TYPE_NAMES` in `ability/config.py`;
 a key missing from a map is an error, not an English heading.
 
 Rules:
@@ -63,7 +63,7 @@ Rules:
 ## Cost modes
 
 `reset_cost.csv` holds the list price (정가). The 반값 이벤트 is a multiplier on the cost,
-given **per (reset type, currency)** in `EVENT_MULTIPLIER` in `main.py` — the 2026 event
+given **per (reset type, currency)** in `EVENT_MULTIPLIER` in `ability/config.py` — the 2026 event
 halves fame on both reset types and leaves `advanced`'s meso at `1.0` (user, 2026-11-16). A
 currency the CSV prices but `EVENT_MULTIPLIER` does not mention is an error, never a silent
 `1.0`.

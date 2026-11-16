@@ -26,16 +26,11 @@ from pathlib import Path
 
 import numpy as np
 
-import strategy as st
-from main import (
-    DATA,
-    FIRST_LINE,
-    GOALS,
-    MESO_VALUE,
-    Chart,
-    load_chart,
-    price_table,
-    reset_types,
+from ability import strategy as st
+from ability.chart import Chart, load_chart, reset_types
+from ability.config import ABILITY_GRADE, DATA, FIRST_LINE, GOALS, MESO_VALUE, ROOT
+from ability.pricing import price_table, to_meso
+from ability.stages import (
     stage_one,
     stage_three,
     stage_three_range,
@@ -72,6 +67,14 @@ def check(label: str, ok: bool, detail: str = "") -> None:
 # --- The model, transcribed literally from docs/model.md ---------------------------------
 
 
+def brute_draw(q: np.ndarray, o: int, g: int, excluded: list[int]) -> float:
+    """d(o | g, excluded): one exclusion-aware draw, cell by cell."""
+    if o in excluded:
+        return 0.0
+    left = 1 - sum(q[e, g] for e in excluded)
+    return q[o, g] / left if left > 0 else 0.0
+
+
 def brute(chart: Chart, target: int, accepted: np.ndarray):
     q, grades = chart.option, range(len(chart.grades))
     options = range(len(chart.keys))
@@ -79,10 +82,7 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
     lines = chart.lines
 
     def d(o, g, excluded):
-        if o in excluded:
-            return 0.0
-        left = 1 - sum(q[e, g] for e in excluded)
-        return q[o, g] / left if left > 0 else 0.0
+        return brute_draw(q, o, g, excluded)
 
     def p_a(locked):
         return sum(w[FIRST_LINE][g] * d(target, g, locked) for g in grades)
@@ -157,10 +157,7 @@ def brute_roll(chart: Chart, masks, targets, state) -> dict:
     out: dict = {}
 
     def d(o, g, excluded):
-        if o in excluded:
-            return 0.0
-        left = 1 - sum(q[e, g] for e in excluded)
-        return q[o, g] / left if left > 0 else 0.0
+        return brute_draw(q, o, g, excluded)
 
     def walk(i, excluded, prob, hits):
         if i == len(free):
@@ -267,10 +264,7 @@ def stage_sum(chart: Chart, masks, targets, order, prices) -> float:
     a, b, c = (targets[t] for t in order)
     accepted = masks[chart.other_lines[0]]
     free = chart.other_lines[1]
-    scalar = {
-        k: sum(MESO_VALUE[cur] * v for cur, v in row.items())
-        for k, row in prices.items()
-    }
+    scalar = st.scalar_prices(prices, MESO_VALUE)
     return (
         scalar[0] / stage_one(chart, accepted)[a]
         + scalar[1] / stage_two(chart, [a], free, accepted=accepted)[b]
@@ -300,7 +294,7 @@ def loader_rejects(edit) -> bool:
         edit(data)
         try:
             for rt in reset_types(data):
-                load_chart("legendary", rt, data)
+                load_chart(ABILITY_GRADE, rt, data)
         except ValueError:
             return True
     return False
@@ -319,7 +313,7 @@ def append_row(name: str, row: str | None = None):
 
 
 def main() -> None:
-    real = {rt: load_chart("legendary", rt) for rt in reset_types()}
+    real = {rt: load_chart(ABILITY_GRADE, rt) for rt in reset_types()}
     base = next(iter(real.values()))
     probes = [base.keys.index(k) for k in PROBES]
 
@@ -399,9 +393,10 @@ def main() -> None:
                 ]
             )
             spans[(lk, free)] = np.nanmax(np.where(v > 0, v, np.nan)[:, probes[1]])
+        # nan: unreachable goal
         alike = np.allclose(
             list(spans.values()), next(iter(spans.values())), equal_nan=True
-        )  # nan: unreachable goal
+        )
         symmetric = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
         check(
             "stage two covers both lock/roll directions",
@@ -414,7 +409,7 @@ def main() -> None:
     # 5. the strategy: roll distribution, plan = stage sum, optimality
     for label, chart in charts.items():
         print(f"\nstrategy — {label}")
-        prices = price_table(chart, {cur: 1.0 for cur in chart.cost})
+        prices = price_table(chart, event=False)
         rows_alike = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
         line_one_certain = chart.line_grade[FIRST_LINE].max() == 1.0
         sums, gaps, optimal_ok, bellman, mass = 0.0, 0.0, True, 0.0, 0.0
@@ -453,7 +448,7 @@ def main() -> None:
                         abs(mean - want[0]) / want[0],
                         abs(std - want[1]) / want[1],
                     )
-            scalar = sum(MESO_VALUE[c] * v for c, v in sol.spend[st.EMPTY].items())
+            scalar = to_meso(sol.spend[st.EMPTY], MESO_VALUE)
             sums = max(sums, abs(scalar - sol.start) / sol.start)
             for order in permutations(range(len(targets))):
                 policy = st.plan_policy(problem, order, FIRST_LINE)
@@ -508,9 +503,8 @@ def main() -> None:
                 *(set(c.lockable(FIRST_LINE + 1).tolist()) for c in real.values())
             )
         )
-        locked = common[
-            :2
-        ]  # the same lock choice everywhere; the lockable pools themselves differ
+        # the same lock choice everywhere; the lockable pools themselves differ
+        locked = common[:2]
         threes = [stage_three(c, locked) for c in real.values()]
         check(
             "same line-1 row and lock choice -> identical stage three under every reset type",
@@ -562,9 +556,12 @@ def main() -> None:
         r"0\.15|0\.85|0\.83|\b85\.|\b83\.|\b15\."
         r"|==\s*[\"'](unique|legendary|normal|advanced|fame|meso)[\"']"
     )
+    sources = sorted(
+        [*ROOT.glob("*.py"), *ROOT.glob("ability/*.py"), *ROOT.glob("tools/*.py")]
+    )
     offenders = [
-        f"{p.name}:{i}"
-        for p in (Path("main.py"), Path("strategy.py"), Path("check.py"))
+        f"{p.relative_to(ROOT)}:{i}"
+        for p in sources
         for i, line in enumerate(p.read_text().splitlines(), 1)
         if banned.search(line) and "line2=" not in line and "line3=" not in line
     ]

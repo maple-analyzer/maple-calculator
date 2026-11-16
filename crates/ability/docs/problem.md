@@ -27,7 +27,7 @@ cell reports all of them together (`fame/meso`):
 | `advanced` | fame **and** meso | includes `legendary` |
 
 **Comparing reset types against each other is out of scope** (user decision, 2026-09-17).
-Each goal is rendered under the one reset type it is played with (`TABLES` in `main.py`,
+Each goal is rendered under the one reset type it is played with (`TABLES` in `ability/config.py`,
 user decision 2026-11-16): 레/유/유 under `normal` (`advanced` is plainly dearer for it),
 레/레/레 under `advanced` (unreachable under `normal`).
 
@@ -40,7 +40,7 @@ more option types.
 ## Target grade set
 
 What counts as a hit on lines 2/3 is a parameter, an *accepted grade set* — not an
-`== unique` test. A goal gives the accepted grades of every line (`GOALS` in `main.py`):
+`== unique` test. A goal gives the accepted grades of every line (`GOALS` in `ability/config.py`):
 **레/유/유** `{legendary} / {unique} / {unique}` and **레/레/레** `{legendary}` on all three.
 The stage tables apply the non-first lines' set and require it to be the same on both;
 stage 3 does not use it.

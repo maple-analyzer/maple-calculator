@@ -154,5 +154,5 @@ agreement: [reference.md](reference.md#expected-agreement).
 | accept epic as well | pass `G⁺ = {epic, unique, legendary}` |
 | a new option type, or a probability revision | `option_probability.csv`, then `just weights` |
 | a cost revision | `reset_cost.csv` |
-| a discount event | `EVENT_MULTIPLIER` in `main.py` ([output.md](output.md#cost-modes)) |
+| a discount event | `EVENT_MULTIPLIER` in `ability/config.py` ([output.md](output.md#cost-modes)) |
 | non-legendary ability grade | `w`/`c` lookups already key on ability grade; widen the entry point |

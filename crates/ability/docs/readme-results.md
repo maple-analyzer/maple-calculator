@@ -14,7 +14,7 @@ human-rounded view of [`table.md`](../table.md). `table.md`'s own contract is
 ```
 
 and leaves everything outside them alone. Never edit inside the markers by hand — the next
-`just main` overwrites it — and never delete the markers; `main.py` raises if either is
+`just main` overwrites it — and never delete the markers; `ability/render.py` raises if either is
 missing or they are out of order.
 
 ## Tables
@@ -52,5 +52,5 @@ a column never mixes units.
 | fame | 만 (10⁴) | 0 | half up on the value in 만 | `691,116` → `69만` |
 | meso | 억 (10⁸) | 1 | half up on the value in 억 | `8,041,234,567` → `80.4억` |
 
-The currency-to-unit mapping is a display parameter in `main.py`, like the Korean section
+The currency-to-unit mapping is a display parameter in `ability/config.py`, like the Korean section
 names. A currency without a unit entry is an error.

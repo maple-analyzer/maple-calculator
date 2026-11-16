@@ -3,7 +3,7 @@
 The stage tables ([model.md](model.md)) price one option at a time. A player usually wants a
 **set** of options, e.g. 패시브 / 보공 / 상추뎀 on a 레/레/레 ability, and does not care which
 one shows first. This document specifies the cheapest way to complete such a set, and its
-expected cost. Code: `strategy.py`; CLI: `just combo`, `just guide`; README rows:
+expected cost. Code: `ability/strategy.py`; CLI: `just combo`, `just guide`; README rows:
 [option-selection.md](option-selection.md#combinations).
 
 ## Inputs
@@ -11,7 +11,7 @@ expected cost. Code: `strategy.py`; CLI: `just combo`, `just guide`; README rows
 | input | meaning |
 | --- | --- |
 | chart | one reset type's `Chart` (`load_chart`) |
-| goal | accepted grades per line, in line order (`GOALS` in `main.py`) |
+| goal | accepted grades per line, in line order (`GOALS` in `ability/config.py`) |
 | targets | 1 to `|lines|` distinct `option_key`s |
 | prices | per locked-line count, per currency, after the cost mode's multiplier |
 | meso value | meso worth of one unit of each currency (`MESO_VALUE`) |

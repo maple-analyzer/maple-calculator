@@ -38,7 +38,7 @@ P(option type | option grade), in percent.
 | `rare`, `epic`, `unique`, `legendary` | float \| blank | percent; blank = unavailable |
 
 41 rows. This file is **not** what
-the calculation reads — it is the audit copy of the disclosure. `main.py` loads
+the calculation reads — it is the audit copy of the disclosure. `ability/chart.py` loads
 `option_weight.csv` and refuses to run unless every weight rounds back to the cell here.
 
 ## `data/option_weight.csv`

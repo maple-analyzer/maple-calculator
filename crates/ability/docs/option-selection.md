@@ -13,7 +13,7 @@ the chart says which options are worth rolling for.
   still computed for all 41 options, lock choices still range over every lockable option,
   and `check.py` still cross-checks against the brute force on its own probes regardless of
   this list. Removing an option here must never change another option's value.
-- **This file is read by `main.py`.** The table under [Rows](#rows) is the only copy of the
+- **This file is read by `ability/selection.py`.** The table under [Rows](#rows) is the only copy of the
   list; do not mirror it in code. Keep its shape: one Markdown table, columns `label` and
   `option_key`, keys in backticks, comma-separated.
 - **Order is the row order** of both `table.md` and the README tables.

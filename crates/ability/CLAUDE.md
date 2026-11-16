@@ -68,13 +68,32 @@ outcome with its remaining mean/std per currency and reset count (`strategy.spre
 Reset types differ only in data (line grade rows, prices); every reset type goes through the
 same `load_chart` → stage functions → renderer path. Never branch on a reset type.
 
+## Layout
+
+The root holds what `just` runs (`main.py`, `combo.py`, `guide.py`, `check.py`), each a thin
+entry point; the work lives in the `ability/` package, imported by absolute path:
+
+| module | role |
+| --- | --- |
+| `config.py` | paths and table parameters (`GOALS`, `TABLES`, `EVENT_MULTIPLIER`, `MESO_VALUE`), display names |
+| `chart.py` | `data/*.csv` → `Chart` (`load_chart`, `table_chart`) |
+| `stages.py` | the three stage probabilities of docs/model.md |
+| `pricing.py` | price per reset (`price_table(chart, event)`), meso-equivalent |
+| `strategy.py` | the optimal locking policy and its spread (docs/strategy.md) |
+| `selection.py` | docs/option-selection.md rows, target sets, display labels |
+| `render.py` | Markdown text: cost formatting, titles, `table.md` and the README block |
+| `lock_guide.py`, `prompts.py` | `just guide`'s numbers and Markdown export; its terminal widgets |
+
+Dependencies point one way (config → chart → stages/pricing → strategy → selection →
+render → entry points); nothing imports an entry point.
+
 ## Checks
 
 `just check` runs `check.py`: every stage against a literal transcription of
 [docs/model.md](docs/model.md), under every real reset type's chart and three hypothetical
 ones (lines 2/3 rolling legendary, lines 2/3 differing from each other, line 1 no longer
 certain), each under every goal, plus loader checks (duplicate keys, reset type missing from one CSV).
-Run it after touching `main.py`, `strategy.py` or any CSV. Adding a stage means adding its brute-force
+Run it after touching `main.py`, anything in `ability/` or any CSV. Adding a stage means adding its brute-force
 twin there too — that cross-check is the only thing standing between a vectorization slip
 and a silently wrong table.
 

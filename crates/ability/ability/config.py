@@ -1,0 +1,48 @@
+"""Paths and the parameters of the generated tables. Not game data: see docs/output.md.
+
+Game numbers (probabilities, grade splits, prices) live only in `data/*.csv`; what is
+here is what the user chose to look at (goals, tables, event multipliers, the exchange
+rate) and display text.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+OUT = ROOT / "table.md"
+README = ROOT / "README.md"
+SELECTION = ROOT / "docs" / "option-selection.md"
+GUIDES = ROOT / "guides"
+
+ABILITY_GRADE = "legendary"
+# A goal names the accepted grades of every line, in line order (line 1 first).
+GOALS = {
+    "레/유/유": (("legendary",), ("unique",), ("unique",)),
+    "레/레/레": (("legendary",), ("legendary",), ("legendary",)),
+}
+# The reset type each goal is rolled with. A display decision, not a derivation.
+TABLES = {"레/유/유": "normal", "레/레/레": "advanced"}
+FIRST_LINE = 1  # the line the stage tables reroll and never lock
+
+# Cost multiplier per (reset type, currency) during the 반값 이벤트.
+LIST_PRICE = "정가"
+EVENT = "반값 이벤트"
+EVENT_MULTIPLIER = {
+    ("normal", "fame"): 0.5,
+    ("advanced", "fame"): 0.5,
+    ("advanced", "meso"): 1.0,
+}
+# Meso value of one unit of each currency, used only to rank strategies that charge both.
+# User's valuation (2026-11-16): 5,000 fame traded for 2.5M meso during the last event.
+MESO_VALUE = {"meso": 1.0, "fame": 500.0}
+
+# Display text only.
+RESET_TYPE_NAMES = {"normal": "재설정", "advanced": "고급 재설정"}
+CURRENCY_NAMES = {"fame": "명성치", "meso": "메소"}
+README_UNITS = {
+    "fame": ("만", 4, 0),
+    "meso": ("억", 8, 1),
+}  # unit, power of ten, decimals
+RANGE_DASH = " – "
