@@ -27,17 +27,17 @@ the chart says which options are worth rolling for.
 
 | label | option_key |
 | --- | --- |
-| 스킬 사용 시 % 확률로 재사용 대기시간이 미적용 | `cooldown_skip` |
-| 일반 몬스터 공격 시 데미지 % 증가 | `normal_damage` |
+| 보스 몬스터 공격 시 데미지 % 증가 | `boss_damage` |
 | 상태 이상에 걸린 대상 공격 시 데미지 % 증가 | `abnormal_status_damage` |
+| 패시브 스킬 레벨 증가 | `passive_skill_level` |
+| 스킬 사용 시 % 확률로 재사용 대기시간이 미적용 | `cooldown_skip` |
+| 버프 스킬의 지속 시간 증가 | `buff_duration` |
+| 크리티컬 확률 % 증가 | `crit_rate` |
+| 공격력/마력 증가 | `attack`, `magic_attack` |
 | 아이템 드롭률 % 증가 | `item_drop_rate` |
 | 메소 획득량 % 증가 | `meso_rate` |
-| 공격력/마력 증가 | `attack`, `magic_attack` |
-| 버프 스킬의 지속 시간 증가 | `buff_duration` |
-| 보스 몬스터 공격 시 데미지 % 증가 | `boss_damage` |
-| 크리티컬 확률 % 증가 | `crit_rate` |
+| 일반 몬스터 공격 시 데미지 % 증가 | `normal_damage` |
 | 공격 속도 1단계 증가 | `attack_speed` |
-| 패시브 스킬 레벨 증가 | `passive_skill_level` |
 
 ## Combinations
 
