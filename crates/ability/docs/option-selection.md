@@ -49,3 +49,6 @@ one at a time as the user asks (first: 2026-11-16).
 | goal | option_key |
 | --- | --- |
 | 레/레/레 | `passive_skill_level`, `boss_damage`, `abnormal_status_damage` |
+| 레/레/레 | `cooldown_skip`, `boss_damage`, `abnormal_status_damage` |
+| 레/레/레 | `boss_damage`, `abnormal_status_damage`, `attack` |
+| 레/레/레 | `cooldown_skip`, `boss_damage`, `buff_duration` |
