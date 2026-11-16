@@ -17,9 +17,11 @@ from __future__ import annotations
 
 import csv
 import re
+import shutil
+import tempfile
 from dataclasses import replace
 from fractions import Fraction
-from itertools import permutations
+from itertools import permutations, product
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +32,7 @@ from main import (
     FIRST_LINE,
     Chart,
     load_chart,
+    reset_types,
     stage_three,
     stage_three_range,
     stage_one,
@@ -37,7 +40,14 @@ from main import (
     stage_two_range,
 )
 
-PROBES = ("str", "attack", "crit_rate", "normal_damage", "ap_str_to_dex", "passive_skill_level")
+PROBES = (
+    "str",
+    "attack",
+    "crit_rate",
+    "normal_damage",
+    "ap_str_to_dex",
+    "passive_skill_level",
+)
 TOLERANCE = 1e-12
 
 passed = failed = 0
@@ -95,7 +105,9 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
                 head = d(o1, g1, [])
                 if head == 0:
                     continue
-                b2 = sum(accepted[g] * w[second][g] * d(target, g, [o1]) for g in grades)
+                b2 = sum(
+                    accepted[g] * w[second][g] * d(target, g, [o1]) for g in grades
+                )
                 b3 = 0.0
                 for g2 in grades:
                     if w[second][g2] == 0:
@@ -106,8 +118,13 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
                         mid = d(o2, g2, [o1])
                         if mid == 0:
                             continue
-                        b3 += w[second][g2] * mid * sum(
-                            accepted[g] * w[third][g] * d(target, g, [o1, o2]) for g in grades
+                        b3 += (
+                            w[second][g2]
+                            * mid
+                            * sum(
+                                accepted[g] * w[third][g] * d(target, g, [o1, o2])
+                                for g in grades
+                            )
                         )
                 total += w[first][g1] * head * (b2 + b3)
         return total
@@ -122,19 +139,47 @@ def variant(base: Chart, **rows: list[float]) -> Chart:
     """A chart with some line-grade rows replaced, given as published percent."""
     line_grade = dict(base.line_grade)
     for name, percents in rows.items():
-        line_grade[int(name.removeprefix("line"))] = np.array(percents, dtype=float) / 100
+        line_grade[int(name.removeprefix("line"))] = (
+            np.array(percents, dtype=float) / 100
+        )
     return replace(base, line_grade=line_grade)
 
 
+def loader_rejects(edit) -> bool:
+    """True if `load_chart` raises on a copy of `data/` after `edit(dir)`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp)
+        for f in DATA.glob("*.csv"):
+            shutil.copy(f, data)
+        edit(data)
+        try:
+            for rt in reset_types(data):
+                load_chart("legendary", rt, data)
+        except ValueError:
+            return True
+    return False
+
+
+def append_row(name: str, row: str | None = None):
+    """Append `row`, or re-append the file's last row to create a duplicate key."""
+
+    def edit(data: Path) -> None:
+        path = data / name
+        line = row if row is not None else path.read_text().splitlines()[-1]
+        with path.open("a") as f:
+            f.write(line + "\n")
+
+    return edit
+
+
 def main() -> None:
-    base = load_chart("legendary")
-    accepted = base.grade_mask(ACCEPTED_GRADES)
-    gi = {g: i for i, g in enumerate(base.grades)}
+    real = {rt: load_chart("legendary", rt) for rt in reset_types()}
+    base = next(iter(real.values()))
     probes = [base.keys.index(k) for k in PROBES]
 
     #                  rare  epic  uni   leg
     charts = {
-        "current": base,
+        **{f"real, {rt}": chart for rt, chart in real.items()},
         "patched, lines 2 and 3 alike": variant(
             base, line2=[0, 70, 25, 5], line3=[0, 70, 25, 5]
         ),
@@ -146,14 +191,16 @@ def main() -> None:
         ),
     }
 
-    for label, chart in charts.items():
-        print(f"\n{label}")
-        legendary_on_others = any(
-            chart.line_grade[i][gi["legendary"]] > 0 for i in chart.other_lines
-        )
+    for (label, chart), (goal, grades) in product(
+        charts.items(), ACCEPTED_GRADES.items()
+    ):
+        print(f"\n{label} — {goal}")
+        accepted = chart.grade_mask(grades)
 
         # 1. the vectorized stages agree with the transcribed model
-        locked = [chart.lockable(line)[i].item() for i, line in enumerate(chart.other_lines)]
+        locked = [
+            chart.lockable(line)[i].item() for i, line in enumerate(chart.other_lines)
+        ]
         va = stage_three(chart, locked)
         vb = stage_one(chart, accepted)
         worst = 0.0
@@ -163,15 +210,26 @@ def main() -> None:
             for lk, free in permutations(chart.other_lines, 2):
                 vc = stage_two(chart, [locked[0]], free, accepted=accepted)
                 worst = max(worst, abs(p_c([locked[0]], free) - vc[t]))
-        check("stages match the transcribed model", worst < TOLERANCE, f"max Δ = {worst:.2e}")
+        check(
+            "stages match the transcribed model",
+            worst < TOLERANCE,
+            f"max Δ = {worst:.2e}",
+        )
 
         # 2. the lockable set is derived, not listed
         counts = {line: len(chart.lockable(line)) for line in chart.other_lines}
-        expect = len(chart.keys) if legendary_on_others else 36
+        expect = {
+            line: sum(
+                any(
+                    chart.option[o, g] > 0 and chart.line_grade[line][g] > 0
+                    for g in range(len(chart.grades))
+                )
+                for o in range(len(chart.keys))
+            )
+            for line in chart.other_lines
+        }
         check(
-            "lockable sets follow the line-grade chart",
-            all(n == expect for n in counts.values()),
-            f"{counts} (expected {expect})",
+            "lockable sets follow the line-grade chart", counts == expect, f"{counts}"
         )
 
         # 3. ranges are well formed and their endpoints are real choices
@@ -190,20 +248,64 @@ def main() -> None:
         # 4. both lock/roll assignments are enumerated — load-bearing when lines differ
         spans = {}
         for lk, free in permutations(chart.other_lines, 2):
-            v = np.array([
-                stage_two(chart, [int(k)], free, accepted=accepted)
-                for k in chart.lockable(lk)
-            ])
+            v = np.array(
+                [
+                    stage_two(chart, [int(k)], free, accepted=accepted)
+                    for k in chart.lockable(lk)
+                ]
+            )
             spans[(lk, free)] = np.nanmax(np.where(v > 0, v, np.nan)[:, probes[1]])
-        alike = np.allclose(list(spans.values()), list(spans.values())[0])
+        alike = np.allclose(
+            list(spans.values()), list(spans.values())[0], equal_nan=True
+        )  # nan: unreachable goal
         symmetric = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
         check(
             "stage two covers both lock/roll directions",
             alike == symmetric,
-            "identical rows -> identical" if symmetric else f"rows differ -> {len(set(spans.values()))} distinct spans",
+            "identical rows -> identical"
+            if symmetric
+            else f"rows differ -> {len(set(spans.values()))} distinct spans",
         )
 
-    # 5. exact weights make renormalization unnecessary — checked in exact arithmetic,
+    # 5. reset types: loader integrity and the cross-type identity
+    print("\nreset types")
+    first_rows = [c.line_grade[FIRST_LINE] for c in real.values()]
+    if all(np.array_equal(r, first_rows[0]) for r in first_rows):
+        common = sorted(
+            set.intersection(
+                *(set(c.lockable(FIRST_LINE + 1).tolist()) for c in real.values())
+            )
+        )
+        locked = common[
+            :2
+        ]  # the same lock choice everywhere; the lockable pools themselves differ
+        threes = [stage_three(c, locked) for c in real.values()]
+        check(
+            "same line-1 row and lock choice -> identical stage three under every reset type",
+            all(np.array_equal(t, threes[0]) for t in threes),
+        )
+    check(
+        "a currency with a blank price is unavailable, not free",
+        all(
+            all(v > 0 for prices in c.cost.values() for v in prices.values())
+            for c in real.values()
+        ),
+        str({rt: sorted(c.cost) for rt, c in real.items()}),
+    )
+    check(
+        "duplicate line-grade key rows are rejected",
+        loader_rejects(append_row("line_grade_probability.csv")),
+    )
+    check(
+        "duplicate cost key rows are rejected",
+        loader_rejects(append_row("reset_cost.csv")),
+    )
+    check(
+        "a reset type in only one CSV is rejected",
+        loader_rejects(append_row("reset_cost.csv", "phantom,legendary,0,1,")),
+    )
+
+    # 6. exact weights make renormalization unnecessary — checked in exact arithmetic,
     #    not in floating point, since that is the whole point of storing weights
     print("\ndata")
     weights = list(csv.DictReader((DATA / "option_weight.csv").open()))
@@ -223,15 +325,20 @@ def main() -> None:
         f"max Δ = {np.abs(base.option.sum(axis=0) - 1).max():.1e}",
     )
 
-    # 6. no game constant smuggled into the code
-    banned = re.compile(r"0\.15|0\.85|\b85\.|\b15\.|==\s*[\"']unique[\"']|==\s*[\"']legendary[\"']")
+    # 7. no game constant smuggled into the code
+    banned = re.compile(
+        r"0\.15|0\.85|0\.83|\b85\.|\b83\.|\b15\."
+        r"|==\s*[\"'](unique|legendary|normal|advanced|fame|meso)[\"']"
+    )
     offenders = [
         f"{p.name}:{i}"
         for p in (Path("main.py"), Path("check.py"))
         for i, line in enumerate(p.read_text().splitlines(), 1)
         if banned.search(line) and "line2=" not in line and "line3=" not in line
     ]
-    check("no hardcoded grade distribution or grade test", not offenders, str(offenders))
+    check(
+        "no hardcoded grade distribution or grade test", not offenders, str(offenders)
+    )
 
     print(f"\n{passed} passed, {failed} failed")
     raise SystemExit(1 if failed else 0)

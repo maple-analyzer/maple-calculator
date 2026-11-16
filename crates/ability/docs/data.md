@@ -5,20 +5,9 @@
 **CSV under `data/` is the single source of truth. Markdown never duplicates a number that
 lives in a CSV — it links to the file instead.**
 
-Rationale:
-
-- Duplicating a 41 × 4 table in Markdown guarantees drift the moment a patch lands. One
-  copy, one place to edit.
-- `numpy` / `pandas` read CSV directly; no parser to write, no schema to maintain.
-- CSV diffs are readable in `git`, so a probability revision shows up as a one-line diff
-  and is reviewable. A pasted Markdown table diff is not.
-- The tables are pure numbers keyed by a stable ID — nothing here needs the expressiveness
-  of JSON/TOML.
-
-Where a human-readable table genuinely helps (the reference values in
-[reference.md](reference.md)), it is *derived* data that is never read back by the code,
-so a Markdown table is the right home for it. If a rendered version of an *input* table is
-ever wanted in the docs, generate it from the CSV in a script — do not hand-maintain it.
+One copy means a patch is one reviewable CSV diff, and `pandas` reads it directly.
+Markdown tables are fine for *derived* data the code never reads back
+([reference.md](reference.md)); a rendered *input* table must be generated, not hand-kept.
 
 ## Conventions
 
@@ -31,6 +20,9 @@ ever wanted in the docs, generate it from the CSV in a script — do not hand-ma
 - **`option_key` is the stable programmatic ID**; `option_ko` is display text and may be
   re-worded by a patch without breaking anything. Never key on the Korean name.
 - Grade names are always the lowercase English `rare` / `epic` / `unique` / `legendary`.
+- **A schema change lands in the same commit as the loader change.** The loader builds
+  dicts from filtered rows, so a new key column or duplicate key rows can silently overwrite
+  instead of failing. Every key below must be checked for duplicates on load.
 - **Probabilities come from `option_weight.csv`, not from the published percents.** The
   weights are exact, so no renormalization step is needed; the percent file is the audit
   copy. See [rationalization.md](rationalization.md).
@@ -45,7 +37,7 @@ P(option type | option grade), in percent.
 | `option_ko` | str | official Korean name; quoted when it contains a comma |
 | `rare`, `epic`, `unique`, `legendary` | float \| blank | percent; blank = unavailable |
 
-41 rows. Column sums: see [domain.md §5](domain.md#5-rounding). This file is **not** what
+41 rows. This file is **not** what
 the calculation reads — it is the audit copy of the disclosure. `main.py` loads
 `option_weight.csv` and refuses to run unless every weight rounds back to the cell here.
 
@@ -59,39 +51,53 @@ what the calculation actually uses. Derivation and evidence: [rationalization.md
 | `option_key` | str | same rows, same order, as `option_probability.csv` |
 | `rare`, `epic`, `unique`, `legendary` | int \| blank | weight; blank = unavailable |
 
-A grade's probability is `weight / column sum`, and the column sum *is* the denominator
-(1156 / 1079 / 213 / 1081). Regenerate with `just weights` if the disclosure is revised;
+A grade's probability is `weight / column sum`. Regenerate with `just weights` if the disclosure is revised;
 never hand-edit.
+
+## Reset types
+
+Tables that depend on the reset type ([domain.md §1](domain.md#1-structure-of-an-ability))
+carry a `reset_type` column. The option chart does **not**: both reset types share it
+(verified cell by cell on 2026-09-17). If a future disclosure splits it, the two option
+files gain the column too.
 
 ## `data/line_grade_probability.csv`
 
-P(option grade | ability grade, line index), in percent.
+P(option grade | reset type, ability grade, line index), in percent.
 
 | column | type | notes |
 | --- | --- | --- |
+| `reset_type` | str | `normal` / `advanced` |
 | `ability_grade` | str | `epic` / `unique` / `legendary` |
 | `line` | int | 1, 2 or 3 |
 | `rare`, `epic`, `unique`, `legendary` | float \| blank | percent; each row sums to 100 |
 
-**This is the file the upcoming patch changes.** Adding legendary to lines 2/3 means
-editing `legendary,2` and `legendary,3` and nothing else.
+`(reset_type, ability_grade, line)` is a key: the loader must reject a duplicate rather than
+let a later row overwrite an earlier one. `advanced` rows exist only for `legendary` — the
+only grade whose advanced numbers are known, and the only one in scope.
 
 ## `data/reset_cost.csv`
 
-Fame per reset.
+Price per reset, one column per currency.
 
 | column | type | notes |
 | --- | --- | --- |
+| `reset_type` | str | `normal` / `advanced` |
 | `ability_grade` | str | |
 | `locked_count` | int | 0, 1 or 2 |
-| `fame_cost` | int | 명성치 |
+| `fame_cost` | int \| blank | 명성치; blank = this reset cannot be paid in fame |
+| `meso_cost` | int \| blank | 메소; blank = this reset cannot be paid in meso |
 
-Rows absent from the file are impossible in game (locking below `unique`).
+Rows absent from the file are impossible in game (locking below `unique`). A blank currency
+cell follows the same convention as a blank option cell — unavailable, not free. Today meso
+is blank on every `normal` row.
+
+Event discounts are not stored here; see [output.md](output.md#cost-modes).
 
 ## `data/grade_upgrade_probability.csv`
 
 P(ability grade upgrade per reset), in percent. Recorded for completeness; **not used** —
-we assume the ability is already legendary.
+we assume the ability is already legendary. No `reset_type` column while unused.
 
 | column | type |
 | --- | --- |

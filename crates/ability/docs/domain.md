@@ -2,8 +2,8 @@
 
 Source of truth for all numbers: the official probability disclosure
 (<https://maplestory.nexon.com/Guide/N23GameInformation/Articles/392>), transcribed into
-[`../data/`](../data/). This document explains *what the numbers mean*; it deliberately does
-not repeat them (see [data.md](data.md)).
+[`../data/`](../data/). The `advanced` reset numbers were supplied by the user on 2026-09-17. This document explains
+*what the numbers mean*; it deliberately does not repeat them (see [data.md](data.md)).
 
 ## 1. Structure of an ability
 
@@ -12,8 +12,21 @@ An ability has:
 - an **ability grade** (`rare` < `epic` < `unique` < `legendary`), and
 - **three option lines**, each with its own **option grade** and **option type**.
 
-A reset ("어빌리티 재설정") is one atomic roll: it re-draws every line that is not locked.
-It costs **fame** (명성치); Chaos/Black Circulators roll with the same probabilities.
+A reset is one atomic roll: it re-draws every line that is not locked. There are two
+**reset types**, chosen per roll:
+
+| reset type | in game | key |
+| --- | --- | --- |
+| normal | 어빌리티 재설정 | `normal` |
+| advanced | 고급 어빌리티 재설정 (added 2026-09) | `advanced` |
+
+They differ only in the line grade distribution (§2.2) and in price (§4). Chaos/Black
+Circulators roll with the same probabilities as a `normal` reset.
+
+**Assumption (A4).** An `advanced` reset follows the same option-type mechanics as a `normal`
+one — duplicate exclusion, renormalization, and the identical-result reroll (§3). Nothing
+published so far says otherwise, and its option chart is identical to the `normal` one.
+If the user reports a different rule, `model.md` changes, not just data.
 
 ## 2. Grade mechanics
 
@@ -24,22 +37,30 @@ A reset may promote the ability grade — see `grade_upgrade_probability.csv`.
 
 ### 2.2 Option grade per line
 
-Given the ability grade, each rerolled line draws an option grade from a fixed
-distribution — `line_grade_probability.csv`. For a `legendary` ability today:
+Given the reset type and the ability grade, each rerolled line draws an option grade from a
+fixed distribution — `line_grade_probability.csv`. For a `legendary` ability, qualitatively:
 
-- line 1 is always `legendary`,
-- lines 2 and 3 are `unique` with 15%, `epic` with 85%.
+- under both reset types, line 1 is always `legendary`;
+- under `normal`, lines 2 and 3 roll `epic` or `unique`, never `legendary`;
+- under `advanced`, lines 2 and 3 roll `epic`, `unique` **or `legendary`**, with the
+  `unique` share unchanged and the `legendary` share taken out of `epic`.
+
+The percentages live only in the CSV. Lines 2 and 3 share a distribution under both reset
+types, but that is data, not a rule.
+
+**Line 1 is legendary by scope, not by measurement.** In game, line 1 of an ability can be
+`epic` or `unique` too — that is what a lower ability grade means. This project considers
+only abilities whose line 1 is `legendary`, and the published line 2/3 splits for both reset
+types are quoted *for that situation*. So the `legendary,1` row is 100% `legendary` under
+both reset types as a consequence of the scope, and the line 2/3 rows are the distributions
+conditional on it (confirmed by the user, 2026-09-17).
 
 A **locked** line keeps both its grade and its option type.
-
-> **Forward compatibility.** An upcoming patch is expected to allow `legendary` on lines 2
-> and 3. That is a pure data change: edit the `legendary,2` / `legendary,3` rows of
-> `line_grade_probability.csv`. No code may hardcode 15/85, nor assume line 2/3 ≠ legendary.
 
 ## 3. Option type mechanics
 
 Given a line's option grade `g`, its option type is drawn from the column `g` of
-`option_probability.csv`. Three rules modify this:
+`option_probability.csv` — the same chart under both reset types. Three rules modify this:
 
 ### 3.1 No duplicate option types
 
@@ -78,25 +99,27 @@ Ignoring it makes our expected values a negligibly conservative upper bound.
 
 ## 4. Cost
 
-`reset_cost.csv` gives fame per reset as a function of (ability grade, number of locked
-lines). For a `legendary` ability: 8,000 / 11,000 / 16,000 for 0 / 1 / 2 locks.
-Locking is not available below `unique`.
+`reset_cost.csv` gives the price per reset as a function of (reset type, ability grade,
+number of locked lines), in one or more **currencies**:
+
+| currency | key | `normal` | `advanced` |
+| --- | --- | --- | --- |
+| 명성치 | `fame` | yes | yes, at a higher price |
+| 메소 | `meso` | no | yes |
+
+The player picks the currency per roll. Fame and meso have no exchange rate in this project,
+so an expected cost is always stated *in one currency* and never summed or compared across
+currencies. Locking is not available below `unique`.
+
+Temporary discounts such as the 반값 이벤트 are not prices — they are multipliers applied on
+top of this table ([output.md](output.md#cost-modes)). Which reset types and currencies a
+discount covers is announced per event.
 
 ## 5. Rounding
 
-Published probabilities are rounded per 게임산업법 시행령. The four grade columns of
-`option_probability.csv` sum to 100% only to within `6e-4` percentage points:
+Published probabilities are rounded per 게임산업법 시행령, so a grade column of
+`option_probability.csv` sums to 100% only approximately.
 
-| grade | options available | column sum (%) |
-| --- | ---: | ---: |
-| rare | 28 | 99.99956 |
-| epic | 31 | 100.00060 |
-| unique | 36 | 100.00040 |
-| legendary | 41 | 99.99930 |
-
-**Assumption (A3) — retired.** A3 renormalized each grade column to 1.0 after loading, to
-absorb this rounding. It is no longer needed: the integer weights behind the disclosure have
-been recovered, so each column sums to exactly 1 by construction. See
-[rationalization.md](rationalization.md). The numbers moved by ~1e-5 relative, which changes
-no conclusion drawn under A3; the table above is retained as the record of what was
-published.
+**Assumption (A3) — retired.** A3 renormalized each column after loading. The exact integer
+weights behind the disclosure have since been recovered, so the columns sum to 1 by
+construction — see [rationalization.md](rationalization.md).

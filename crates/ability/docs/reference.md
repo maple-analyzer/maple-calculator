@@ -1,7 +1,10 @@
 # Reference values
 
 Third-party expected-value sheet, used as a **sanity check only** — not as input data, and
-not as ground truth. Transcribed at [`assets/ref.md`](assets/ref.md) — read that, not the
+not as ground truth. It predates 고급 어빌리티 재설정 and prices everything in fame, so it
+checks the **`normal` reset type in fame only**. There is no external reference for
+`advanced`; its only defence is `check.py`'s brute-force comparison, plus the cross-type
+stage-3 identity check. Transcribed at [`assets/ref.md`](assets/ref.md) — read that, not the
 original screenshot.
 
 Values are expected fame (명성치). Only the three columns matching our stages were
@@ -98,9 +101,13 @@ Of the four, only the two 보공 cells land in a column we care about (the other
 
 ## Expected agreement
 
+Everything in this section is about the `normal` · fame section of `table.md`. Do not apply
+the "few percent below" rule to `advanced`: its line 2/3 distribution differs, so it has no
+reason to sit near the sheet.
+
 The sheet evaluates each stage with no option types excluded, which corresponds to
 `K = ∅` in [model.md](model.md). That is not a reachable game state — see
-[lock-range.md](lock-range.md#what-this-replaces) — so the sheet should sit *above* our whole
+[model.md](model.md#the-locked-types-are-a-range-not-a-constant) — so the sheet should sit *above* our whole
 range, closest to the 최악 end. Measured across the nine comparable rows:
 
 | column | our 최악 vs. the sheet | our 최선 vs. the sheet |

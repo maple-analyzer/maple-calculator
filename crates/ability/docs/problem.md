@@ -1,38 +1,65 @@
 # Problem statement
 
-We want, for each option type `T`, the **expected fame cost of obtaining `T` on a given
-line at a given grade**, by repeatedly resetting a `legendary` ability until it appears.
+We want, for each option type `T`, the **expected cost of obtaining `T` on a given line at
+a given grade**, by repeatedly resetting a `legendary` ability until it appears — for each
+reset type, in each currency that reset type accepts ([domain.md §4](domain.md#4-cost)).
 
 Every roll is i.i.d. and the player rerolls until success, so for a per-roll success
 probability `p` and a per-roll cost `c`:
 
 ```
-E[fame] = c / p          (geometric, mean 1/p rolls)
+E[cost] = c / p          (geometric, mean 1/p rolls)
 ```
 
-The whole project therefore reduces to computing `p` correctly for three stages.
+The whole project therefore reduces to computing `p` correctly for three stages. `p` depends
+on the reset type (through the line grade distribution) but not on the currency; `c` depends
+on both.
+
+## Reset type and currency
+
+Both are **parameters**, and every stage is evaluated for every available
+(reset type, currency) pair:
+
+| reset type | currencies | line 2/3 grade distribution |
+| --- | --- | --- |
+| `normal` | fame | no `legendary` |
+| `advanced` | fame, meso | includes `legendary` |
+
+The pairs are independent answers, one table each. **Comparing reset types or currencies
+against each other is out of scope** (user decision, 2026-09-17): `advanced` is meant to be
+the pricier way to chase better lines, and fame and meso have no exchange rate. The project
+reports each pair's table and nothing across them.
+
+One cross-type fact is still used, as a correctness check rather than a comparison: stage 3
+rerolls only line 1, and line 1's row is the same under both reset types
+([domain.md §2.2](domain.md#22-option-grade-per-line)), so `p₃` is identical under both for
+the same locked types. The reported stage 3 ranges still differ, because `advanced` can lock
+more option types.
 
 ## Target grade set
 
-Lines 2 and 3 are accepted at **unique or better**. This is expressed as a parameter, an
-*accepted grade set*, currently `{unique, legendary}` — not as an `== unique` test.
-When the patch adds `legendary` to lines 2/3, the same set already covers it.
+What counts as a hit on lines 2/3 is a parameter, an *accepted grade set* — not an
+`== unique` test. The output uses two goals, one table set each (`ACCEPTED_GRADES` in
+`main.py`): **유니크 이상** `{unique, legendary}` and **레전드리** `{legendary}`.
+Under `normal` lines 2/3 never roll `legendary`, so the 레전드리 goal is unreachable in
+stages 1–2 there. Stage 3 does not use the set, so it is the same under both goals, and an
+option with no `unique` probability gets identical values under both goals in every stage.
 `epic` is explicitly *not* accepted (the reference sheet's "에픽 + 유니크" columns are
 out of scope).
 
 ## The three stages
 
-Notation: `L1/L2/L3` are the three lines. Cost column is from `reset_cost.csv`,
-ability grade `legendary`.
+Notation: `L1/L2/L3` are the three lines. `c(m, $, k)` is the price of one reset of type
+`m` in currency `$` with `k` locked lines, from `reset_cost.csv`, ability grade `legendary`.
 
 They are numbered in the order a player rolls them, which is also the order of increasing
 lock count and increasing price.
 
 | stage | function | Locked | Rerolled | Cost/roll | Success condition |
-| --- | --- | --- | --- | ---: | --- |
-| **1단계** | `stage_one` | — | L1, L2, L3 | 8,000 | L2 **or** L3 draws `T` at an accepted grade |
-| **2단계** | `stage_two` | one of L2/L3 | L1 + the other of L2/L3 | 11,000 | the rerolled L2/L3 line draws `T` at an accepted grade |
-| **3단계** | `stage_three` | L2, L3 | L1 | 16,000 | L1 draws `T` (always `legendary`) |
+| --- | --- | --- | --- | --- | --- |
+| **1단계** | `stage_one` | — | L1, L2, L3 | `c(m, $, 0)` | L2 **or** L3 draws `T` at an accepted grade |
+| **2단계** | `stage_two` | one of L2/L3 | L1 + the other of L2/L3 | `c(m, $, 1)` | the rerolled L2/L3 line draws `T` at an accepted grade |
+| **3단계** | `stage_three` | L2, L3 | L1 | `c(m, $, 2)` | L1 draws `T` (always `legendary`) |
 
 ### Why these three
 
@@ -41,8 +68,8 @@ They are the three moves an actual player makes, in order:
 - **1단계 is the opening move** — nothing worth keeping yet, roll freely and take a hit on
   either L2 or L3.
 - **2단계 is the middle move** — the line won in stage 1 gets locked; the other is hunted.
-  Note the cost is 11,000 (**one** lock), which means **L1 is rerolled too and its legendary
-  option is lost each roll**. That is deliberate: at this stage L1 has not been secured yet,
+  Note the price is the **one**-lock price, which means **L1 is rerolled too and its
+  legendary option is lost each roll**. That is deliberate: at this stage L1 has not been secured yet,
   and it is what the reference sheet's `한줄 고정 (첫줄 x)` column measures.
 - **3단계 is the endgame move** — both good lines are secured and locked, so only the
   legendary first line is being hunted.
@@ -61,25 +88,27 @@ In stages 2 and 3, the locked lines hold *known* option types, and §3.2 of [dom
 says those types are excluded (and the pool renormalized) when drawing the free lines.
 So the locked types are **inputs** to the calculation, not constants.
 
-The API accepts them directly (`stage_three`, `stage_two`). A generated table cannot know a
-particular player's, and the choice moves the answer measurably, so the table enumerates
-every admissible lock choice and reports the resulting range instead of assuming one —
-[lock-range.md](lock-range.md). An empty exclusion set is *not* used as a stand-in: it is
-not a reachable game state. The reference sheet did use it; see [reference.md](reference.md).
+`stage_two` and `stage_three` take them directly; the table reports the range over every
+admissible choice — [model.md](model.md#the-locked-types-are-a-range-not-a-constant).
 
 ## Generalization requirements
 
 Hardcoding any of the following is a bug:
 
-1. the `15% / 85%` grade split of lines 2 and 3 — read `line_grade_probability.csv`;
-2. "lines 2/3 can never be legendary" — adding a number to that CSV must be sufficient to
-   make legendary L2/L3 computable, with no code change;
-3. the accepted grade set `{unique, legendary}` — it is a parameter;
+1. any grade split of lines 2 and 3 — read `line_grade_probability.csv`;
+2. "lines 2/3 can never be legendary" — it is false under `advanced` and must follow from
+   the CSV row, not from code;
+3. the accepted grade sets — they are a parameter;
 4. the reset costs — read `reset_cost.csv`;
 5. the option list or its probabilities — read `option_weight.csv`;
 6. which option types can sit on, and therefore be locked on, a given line — derive it from
    the line's grade distribution;
-7. that lines 2 and 3 are interchangeable — they share a row today, not by definition.
+7. that lines 2 and 3 are interchangeable — they share a row today, not by definition;
+8. the set of reset types — read the `reset_type` values from the CSVs;
+9. which currencies a reset type accepts — a blank cell in `reset_cost.csv` means
+   unavailable, so no `if reset_type == "advanced"` currency test;
+10. which reset types and currencies a discount event covers — a parameter per
+    (reset type, currency), see [output.md](output.md#cost-modes).
 
 [patch-readiness.md](patch-readiness.md) turns this list into executable checks.
 

@@ -3,82 +3,83 @@
 ## Entry points
 
 ```
-just main       →   uv run python main.py           →   writes ./table.md
+just main       →   uv run python main.py           →   writes ./table.md, refreshes README results
 just check      →   uv run python check.py          →   correctness + patch-readiness
 just weights    →   uv run python tools/…           →   regenerates data/option_weight.csv
 ```
 
 `main.py` loads `data/*.csv`, evaluates the three stages from [model.md](model.md) for
-**every** option, and writes a single Markdown file. It prints nothing to stdout beyond a
-one-line "wrote table.md".
+**every** option under every reset type, writes `table.md` for the options selected in
+[option-selection.md](option-selection.md), and rewrites the README results block
+([readme-results.md](readme-results.md)). It prints one line per file written.
 
 ## `table.md` layout
 
-Two tables, identical in shape, one per cost mode:
+One section per **(goal, reset type, currency)**: goals in `ACCEPTED_GRADES` order, then
+reset types in CSV order, then the currencies `reset_cost.csv` makes available, in column
+order. A currency is a section, never a
+column. Each section holds one table per cost mode:
 
 ```markdown
-# 어빌리티 옵션별 기대 명성치
+# 어빌리티 옵션별 기대 비용
 
-<header note: ability grade, accepted grades, lockable counts, what the ranges mean>
+<header: ability grade, goals and their grades, what the ranges mean>
 
-## 정가
+## 유니크 이상 · 재설정 · 명성치
 
-| 옵션 | 1단계 | 2단계 최선 | 2단계 최악 | 3단계 최선 | 3단계 최악 |
+잠글 수 있는 옵션 수: 2번 줄 <n>개, 3번 줄 <n>개
+
+### 정가
+
+| 옵션 | 1단계<br>(2·3번 줄 중 하나) | 2단계 최선<br>(2·3번 줄 완성) | 2단계 최악 | 3단계 최선<br>(1번 줄 레전드리) | 3단계 최악 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 공격력 증가 | 1,865,848 | 4,954,371 | 5,146,430 | 634,240 | 682,240 |
+| <label> | <cost> | <cost> | <cost> | <cost> | <cost> |
+
+### 반값 이벤트
+
+<same table at the event multiplier, or the note "반값 이벤트 적용 여부가 아직 공지되지 않았습니다.">
+
+## 유니크 이상 · 고급 재설정 · 명성치
 ...
 
-## 반값 이벤트
-
-(same table, every value halved)
+## 레전드리 · 재설정 · 명성치
+...
 ```
+
+Section titles come from display maps in `main.py` (`RESET_TYPE_NAMES`, `CURRENCY_NAMES`);
+a key missing from a map is an error, not an English heading.
 
 Rules:
 
-- **Row order and row set follow `option_probability.csv`** — all 41 options, official
-  order. No hand-picked subset.
-- **Row label is `option_ko`.** `option_key` is not shown; it is an implementation detail.
-- **Columns run in roll order: 1단계 → 2단계 → 3단계**, which is also increasing lock count
-  and increasing price per roll.
-- **Stages 2 and 3 are ranges, stage 1 is a single value.** Stages 2 and 3 depend on which
-  option types the player has locked, so both the cheapest and the dearest admissible lock
-  choice are shown. 최선 is the lowest expected cost. Stage 1 locks nothing, so it has one
-  answer.
-  [lock-range.md](lock-range.md) explains why, and why the two endpoints cannot be obtained
-  more cheaply than by enumeration.
-- `—` where the option cannot occur in that stage at all: for **3단계**, no legendary
-  probability; for **1·2단계**, no probability at any accepted grade. An unreachable option
-  has `p = 0` and an infinite expected cost — render `—`, never `inf` and never a division
-  error.
-- Values are rounded to whole fame and thousands-separated.
-- The half-price section is the normal section with every cost `× 0.5`. Since `E = c / p`
-  is linear in `c`, this is exactly half of each value; it is applied to the **cost**, not
-  to the rendered number, so the code path stays honest if a future event scales costs by
-  something other than 0.5.
+- **Rows, order and labels follow [option-selection.md](option-selection.md).** Every option
+  is still computed.
+- **Columns run in roll order: 1단계 → 2단계 → 3단계**, which is also increasing lock count.
+- **Stages 2 and 3 are ranges (최선 = cheapest), stage 1 is a single value** — see
+  [model.md](model.md#the-locked-types-are-a-range-not-a-constant). Lock choices are derived
+  per reset type, so the two reset types enumerate different sets.
+- `—` where the option cannot occur in that stage under that reset type (`p = 0`): never
+  `inf`, never a division error.
+- Values are whole units of their currency, thousands-separated. (The README uses 만 / 억 —
+  [readme-results.md](readme-results.md).)
+- **No cross-section comparison** ([problem.md](problem.md#reset-type-and-currency)).
 
 ## Cost modes
 
-`reset_cost.csv` holds the list price. A **cost multiplier** parameter scales it:
+`reset_cost.csv` holds the list price (정가). The 반값 이벤트 is a multiplier on the cost,
+given **per (reset type, currency)** in `EVENT_MULTIPLIER` in `main.py` — an event may cover
+one pair and not another. A pair the CSV makes available but `EVENT_MULTIPLIER` does not
+mention is an error, never a silent `1.0`.
 
-| mode | multiplier | legendary 0/1/2 locks |
-| --- | --- | --- |
-| 정가 | 1.0 | 8,000 / 11,000 / 16,000 |
-| 반값 이벤트 | 0.5 | 4,000 / 5,500 / 8,000 |
-
-The multiplier is a parameter, not a second CSV — the event is a blanket discount, not a
-different price table. All three legendary prices stay integral at 0.5.
+**`None` means unannounced**, not `1.0` or `0.5`: that section shows its 정가 table and a
+one-line note in place of the event table, because a guessed number would look exactly like
+a real one.
 
 ## Parameters used for the table
 
 | parameter | value in `table.md` | why |
 | --- | --- | --- |
 | ability grade | `legendary` | project scope |
-| accepted grades for the non-first lines | `{unique, legendary}` | see [problem.md](problem.md#target-grade-set); `legendary` currently has probability 0 there, so it costs nothing and is already patch-ready |
-| locked option types (stages 2, 3) | every admissible choice, reduced to min/max | [lock-range.md](lock-range.md) |
-
-Which lines can be locked, and which option types can be locked on them, are derived from
-`line_grade_probability.csv` at runtime rather than configured — see
-[patch-readiness.md](patch-readiness.md).
-
-The library API still accepts an explicit set of locked option types; `stage_three` and
-`stage_two` take one directly, and the range functions wrap them.
+| reset types | every `reset_type` in the CSVs | [domain.md §1](domain.md#1-structure-of-an-ability) |
+| currencies | every non-blank `*_cost` column per reset type | [domain.md §4](domain.md#4-cost) |
+| goals (accepted grades for the non-first lines) | 유니크 이상 `{unique, legendary}`, 레전드리 `{legendary}` | [problem.md](problem.md#target-grade-set) |
+| locked option types (stages 2, 3) | every admissible choice, reduced to min/max | [model.md](model.md#the-locked-types-are-a-range-not-a-constant) |

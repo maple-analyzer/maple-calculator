@@ -10,9 +10,12 @@ the model is specified in [docs/model.md](docs/model.md).
 - **Never install.** The environment is the user's, managed with `uv`. Third-party packages
   are welcome (numpy, pandas, …) — when one is needed, ask the user to `uv add` it and wait.
   Do not run `uv add`/`uv sync`/`pip install` yourself, and do not edit `pyproject.toml`.
+  `uv run` installs from `pyproject.toml` / `uv.lock` on its own when `.venv` is missing or
+  out of date; that is uv, not you, and is fine.
 - **Never hardcode game numbers.** Probabilities, grade distributions and costs come from
-  `data/*.csv` at runtime. In particular: no literal `0.15` / `0.85`, no `== "unique"`
-  grade test, no assumption that lines 2/3 cannot be legendary. See
+  `data/*.csv` at runtime. In particular: no literal grade split (`0.15` / `0.85` or the
+  `advanced` one), no `== "unique"` grade test, no reset-type or currency list, no
+  assumption that lines 2/3 cannot be legendary. See
   [docs/problem.md](docs/problem.md#generalization-requirements).
 - **CSV is the single source of truth.** Do not restate a CSV's numbers in Markdown or in
   Python literals. Docs link to the file.
@@ -26,6 +29,8 @@ the model is specified in [docs/model.md](docs/model.md).
 - Blank CSV cell = option unavailable at that grade = `0.0`.
 - Which lines exist, which options can sit on them, and which can be locked there are all
   **derived from the chart**, never listed. See [docs/patch-readiness.md](docs/patch-readiness.md).
+- Open work lives in [docs/todo.md](docs/todo.md), open items only, with absolute dates.
+  Add an item when it is raised; delete it in the change that finishes it.
 - Vectorize with `numpy`; the stage one sum is `O(|G|²·|O|²)` and should be matrix
   products, not nested Python loops.
 
@@ -39,29 +44,37 @@ User shorthand, as used in conversation:
 
 ## Language
 
-- Anything the user reads — terminal replies, summaries, changelogs, PR descriptions — in
-  **Korean**.
+- Anything the user reads — terminal replies, summaries, changelogs, PR descriptions,
+  `README.md` — in **Korean**.
 - Everything else — these docs, specs, code, comments, commit messages — in **English**.
   Korean stays only where it is data (option names).
 
 ## Output
 
-`just main` runs `uv run python main.py`, which writes `table.md` — expected fame per
-option per stage, at list price and at 반값 이벤트 price (a cost multiplier, not a
-second price table). Full contract in [docs/output.md](docs/output.md).
+`just main` runs `uv run python main.py`, which writes `table.md` — expected cost per
+stage for the options in [docs/option-selection.md](docs/option-selection.md), one section
+per (goal, reset type, currency) — goals 유니크 이상 / 레전드리 on lines 2/3 — at list price and at 반값 이벤트 price (a multiplier per pair,
+`None` while unannounced) — and regenerates the README block between the
+`<!-- results:* -->` markers. Contracts: [docs/output.md](docs/output.md),
+[docs/readme-results.md](docs/readme-results.md).
+
+Reset types differ only in data (line grade rows, prices); every reset type goes through the
+same `load_chart` → stage functions → renderer path. Never branch on a reset type.
 
 ## Checks
 
 `just check` runs `check.py`: every stage against a literal transcription of
-[docs/model.md](docs/model.md), under the real chart and three hypothetical patched charts
-(lines 2/3 rolling legendary, lines 2/3 differing from each other, line 1 no longer certain).
+[docs/model.md](docs/model.md), under every real reset type's chart and three hypothetical
+ones (lines 2/3 rolling legendary, lines 2/3 differing from each other, line 1 no longer
+certain), each under every goal, plus loader checks (duplicate keys, reset type missing from one CSV).
 Run it after touching `main.py` or any CSV. Adding a stage means adding its brute-force
 twin there too — that cross-check is the only thing standing between a vectorization slip
 and a silently wrong table.
 
 ## Validation
 
-Compare results against [docs/reference.md](docs/reference.md). Our values should sit a few
+Compare the `normal` · fame results against [docs/reference.md](docs/reference.md) — it
+predates `advanced`, which has no external reference. Our values should sit a few
 percent below the reference; a gap beyond ~5% (excluding `boss_damage`, whose reference row
 uses probabilities that disagree with the official table) means our bug. Never adjust the
 model to match the reference exactly — it uses two-decimal-rounded probabilities and

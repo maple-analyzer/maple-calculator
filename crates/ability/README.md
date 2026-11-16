@@ -1,9 +1,16 @@
-# MapleStory Ability — Expected Value Calculator
+# 메이플스토리 어빌리티 기대 비용 계산기
 
-Computes the expected fame (명성치) cost of rolling a desired ability option, for a
-**legendary** ability, via `E[fame] = cost_per_reset / P(success per reset)`.
+**레전드리** 어빌리티에서 원하는 옵션을 얻기까지 드는 기대 비용을
+`기대 비용 = 1회 비용 / 1회 성공 확률`로 계산합니다. 재설정 종류(재설정, 고급 재설정)와
+재화(명성치, 메소)마다 따로 계산합니다.
 
-## Results (Half-Price event)
+## 결과
+
+`just main`이 마커 사이를 새로 씁니다. 직접 고치지 마세요.
+
+<!-- results:start -->
+
+### 유니크 이상 · 재설정 · 명성치 (반값 이벤트)
 
 | 옵션 | 1단계<br>(2·3번 줄 중 하나) | 2단계<br>(2·3번 줄 완성) | 3단계<br>(1번 줄 레전드리) |
 | --- | ---: | ---: | ---: |
@@ -19,66 +26,132 @@ Computes the expected fame (명성치) cost of rolling a desired ability option,
 | 공격 속도 1단계 증가 | — | — | 159만~171만 |
 | 패시브 스킬 레벨 증가 | — | — | 99만~107만 |
 
-## The three stages
+### 유니크 이상 · 고급 재설정 · 명성치 (정가 — 반값 이벤트 적용 여부 미공지)
 
-A player rolls a legendary ability in three stages, locking one more line each time. For a
-target option `T`, with lines 2/3 accepted at **unique or better**:
+| 옵션 | 1단계<br>(2·3번 줄 중 하나) | 2단계<br>(2·3번 줄 완성) | 3단계<br>(1번 줄 레전드리) |
+| --- | ---: | ---: | ---: |
+| 스킬 사용 시 % 확률로 재사용 대기시간이 미적용 | 306만 | 892만~930만 | 198만~214만 |
+| 일반 몬스터 공격 시 데미지 % 증가 | 309만 | 892만~930만 | 198만~214만 |
+| 상태 이상에 걸린 대상 공격 시 데미지 % 증가 | 309만 | 892만~930만 | 198만~214만 |
+| 아이템 드롭률 % 증가 | 309만 | 892만~930만 | 198만~214만 |
+| 메소 획득량 % 증가 | 309만 | 892만~930만 | 198만~214만 |
+| 공격력/마력 증가 | 383만 | 1,109만~1,156만 | 159만~171만 |
+| 버프 스킬의 지속 시간 증가 | 609만 | 1,766만~1,843만 | 396만~428만 |
+| 보스 몬스터 공격 시 데미지 % 증가 | 523만 | 1,526만~1,591만 | 159만~171만 |
+| 크리티컬 확률 % 증가 | 1,209만 | 3,515만~3,669만 | 793만~854만 |
+| 공격 속도 1단계 증가 | 10,390만 | 30,320만~31,498만 | 793만~854만 |
+| 패시브 스킬 레벨 증가 | 6,512만 | 19,005만~19,741만 | 496만~536만 |
 
-| stage | goal | Locked | Cost/roll |
-| --- | --- | --- | ---: |
-| **1단계** | unique-or-better `T` on line 2 **or** 3 | nothing | 8,000 |
-| **2단계** | unique-or-better `T` on the remaining line 2/3 | the line just won | 11,000 |
-| **3단계** | legendary `T` on line 1 | lines 2 + 3 | 16,000 |
+### 유니크 이상 · 고급 재설정 · 메소 (정가 — 반값 이벤트 적용 여부 미공지)
 
-The stage number is the locked-line count plus one. The reference sheet calls these A/B/C
-(3단계 = A, 1단계 = B, 2단계 = C); see [docs/reference.md](docs/reference.md).
+| 옵션 | 1단계<br>(2·3번 줄 중 하나) | 2단계<br>(2·3번 줄 완성) | 3단계<br>(1번 줄 레전드리) |
+| --- | ---: | ---: | ---: |
+| 스킬 사용 시 % 확률로 재사용 대기시간이 미적용 | 3.1억 | 17.8억~18.6억 | 7.4억~8.0억 |
+| 일반 몬스터 공격 시 데미지 % 증가 | 3.1억 | 17.8억~18.6억 | 7.4억~8.0억 |
+| 상태 이상에 걸린 대상 공격 시 데미지 % 증가 | 3.1억 | 17.8억~18.6억 | 7.4억~8.0억 |
+| 아이템 드롭률 % 증가 | 3.1억 | 17.8억~18.6억 | 7.4억~8.0억 |
+| 메소 획득량 % 증가 | 3.1억 | 17.8억~18.6억 | 7.4억~8.0억 |
+| 공격력/마력 증가 | 3.8억 | 22.2억~23.1억 | 5.9억~6.4억 |
+| 버프 스킬의 지속 시간 증가 | 6.1억 | 35.3억~36.9억 | 14.9억~16.1억 |
+| 보스 몬스터 공격 시 데미지 % 증가 | 5.2억 | 30.5억~31.8억 | 5.9억~6.4억 |
+| 크리티컬 확률 % 증가 | 12.1억 | 70.3억~73.4억 | 29.7억~32.0억 |
+| 공격 속도 1단계 증가 | 103.9억 | 606.4억~630.0억 | 29.7억~32.0억 |
+| 패시브 스킬 레벨 증가 | 65.1억 | 380.1억~394.8억 | 18.6억~20.1억 |
 
-## Documents
+### 레전드리 · 재설정 · 명성치 (반값 이벤트)
 
-| | |
-| --- | --- |
-| [docs/domain.md](docs/domain.md) | Game mechanics: grades, locking, duplicate-exclusion, renormalization, rounding. Assumptions A1–A2 (A3 retired). |
-| [docs/lock-range.md](docs/lock-range.md) | Why stages 2 and 3 are reported as ranges, and what the endpoints do and do not mean. |
-| [docs/rationalization.md](docs/rationalization.md) | Recovering the exact integer weights behind the rounded disclosure. |
-| [docs/patch-readiness.md](docs/patch-readiness.md) | The coming "legendary on lines 2/3" patch: what it touches, and how `check.py` proves it is data-only. |
-| [docs/problem.md](docs/problem.md) | Precise definition of the three stages and the generalization requirements. |
-| [docs/model.md](docs/model.md) | The probability model and the closed-form expression for each stage. |
-| [docs/data.md](docs/data.md) | Why the data lives in CSV, and the schema of each file. |
-| [docs/output.md](docs/output.md) | What `main.py` produces: `table.md`, its layout, and the 반값 이벤트 cost mode. |
-| [docs/reference.md](docs/reference.md) | Third-party expected values used as a sanity check, and how they differ from ours. |
+| 옵션 | 1단계<br>(2·3번 줄 중 하나) | 2단계<br>(2·3번 줄 완성) | 3단계<br>(1번 줄 레전드리) |
+| --- | ---: | ---: | ---: |
+| 스킬 사용 시 % 확률로 재사용 대기시간이 미적용 | — | — | 40만~43만 |
+| 일반 몬스터 공격 시 데미지 % 증가 | — | — | 40만~43만 |
+| 상태 이상에 걸린 대상 공격 시 데미지 % 증가 | — | — | 40만~43만 |
+| 아이템 드롭률 % 증가 | — | — | 40만~43만 |
+| 메소 획득량 % 증가 | — | — | 40만~43만 |
+| 공격력/마력 증가 | — | — | 32만~34만 |
+| 버프 스킬의 지속 시간 증가 | — | — | 79만~84만 |
+| 보스 몬스터 공격 시 데미지 % 증가 | — | — | 32만~34만 |
+| 크리티컬 확률 % 증가 | — | — | 159만~168만 |
+| 공격 속도 1단계 증가 | — | — | 159만~171만 |
+| 패시브 스킬 레벨 증가 | — | — | 99만~107만 |
 
-## Data
+### 레전드리 · 고급 재설정 · 명성치 (정가 — 반값 이벤트 적용 여부 미공지)
 
-All numbers live in [`data/`](data/) as CSV — the single source of truth. See
-[docs/data.md](docs/data.md).
+| 옵션 | 1단계<br>(2·3번 줄 중 하나) | 2단계<br>(2·3번 줄 완성) | 3단계<br>(1번 줄 레전드리) |
+| --- | ---: | ---: | ---: |
+| 스킬 사용 시 % 확률로 재사용 대기시간이 미적용 | 2,638만 | 7,691만~7,986만 | 198만~214만 |
+| 일반 몬스터 공격 시 데미지 % 증가 | 2,670만 | 7,691만~7,986만 | 198만~214만 |
+| 상태 이상에 걸린 대상 공격 시 데미지 % 증가 | 2,670만 | 7,691만~7,986만 | 198만~214만 |
+| 아이템 드롭률 % 증가 | 2,670만 | 7,691만~7,986만 | 198만~214만 |
+| 메소 획득량 % 증가 | 2,670만 | 7,691만~7,986만 | 198만~214만 |
+| 공격력/마력 증가 | 2,137만 | 6,184만~6,419만 | 159만~171만 |
+| 버프 스킬의 지속 시간 증가 | 5,254만 | 15,233만~15,822만 | 396만~428만 |
+| 보스 몬스터 공격 시 데미지 % 증가 | 2,119만 | 6,184만~6,419만 | 159만~171만 |
+| 크리티컬 확률 % 증가 | 10,435만 | 30,320만~31,498만 | 793만~854만 |
+| 공격 속도 1단계 증가 | 10,390만 | 30,320만~31,498만 | 793만~854만 |
+| 패시브 스킬 레벨 증가 | 6,512만 | 19,005만~19,741만 | 496만~536만 |
 
-- `option_weight.csv` — exact integer weights; **this is what the calculation reads**
-- `option_probability.csv` — the disclosure as published, kept as the audit copy
-- `line_grade_probability.csv` — P(option grade \| ability grade, line)
-- `reset_cost.csv` — fame per reset by (ability grade, locked count)
-- `grade_upgrade_probability.csv` — ability grade upgrade rates (recorded, unused)
+### 레전드리 · 고급 재설정 · 메소 (정가 — 반값 이벤트 적용 여부 미공지)
 
-## Usage
+| 옵션 | 1단계<br>(2·3번 줄 중 하나) | 2단계<br>(2·3번 줄 완성) | 3단계<br>(1번 줄 레전드리) |
+| --- | ---: | ---: | ---: |
+| 스킬 사용 시 % 확률로 재사용 대기시간이 미적용 | 26.4억 | 153.8억~159.7억 | 7.4억~8.0억 |
+| 일반 몬스터 공격 시 데미지 % 증가 | 26.7억 | 153.8억~159.7억 | 7.4억~8.0억 |
+| 상태 이상에 걸린 대상 공격 시 데미지 % 증가 | 26.7억 | 153.8억~159.7억 | 7.4억~8.0억 |
+| 아이템 드롭률 % 증가 | 26.7억 | 153.8억~159.7억 | 7.4억~8.0억 |
+| 메소 획득량 % 증가 | 26.7억 | 153.8억~159.7억 | 7.4억~8.0억 |
+| 공격력/마력 증가 | 21.4억 | 123.7억~128.4억 | 5.9억~6.4억 |
+| 버프 스킬의 지속 시간 증가 | 52.5억 | 304.7억~316.4억 | 14.9억~16.1억 |
+| 보스 몬스터 공격 시 데미지 % 증가 | 21.2억 | 123.7억~128.4억 | 5.9억~6.4억 |
+| 크리티컬 확률 % 증가 | 104.3억 | 606.4억~630.0억 | 29.7억~32.0억 |
+| 공격 속도 1단계 증가 | 103.9억 | 606.4억~630.0억 | 29.7억~32.0억 |
+| 패시브 스킬 레벨 증가 | 65.1억 | 380.1억~394.8억 | 18.6억~20.1억 |
+
+<!-- results:end -->
+
+## 세 단계
+
+1번 줄은 레전드리라고 가정합니다. 2·3번 줄의 목표는 두 가지로, **유니크 이상**과
+**레전드리** 표가 따로 있습니다. 단계마다 잠그는 줄이 하나씩 늘어납니다.
+
+| 단계 | 목표 | 잠금 |
+| --- | --- | --- |
+| **1단계** | 2번 또는 3번 줄에 원하는 옵션 | 없음 |
+| **2단계** | 남은 2·3번 줄에도 원하는 옵션 | 1단계에서 얻은 줄 |
+| **3단계** | 1번 줄에 원하는 레전드리 옵션 | 2·3번 줄 |
+
+2·3단계는 어떤 옵션을 잠갔느냐에 따라 확률이 달라지므로 `최선~최악` 범위로 표시합니다.
+재설정은 2·3번 줄에 레전드리가 나오지 않으므로, 레전드리 목표의 1·2단계는 `—`입니다.
+1회 비용은 [`data/reset_cost.csv`](data/reset_cost.csv)에 있습니다.
+
+## 사용법
 
 ```sh
-just main        # -> writes ./table.md
-just check       # -> correctness and patch-readiness checks
-just weights     # -> regenerates data/option_weight.csv from the disclosure
+just main        # table.md와 위 결과 표 생성
+just check       # 계산 검증
+just weights     # 공개 확률표에서 data/option_weight.csv 재생성
 ```
 
-`table.md` lists the expected fame for every option × stage, at list price and at
-반값 이벤트 price. Stages 2 and 3 are ranges over the player's lock choice. See
-[docs/output.md](docs/output.md).
+[table.md](table.md)에는 같은 옵션들의 정확한 값(정가, 반값 이벤트)이 있습니다. 반값 이벤트가
+고급 재설정에도 적용되는지는 아직 모릅니다 — [docs/todo.md](docs/todo.md).
 
-## Status
+## 문서
 
-Complete. `just main` regenerates [table.md](table.md); the values agree with
-[docs/reference.md](docs/reference.md) within the expected few percent, and `just check`
-verifies the vectorized stages against a direct transcription of
-[docs/model.md](docs/model.md) — under the current chart and under three hypothetical
-patched ones.
+모든 수치는 [`data/`](data/)의 CSV에만 있습니다. 설계 문서는 [docs/](docs/)에 영어로 있습니다.
 
-## Environment
+| 문서 | 내용 |
+| --- | --- |
+| [docs/domain.md](docs/domain.md) | 게임 규칙: 재설정 종류, 등급, 잠금, 중복 제외, 재화 |
+| [docs/problem.md](docs/problem.md) | 세 단계의 정확한 정의 |
+| [docs/model.md](docs/model.md) | 확률 모델과 단계별 식 |
+| [docs/data.md](docs/data.md) | CSV 스키마 |
+| [docs/rationalization.md](docs/rationalization.md) | 반올림된 공개 확률에서 정확한 정수 가중치 복원 |
+| [docs/output.md](docs/output.md) | `table.md` 형식 |
+| [docs/readme-results.md](docs/readme-results.md) | 위 결과 표 형식 (만 / 억 단위) |
+| [docs/option-selection.md](docs/option-selection.md) | 표에 넣을 옵션 목록 (`main.py`가 읽음) |
+| [docs/reference.md](docs/reference.md) | 외부 기대값 시트와의 비교 (재설정 · 명성치) |
+| [docs/patch-readiness.md](docs/patch-readiness.md) | 게임 패치를 CSV 수정만으로 반영하기 위한 규칙과 검사 |
+| [docs/todo.md](docs/todo.md) | 남은 작업 |
 
-The virtual environment is managed by the user with `uv`. Run everything through
-`uv run python`; request packages instead of installing them.
+## 환경
+
+가상환경은 `uv`로 관리합니다. 항상 `uv run python`으로 실행합니다.
