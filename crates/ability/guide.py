@@ -176,15 +176,6 @@ def line_rows(session: Session, s: st.State, empty: str) -> Parts:
     ]
 
 
-def lock_parts(session: Session, state: st.State) -> Parts:
-    """A lock set inline, each option name in its line's grade colour."""
-    out: Parts = []
-    for i, (line, t) in enumerate(sorted(state)):
-        out += [("dim", ", " if i else ""), ("dim", f"{line}번 줄 ")]
-        out.append((name_style(session, line), session.names[t]))
-    return out
-
-
 def report(session: Session, s: st.State) -> None:
     sp = session.spread
     clear()
@@ -216,21 +207,31 @@ def report(session: Session, s: st.State) -> None:
         )
         for lock in every
     }
-    name_size = max(width(text) for block in rows.values() for _, text in block)
+    name_size = max(
+        width(NO_HIT), *(width(text) for block in rows.values() for _, text in block)
+    )
     sizes = [max(width(cell[k]) for cell in cells.values()) for k in range(4)]
+    gutter = max(5, len(f"[{len(outs)}] "))  # outcome number, or the ★ column
+    row_size = gutter + name_size + sum(sizes) + 3 * 3 + 1  # a choice's first row
     for i, outcome in enumerate(outs, 1):
         new = outcome.shown - s
-        hit = (
-            [*lock_parts(session, new), ("head", " 뜸")] if new else [("head", NO_HIT)]
-        )
-        say(("head", f"\n[{i}] "), *hit, ("prob", f" · {outcome.p:.4%}"))
+        hit = line_rows(session, new, LINE_UNSET) if new else [("head", NO_HIT)]
+        prob = rpad(f"{outcome.p:.4%}", row_size - gutter - name_size)
+        say(("", ""))
+        for r, (style, text) in enumerate(hit):
+            label = ("head", pad(f"[{i}]" if r == 0 else "", gutter))
+            if r:
+                say(label, (style, text))
+            else:
+                say(label, (style, pad(text, name_size)), ("prob", prob))
         for c in outcome.choices:
             mean, std, count, count_std = (
                 rpad(x, n) for x, n in zip(cells[c.lock], sizes)
             )
             say(("", ""))
             for r, (style, text) in enumerate(rows[c.lock]):
-                star = ("star", f"   {'★' if c.best and r == 0 else ' '} ")
+                mark = "★" if c.best and r == 0 else " "
+                star = ("star", f"{' ' * (gutter - 2)}{mark} ")
                 if r:
                     say(star, (style, text))
                     continue
