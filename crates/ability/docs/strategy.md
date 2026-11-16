@@ -3,7 +3,7 @@
 The stage tables ([model.md](model.md)) price one option at a time. A player usually wants a
 **set** of options, e.g. 패시브 / 보공 / 상추뎀 on a 레/레/레 ability, and does not care which
 one shows first. This document specifies the cheapest way to complete such a set, and its
-expected cost. Code: `strategy.py`; CLI: `just combo`; README rows:
+expected cost. Code: `strategy.py`; CLI: `just combo`, `just guide`; README rows:
 [option-selection.md](option-selection.md#combinations).
 
 ## Inputs
@@ -66,6 +66,28 @@ The guide `just combo` prints is `V(s)` per visited state plus which single new 
 policy declines. Comparing `V(locked)` against `V(current)` is exactly the "lock it or
 start over" question.
 
+## Spread
+
+`spread` reports, for every state under a fixed policy, the remaining spend's mean and
+standard deviation per currency, and the same for the number of resets. With `c(s)` one
+reset's price in state `s` (1 for the reset count) and `P` the policy's transitions:
+
+```
+mean           (I − P) V = c
+second moment  (I − P) M = 2·c·V − c²
+std            sqrt(M − V²)
+```
+
+The second line follows from `C(s) = c + C(next)`: squaring gives
+`c² + 2c·C(next) + C(next)²`, and `E[C(next)] = V(s) − c`. Putting `c²` alone on the right
+would drop the cross term. The policy stays the cost-optimal one; the reset count is only
+evaluated under it, never optimized.
+
+`just guide` ranks every lock set by meso-equivalent `V` and shows it per currency with the
+std and reset count, so a player can take a near-tie with fewer resets by judgement. It
+also writes the whole policy to `guides/*.md`: per state, where the policy departs from
+"lock every target that shows" (hits passed on, locks released), then every choice.
+
 ## Fixed-order plans
 
 The stage tables chained (stage 1 option `a` on any non-first line, then `b` on the other
@@ -91,4 +113,5 @@ cheapest of the orders next to the optimum.
 (grade, option) of every free line; outcomes summing to 1; a fixed-order plan equal to the
 stage-function sum (charts where lines 2/3 match and line 1 is certain); the optimum no
 dearer than any plan; the Bellman equation as literal loops; per-currency spend adding up
-to the scalar.
+to the scalar; `spread` against the moment recursions as literal loops, and (real charts)
+its reset count against survival-curve sums `Σ P(T > n)`, `Σ (2n+1) P(T > n)`.

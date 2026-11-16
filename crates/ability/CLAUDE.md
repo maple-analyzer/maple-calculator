@@ -61,7 +61,9 @@ currency in one cell (`fame/meso`), at list price and at 반값 이벤트 price 
 
 `just combo [--goal 레/레/레] <option_key>...` prints the cheapest strategy for a set of
 targets ([docs/strategy.md](docs/strategy.md)). One `advanced` reset charges fame **and**
-meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`.
+meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`. `just guide`
+(`guide.py`, questionary prompts) lists, for a chosen state, every lock choice after every
+outcome with its remaining mean/std per currency and reset count (`strategy.spread`).
 
 Reset types differ only in data (line grade rows, prices); every reset type goes through the
 same `load_chart` → stage functions → renderer path. Never branch on a reset type.

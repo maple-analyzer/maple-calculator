@@ -13,3 +13,7 @@ weights:
 # Cheapest strategy for a set of target options, e.g. `just combo --goal 레/레/레 boss_damage ...`
 combo *args:
     uv run python combo.py {{args}}
+
+# Interactive lock guide: pick goal, targets and current locks with the arrow keys
+guide:
+    uv run python guide.py

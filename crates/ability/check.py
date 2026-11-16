@@ -210,6 +210,58 @@ def bellman_residual(sol: st.Solution, prices, meso_value) -> float:
     return worst
 
 
+def spread_residual(problem: st.Problem, policy, prices, spread: st.Spread) -> float:
+    """Max relative gap of the moment recursions, one (state, column) at a time.
+
+    Remaining spend C(s) = c + C(next), so E[C] = Σ P (c + E[C(next)]) and
+    E[C²] = Σ P (c² + 2c E[C(next)] + E[C(next)²]); a complete board leaves nothing.
+    """
+    worst = 0.0
+    for s in problem.states:
+        if len(s) == len(problem.targets):
+            continue
+        for col, c in {**prices[len(s)], st.RESETS: 1.0}.items():
+            mean, second = 0.0, 0.0
+            for shown, p in problem.shown[s]:
+                if len(shown) == len(problem.targets):
+                    v, v2 = 0.0, 0.0
+                else:
+                    nxt = policy[s][shown]
+                    v = spread.mean[nxt][col]
+                    v2 = spread.std[nxt][col] ** 2 + v**2
+                mean += p * (c + v)
+                second += p * (c * c + 2 * c * v + v2)
+            got = spread.mean[s][col]
+            got2 = spread.std[s][col] ** 2 + got**2
+            worst = max(worst, abs(got - mean) / got, abs(got2 - second) / got2)
+    return worst
+
+
+def reset_count_by_tail(problem: st.Problem, policy) -> dict:
+    """Mean and std of the reset count from the survival curve, one reset at a time.
+
+    E[T] = Σ_n P(T > n) and E[T²] = Σ_n (2n + 1) P(T > n): no linear solve, no moment
+    algebra, so it checks `spread`'s reset column independently.
+    """
+    live = [s for s in problem.states if len(s) < len(problem.targets)]
+    index = {s: i for i, s in enumerate(live)}
+    move = np.zeros((len(live), len(live)))
+    for s in live:
+        for shown, p in problem.shown[s]:
+            nxt = policy[s][shown]
+            if nxt in index:
+                move[index[s], index[nxt]] += p
+    alive = np.ones(len(live))  # P(T > n) from every state
+    first, second, n = np.zeros(len(live)), np.zeros(len(live)), 0
+    while alive.max() > 1e-16:
+        first += alive
+        second += (2 * n + 1) * alive
+        alive = move @ alive
+        n += 1
+    std = np.sqrt(second - first**2)
+    return {s: (first[i], std[i]) for s, i in index.items()}
+
+
 def stage_sum(chart: Chart, masks, targets, order, prices) -> float:
     """The stage tables chained: a, then b on the other non-first line, then c on line 1."""
     a, b, c = (targets[t] for t in order)
@@ -366,7 +418,7 @@ def main() -> None:
         rows_alike = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
         line_one_certain = chart.line_grade[FIRST_LINE].max() == 1.0
         sums, gaps, optimal_ok, bellman, mass = 0.0, 0.0, True, 0.0, 0.0
-        roll_gap = 0.0
+        roll_gap, moments, tail = 0.0, 0.0, 0.0
         for goal, keys in product(GOALS, COMBOS):
             masks = chart.goal_masks(goal)
             targets = tuple(chart.index_of(keys))
@@ -391,6 +443,16 @@ def main() -> None:
             if sol is None:
                 continue
             bellman = max(bellman, bellman_residual(sol, prices, MESO_VALUE))
+            sp = st.spread(problem, sol.policy, prices)
+            moments = max(moments, spread_residual(problem, sol.policy, prices, sp))
+            if label.startswith("real"):
+                for s, (mean, std) in reset_count_by_tail(problem, sol.policy).items():
+                    want = sp.mean[s][st.RESETS], sp.std[s][st.RESETS]
+                    tail = max(
+                        tail,
+                        abs(mean - want[0]) / want[0],
+                        abs(std - want[1]) / want[1],
+                    )
             scalar = sum(MESO_VALUE[c] * v for c, v in sol.spend[st.EMPTY].items())
             sums = max(sums, abs(scalar - sol.start) / sol.start)
             for order in permutations(range(len(targets))):
@@ -425,6 +487,17 @@ def main() -> None:
             sums < 1e-9,
             f"max rel Δ = {sums:.2e}",
         )
+        check(
+            "spread's mean and std satisfy the moment recursions",
+            moments < 1e-9,
+            f"max rel Δ = {moments:.2e}",
+        )
+        if label.startswith("real"):
+            check(
+                "reset count mean/std match the survival-curve sums",
+                tail < 1e-6,
+                f"max rel Δ = {tail:.2e}",
+            )
 
     # 6. reset types: loader integrity and the cross-type identity
     print("\nreset types")

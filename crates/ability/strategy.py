@@ -12,6 +12,7 @@ This module only computes. It takes a `Chart` and plain dicts; game numbers stil
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import chain, combinations, permutations
 from typing import TYPE_CHECKING
@@ -224,7 +225,7 @@ def _solve_linear(
     problem: Problem,
     policy: Policy,
     states: set[State],
-    costs: dict[State, list[float]],
+    costs: Mapping[State, Sequence[float] | np.ndarray],
 ) -> dict[State, np.ndarray]:
     """`V = c + P V` on the non-terminal `states`; terminal states cost nothing.
 
@@ -306,6 +307,49 @@ def evaluate_everywhere(
         problem, policy, set(problem.states), _costs(problem, prices, meso_value)
     )
     return {s: float(v[0]) for s, v in solved.items()}
+
+
+RESETS = "resets"  # the reset-count column of a `Spread`, beside the currencies
+
+
+@dataclass(frozen=True)
+class Spread:
+    """What is left to pay from every state under one policy: mean and standard deviation.
+
+    Keyed per state by currency, plus `RESETS` for the number of resets.
+    """
+
+    mean: dict[State, dict[str, float]]
+    std: dict[State, dict[str, float]]
+
+
+def spread(problem: Problem, policy: Policy, prices: Prices) -> Spread:
+    """Mean and standard deviation of the remaining spend, per currency and in resets.
+
+    With `c` one reset's price in a state (1 for the reset count), the remaining spend's
+    mean `V` and second moment `M` solve the same linear system with different
+    right-hand sides (docs/strategy.md#spread):
+
+        V = c + P V,    M = (2 c V - c²) + P M,    std = sqrt(M - V²).
+
+    The policy must be proper everywhere, as `solve`'s is.
+    """
+    columns = [*next(iter(prices.values())), RESETS]
+    every = set(problem.states)
+    step = {
+        s: np.array([*prices[len(s)].values(), 1.0])
+        for s in problem.states
+        if not problem.terminal(s)
+    }
+    mean = _solve_linear(problem, policy, every, step)
+    second = _solve_linear(
+        problem, policy, every, {s: 2 * c * mean[s] - c**2 for s, c in step.items()}
+    )
+    std = {s: np.sqrt(np.maximum(second[s] - mean[s] ** 2, 0.0)) for s in mean}
+    return Spread(
+        {s: dict(zip(columns, map(float, v))) for s, v in mean.items()},
+        {s: dict(zip(columns, map(float, v))) for s, v in std.items()},
+    )
 
 
 def solve(

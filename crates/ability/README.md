@@ -84,6 +84,12 @@ just combo --goal 레/레/레 passive_skill_level boss_damage abnormal_status_da
 just combo --goal 레/유/유 boss_damage abnormal_status_damage attack
 ```
 
+재설정하면서 매번 무엇을 잠글지는 `just guide`로 확인합니다. 방향키로 목표 등급·옵션 3개·현재 잠금을 고르면,
+다음 재설정에서 나올 수 있는 결과마다 잠글 수 있는 선택지를 남은 기대 비용이 낮은 순으로 모두 보여줍니다
+(명성치/메소, 표준편차, 남은 재설정 횟수 포함). 비용이 비슷하면 횟수가 적은 쪽을 고르는 식으로 직접 판단하면 됩니다.
+`↑↓`/`jk`로 이동, `/`로 옵션 검색, `←`/`h`로 이전 질문으로 돌아갑니다. 메뉴에서 전략 전체를 `guides/` 아래 md 파일로
+저장할 수 있어 프로그램을 켜 두지 않아도 됩니다 (상태별 예외 요약 + 모든 선택지 표).
+
 옵션 키는 [`data/option_weight.csv`](data/option_weight.csv)의 `option_key`입니다. 표에 조합을 추가하려면
 [docs/option-selection.md](docs/option-selection.md)의 Combinations 표에 한 줄을 넣고 `just main`을 실행합니다.
 
@@ -92,6 +98,7 @@ just combo --goal 레/유/유 boss_damage abnormal_status_damage attack
 ```sh
 just main        # table.md와 위 결과 표 생성
 just combo ...   # 옵션 조합의 최적 전략
+just guide       # 상태별 잠금 도우미 (대화형)
 just check       # 계산 검증
 just weights     # 공개 확률표에서 data/option_weight.csv 재생성
 ```
