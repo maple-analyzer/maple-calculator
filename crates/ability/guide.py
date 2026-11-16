@@ -48,7 +48,7 @@ STYLE = Style(
         ("answer", f"fg:{MOCHA['lavender']} bold"),
         ("pointer", f"fg:{MOCHA['pink']} bold"),
         ("highlighted", f"fg:{MOCHA['pink']} bold"),
-        ("selected", f"fg:{MOCHA['green']}"),
+        ("selected", f"fg:{MOCHA['green']} bg:default noreverse"),
         ("instruction", f"fg:{MOCHA['overlay']}"),
         ("text", f"fg:{MOCHA['text']}"),
         ("validation-toolbar", f"fg:{MOCHA['red']} bg:default noreverse"),
@@ -71,7 +71,7 @@ STYLE = Style(
 )
 GRADE_STYLES = ("grade0", "grade1", "grade2")
 
-BACK = "__back__"
+BACK, FORWARD = "__back__", "__forward__"
 UNSET = object()  # no default pick; None is a real value (e.g. "완성됐어요!")
 NO_LOCK = -1  # a choice's value must not be None: questionary then returns its title
 
@@ -111,10 +111,20 @@ def instruction(*hints: str) -> str:
     return f"({' · '.join(hints)})"
 
 
-def bind_back(question) -> None:
+def bind_moves(question, *, back: bool, forward: bool) -> None:
+    """←/h leaves with `BACK`, →/l with `FORWARD` (keep the earlier answer)."""
     keys = question.application.key_bindings
-    for key in ("left", "h"):
-        keys.add(key)(lambda e: e.app.exit(result=BACK))
+    for allowed, result, names in (
+        (back, BACK, ("left", "h")),
+        (forward, FORWARD, ("right", "l")),
+    ):
+        if allowed:
+            for key in names:
+                keys.add(key)(lambda e, r=result: e.app.exit(result=r))
+
+
+def move_hints(back: bool, forward: bool) -> list[str]:
+    return (["←/h 이전 질문"] if back else []) + (["→/l 다음 질문"] if forward else [])
 
 
 def choose(
@@ -124,7 +134,10 @@ def choose(
     back: bool = True,
     default: object = UNSET,
 ):
-    """One arrow-key pick from `(title, value)` items; `BACK` on ←/h."""
+    """One arrow-key pick from `(title, value)` items; `BACK` on ←/h.
+
+    With a `default` among the items, →/l picks it again without moving the cursor.
+    """
     choices = [q.Choice(t, value=i) for i, (t, _) in enumerate(items)]
     start = next(
         (
@@ -134,27 +147,35 @@ def choose(
         ),
         None,
     )
-    hints = ["↑↓/jk 이동", "엔터 선택"] + (["←/h 이전 질문"] if back else [])
+    forward = start is not None
     question = q.select(
         message,
         choices=choices,
         default=start,
         style=STYLE,
-        instruction=instruction(*hints),
+        instruction=instruction("↑↓/jk 이동", "엔터 선택", *move_hints(back, forward)),
     )
-    if back:
-        bind_back(question)
+    bind_moves(question, back=back, forward=forward)
     picked = question.unsafe_ask()
-    return BACK if picked == BACK else items[picked][1]
+    if picked == BACK:
+        return BACK
+    if picked == FORWARD:
+        return default
+    return items[picked][1]
 
 
 def choose_many(
     message: str, items: list[tuple[str, object]], count: int, checked: list
 ) -> list | str:
-    """Exactly `count` picks from one checkbox list; `BACK` on ←/h."""
+    """Exactly `count` picks from one checkbox list; `BACK` on ←/h.
+
+    When `checked` is already a full answer, →/l keeps it.
+    """
     choices = [
         q.Choice(t, value=i, checked=v in checked) for i, (t, v) in enumerate(items)
     ]
+    kept = [v for _, v in items if v in checked]
+    forward = len(kept) == count
     question = q.checkbox(
         message,
         choices=choices,
@@ -163,12 +184,16 @@ def choose_many(
             len(picked) == count or f"정확히 {count}개를 골라 주세요"
         ),
         instruction=instruction(
-            "↑↓/jk 이동", "스페이스 선택", "엔터 확정", "←/h 이전 질문"
+            "↑↓/jk 이동", "스페이스 선택", "엔터 확정", *move_hints(True, forward)
         ),
     )
-    bind_back(question)
+    bind_moves(question, back=True, forward=forward)
     picked = question.unsafe_ask()
-    return BACK if picked == BACK else [items[i][1] for i in picked]
+    if picked == BACK:
+        return BACK
+    if picked == FORWARD:
+        return kept
+    return [items[i][1] for i in picked]
 
 
 # --- Setup -------------------------------------------------------------------------------
@@ -213,12 +238,18 @@ def transcript(goal: str | None, event: bool | None, names: list[str]) -> Parts:
     return out
 
 
-def setup(prev: Session | None = None) -> Session:
-    """Goal, price mode and targets, one question at a time; ← returns to the previous one."""
+TARGETS_STEP = 2  # setup's last question
+
+
+def setup(prev: Session | None = None, step: int = 0) -> Session:
+    """Goal, price mode and targets, one question at a time from `step`.
+
+    ←/h returns to the previous question, →/l keeps an earlier answer and moves on.
+    """
     goal: str | None = prev.goal if prev else None
     event: bool | None = prev.event if prev else None
     keep: list[int] = list(prev.targets) if prev else []
-    step, notice = 0, None
+    notice = None
     while True:
         clear()
         say(*transcript(goal if step > 0 else None, event if step > 1 else None, []))
@@ -227,10 +258,10 @@ def setup(prev: Session | None = None) -> Session:
             notice = None
         if step == 0:
             items = [(goal_title(g), g) for g in m.GOALS]
-            picked = choose(Q_GOAL, items, back=False, default=goal)
+            picked = choose(Q_GOAL, items, back=False, default=goal or UNSET)
         elif step == 1:
             items = [(event_title(e), e) for e in (True, False)]
-            picked = choose(Q_EVENT, items, default=event)
+            picked = choose(Q_EVENT, items, default=UNSET if event is None else event)
         else:
             chart = m.load_chart(m.ABILITY_GRADE, dict(m.TABLES)[goal])
             masks = chart.goal_masks(goal)
@@ -419,24 +450,32 @@ def report(session: Session, s: st.State) -> None:
         ("prob", f"{completion(session, s):.4%}"),
     )
     say(("dim", "\n결과별 선택지 · 환산 합이 낮은 순 · ★ = 최적"))
-    for i, outcome in enumerate(outcomes(session, s), 1):
+    outs = outcomes(session, s)
+
+    def cells(lock: st.State) -> tuple[str, str, str, str]:
+        return (
+            cost(sp.mean[lock]),
+            cost(sp.std[lock], "±"),
+            *reset_columns(session, lock),
+        )
+
+    # one column layout for the whole list, so choices line up across outcomes
+    every = [c.lock for o in outs for c in o.choices]
+    name_size = max(
+        width(text)
+        for lock in every
+        for _, text in line_rows(session, lock, LINE_UNSET)
+    )
+    sizes = [max(width(cells(lock)[k]) for lock in every) for k in range(4)]
+    for i, outcome in enumerate(outs, 1):
         new = outcome.shown - s
         hit = (
             [*lock_parts(session, new), ("head", " 뜸")] if new else [("head", NO_HIT)]
         )
         say(("head", f"\n[{i}] "), *hit, ("prob", f" · {outcome.p:.4%}"))
         rows = [line_rows(session, c.lock, LINE_UNSET) for c in outcome.choices]
-        cells = [
-            (
-                cost(sp.mean[c.lock]),
-                cost(sp.std[c.lock], "±"),
-                *reset_columns(session, c.lock),
-            )
-            for c in outcome.choices
-        ]
-        name_size = max(width(text) for block in rows for _, text in block)
-        sizes = [max(width(cell[k]) for cell in cells) for k in range(4)]
-        for c, block, cell in zip(outcome.choices, rows, cells):
+        for c, block in zip(outcome.choices, rows):
+            cell = cells(c.lock)
             mean, std, count, count_std = (rpad(x, n) for x, n in zip(cell, sizes))
             say(("", ""))
             for r, (style, text) in enumerate(block):
@@ -453,8 +492,14 @@ def report(session: Session, s: st.State) -> None:
                 )
 
 
-def ask_state(session: Session, notice: str | None = None) -> st.State | str:
-    """The current locks, one line at a time; `BACK` from the first line."""
+def ask_state(
+    session: Session, keep: list[int], notice: str | None = None
+) -> st.State | str:
+    """The current locks, one line at a time; `BACK` from the first line.
+
+    `keep` holds the per-line answers given so far (updated in place), so ←/h and →/l
+    move between them without retyping.
+    """
     problem, names = session.problem, session.names
     lines = problem.chart.lines
     picks: list[int] = []
@@ -485,12 +530,15 @@ def ask_state(session: Session, notice: str | None = None) -> st.State | str:
             if t not in picks
             and st.placeable(problem.chart, problem.masks, line, problem.targets[t])
         ]
-        picked = choose(Q_LINE.format(line=line), items)
+        earlier = keep[len(picks)] if len(picks) < len(keep) else UNSET
+        picked = choose(Q_LINE.format(line=line), items, default=earlier)
         if picked == BACK:
             if not picks:
                 return BACK
             picks.pop()
             continue
+        if picked != earlier:
+            keep[:] = picks + [picked]  # later answers may no longer fit
         picks.append(picked)
 
 
@@ -656,12 +704,20 @@ def save_markdown(session: Session) -> Path:
 
 def main() -> None:
     session = setup()
-    s = ask_state(session)
+    keep: list[int] = []  # per-line answers of the lock questions, for ←/h and →/l
+
+    def resetup(step: int) -> Session:
+        new = setup(session, step)
+        if (new.goal, new.targets) != (session.goal, session.targets):
+            keep.clear()
+        return new
+
+    s = ask_state(session, keep)
     redraw = True
     while True:
-        if s == BACK:
-            session = setup(session)
-            s = ask_state(session)
+        if s == BACK:  # ← from line 1 returns to the target question
+            session = resetup(TARGETS_STEP)
+            s = ask_state(session, keep)
             continue
         if redraw:
             report(session, s)
@@ -680,16 +736,19 @@ def main() -> None:
         if action == "step":
             nxt = ask_step(session, s)
             if nxt is None:
+                keep.clear()
                 s = ask_state(
-                    session, "축하해요! 🎉 새 어빌리티의 현재 잠금을 입력하세요."
+                    session, keep, "축하해요! 🎉 새 어빌리티의 현재 잠금을 입력하세요."
                 )
             elif nxt != BACK:
                 s = nxt
         elif action == "state":
-            s = ask_state(session)
+            locked = dict(s)
+            keep[:] = [locked.get(ln, NO_LOCK) for ln in session.problem.chart.lines]
+            s = ask_state(session, keep)
         elif action == "setup":
-            session = setup(session)
-            s = ask_state(session)
+            session = resetup(0)
+            s = ask_state(session, keep)
         elif action == "save":
             path = save_markdown(session)
             say(("done", f"저장했어요: {path.relative_to(m.ROOT)}"))
