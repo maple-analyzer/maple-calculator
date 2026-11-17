@@ -118,13 +118,16 @@ def _state_steps() -> list[Step]:
     ]
 
 
-def _bind(question: questionary.Question, bindings: dict[str, Callable]) -> Any:
+def _bind(
+    question: questionary.Question, bindings: dict[str, Callable], erase: bool = False
+) -> Any:
     """Add eager key handlers to a questionary prompt and run it.
 
     questionary has no hook for extra keys, so this reaches into its application.
     Re-check h/l/Esc after upgrading questionary.
     """
     app = question.application
+    app.erase_when_done = erase  # True: leave no answered line behind
     extra = KeyBindings()
     for key, handler in bindings.items():
         extra.add(key, eager=True)(handler)
@@ -138,7 +141,7 @@ def _back(event: Any) -> None:
     event.app.exit(result=BACK)
 
 
-def _ask(message: str, options: Options, default: Any) -> Any:
+def _ask(message: str, options: Options, default: Any, erase: bool = False) -> Any:
     """One list question; returns the chosen value, or BACK when h is pressed."""
     question = questionary.select(
         message,
@@ -162,10 +165,10 @@ def _ask(message: str, options: Options, default: Any) -> Any:
         control.is_answered = True
         event.app.exit(result=control.get_pointed_at().value)
 
-    return _bind(question, {"l": answer, "h": _back})
+    return _bind(question, {"l": answer, "h": _back}, erase)
 
 
-def _ask_number(message: str, default: int) -> Any:
+def _ask_number(message: str, default: int, erase: bool = False) -> Any:
     """One typed non-negative integer; returns it, or BACK when Esc is pressed."""
     question = questionary.text(
         message,
@@ -174,7 +177,7 @@ def _ask_number(message: str, default: int) -> Any:
         validate=lambda text: text.strip().isdigit() or "0 이상의 정수를 입력",
         style=STYLE,
     )
-    result = _bind(question, {"escape": _back})
+    result = _bind(question, {"escape": _back}, erase)
     return result if result is BACK else int(result.strip())
 
 
@@ -183,15 +186,15 @@ def _erase_previous_line() -> None:
     sys.stdout.flush()
 
 
-def _ask_step(step: Step, answers: dict[str, Any]) -> Any:
+def _ask_step(step: Step, answers: dict[str, Any], erase: bool = False) -> Any:
     """Ask one step with its current answer preselected; BACK on h/Esc."""
     default = answers.get(step.key)
     if step.options is None:
-        return _ask_number(step.message, default or 0)
+        return _ask_number(step.message, default or 0, erase)
     options = step.options(answers)
     if default not in [value for _, value in options]:
         default = None
-    return _ask(step.message, options, default)
+    return _ask(step.message, options, default, erase)
 
 
 def run_form(steps: list[Step], answers: dict[str, Any]) -> None:
@@ -215,13 +218,15 @@ def _answer_label(step: Step, answers: dict[str, Any]) -> str:
     return next(label for label, v in step.options(answers) if v == value)
 
 
-def edit_form(steps: list[Step], answers: dict[str, Any], start_key: str) -> None:
-    """Show every answer; pick one to change. Answers a change invalidates are re-asked.
+def edit_form(steps: list[Step], answers: dict[str, Any]) -> bool:
+    """Show every answer (item and state); pick one to change, then 계산.
 
-    Item and state answers share this one list, so changing either works the same way.
+    Returns True on 계산. h on the list cancels: every change made here is undone.
+    Prompts erase themselves, so the result above stays clean.
     """
+    original = dict(answers)
     width = max(cell_len(step.message) for step in steps)
-    last: Any = start_key
+    last: Any = "succ"  # the state is what changes most often
     while True:
         rows = [
             (
@@ -232,21 +237,33 @@ def edit_form(steps: list[Step], answers: dict[str, Any], start_key: str) -> Non
             )
             for step in steps
         ]
-        picked = _ask("고칠 항목", [*rows, ("계산", DONE)], last)
-        if picked in (DONE, BACK):
-            return
+        picked = _ask(
+            "입력값 수정 (h: 취소)", [*rows, ("계산", DONE)], last, erase=True
+        )
+        if picked is DONE:
+            return True
+        if picked is BACK:
+            answers.clear()
+            answers.update(original)
+            return False
         last = picked
         step = next(s for s in steps if s.key == picked)
-        result = _ask_step(step, answers)
+        result = _ask_step(step, answers, erase=True)
         if result is BACK:
             continue
         answers[picked] = result
-        for later in steps:  # e.g. a new part may not have the old level
+        for later in steps:  # e.g. 6 failures, then successes raised to 4 on 8 slots
             values = [v for _, v in later.options(answers)] if later.options else None
             while values is not None and answers[later.key] not in values:
-                result = _ask_step(later, answers)
+                result = _ask_step(later, answers, erase=True)
                 if result is not BACK:
                     answers[later.key] = result
+
+
+def _clear_screen() -> None:
+    # Clear the screen and the scrollback, so earlier results do not linger above.
+    sys.stdout.write("\x1b[H\x1b[2J\x1b[3J")
+    sys.stdout.flush()
 
 
 def _config(answers: dict[str, Any]) -> ItemConfig:
@@ -271,27 +288,30 @@ def main() -> None:
         run_form(steps, answers)
         while True:
             report = build_report(_config(answers), (answers["succ"], answers["fail"]))
-            console.clear()  # only the latest result stays on screen
+            _clear_screen()  # only the latest result stays on screen
             print_report(console, report)
             print_policy_grid(console, report)
             console.print()
-            choice = _ask(
-                "다음",
-                [
-                    ("다른 상태 보기", "succ"),
-                    ("아이템 정보 수정", "part"),
-                    ("처음부터 다시 입력", "restart"),
-                    ("종료", "quit"),
-                ],
-                "succ",
-            )
-            if choice == "quit":
-                return
-            if choice == "restart":
-                console.clear()
-                answers = {}
-                run_form(steps, answers)
-            else:  # both open the same list, with the cursor on the matching row
-                edit_form(steps, answers, start_key=choice)
+            while True:
+                choice = _ask(
+                    "다음",
+                    [
+                        ("입력값 수정", "edit"),
+                        ("처음부터 다시 입력", "restart"),
+                        ("종료", "quit"),
+                    ],
+                    "edit",
+                    erase=True,
+                )
+                if choice == "quit":
+                    return
+                if choice == "restart":
+                    _clear_screen()
+                    answers = {}
+                    run_form(steps, answers)
+                    break
+                if choice == "edit" and edit_form(steps, answers):
+                    break
+                # BACK or a cancelled edit: keep the current result and ask again
     except KeyboardInterrupt:
         console.print("종료", style=MOCHA["overlay1"])
