@@ -7,7 +7,7 @@ from rich.console import Console
 from scroll import data
 from scroll.config import ItemConfig, kind_labels, normalize_kind
 from scroll.display import print_policy_grid, print_report
-from scroll.report import DEFAULT_RULE_FAILURES, build_report, parse_state
+from scroll.report import build_report, parse_state
 
 
 def _kind(text: str) -> str:
@@ -49,12 +49,6 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         metavar="성공/실패[/남은]",
         help="현재 상태, 예: 0/3 또는 0/3/5",
     )
-    parser.add_argument(
-        "--threshold",
-        type=int,
-        default=DEFAULT_RULE_FAILURES,
-        help=f"비교용 단순 규칙: 실패가 이 횟수를 넘으면 초기화 (기본 {DEFAULT_RULE_FAILURES})",
-    )
 
 
 def run(args: argparse.Namespace) -> None:
@@ -71,7 +65,7 @@ def run(args: argparse.Namespace) -> None:
     )
     try:
         state = parse_state(args.state, data.load_part(config.part).n_slots)
-        report = build_report(config, state, args.threshold)
+        report = build_report(config, state)
     except ValueError as err:
         raise SystemExit(str(err)) from err
     console = Console()

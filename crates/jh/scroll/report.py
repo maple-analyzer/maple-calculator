@@ -12,12 +12,9 @@ from scroll.solver import (
     Params,
     Solution,
     State,
-    evaluate_threshold,
     option_totals,
     solve_optimal,
 )
-
-DEFAULT_RULE_FAILURES = 4  # the old rule of thumb, shown for comparison
 
 
 @dataclass
@@ -29,10 +26,6 @@ class Report:
     current_components: np.ndarray  # optimal expectation from `state`, see COMPONENTS
     options: dict[Action, float]  # expected total after each legal action now
     policy: Actions  # best action per (s, f) at the current free-item level
-    rule_failures: int
-    rule_total: float
-    best_rule_failures: int
-    best_rule_total: float
 
     @property
     def current_total(self) -> float:
@@ -68,19 +61,15 @@ def _validate_state(n_slots: int, state: State) -> None:
 
 
 @functools.cache
-def _solve_item(config: ItemConfig) -> tuple[Params, Solution, dict[int, Solution]]:
+def _solve_item(config: ItemConfig) -> tuple[Params, Solution]:
     """The state-independent work, cached so the TUI can change only the state for free."""
     params = build_params(config)
-    rules = {k: evaluate_threshold(params, k) for k in range(params.n_slots + 1)}
-    return params, solve_optimal(params), rules
+    return params, solve_optimal(params)
 
 
-def build_report(
-    config: ItemConfig, state: State, rule_failures: int = DEFAULT_RULE_FAILURES
-) -> Report:
-    params, optimal, rules = _solve_item(config)
+def build_report(config: ItemConfig, state: State) -> Report:
+    params, optimal = _solve_item(config)
     _validate_state(params.n_slots, state)
-    best_k = min(rules, key=lambda k: rules[k].total(state))
     return Report(
         config=config,
         params=params,
@@ -89,8 +78,4 @@ def build_report(
         current_components=optimal.components(state),
         options=option_totals(optimal, state),
         policy=optimal.top.actions,
-        rule_failures=rule_failures,
-        rule_total=rules[min(rule_failures, params.n_slots)].total(state),
-        best_rule_failures=best_k,
-        best_rule_total=rules[best_k].total(state),
     )

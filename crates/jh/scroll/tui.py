@@ -5,7 +5,6 @@ counts) are typed: Enter answers, Esc goes back. Lists the player usually picks 
 end (level, scroll kind, bonus) are shown highest first.
 """
 
-import datetime
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,6 +13,7 @@ from typing import Any
 import questionary
 from prompt_toolkit.key_binding import KeyBindings, merge_key_bindings
 from questionary.prompts.common import InquirerControl
+from rich.cells import cell_len
 from rich.console import Console
 
 from scroll import data
@@ -22,8 +22,8 @@ from scroll.display import print_policy_grid, print_report
 from scroll.report import build_report
 from scroll.theme import MOCHA
 
-FEVER_WEEKDAYS = {4, 5, 6}  # Friday to Sunday, per info.md
 BACK = object()
+DONE = object()
 
 STYLE = questionary.Style(
     [
@@ -49,8 +49,9 @@ class Step:
     options: Callable[[dict[str, Any]], Options] | None = None  # None: typed number
 
 
-def _yes_no(yes: str = "O", no: str = "X") -> Callable[[dict[str, Any]], Options]:
-    return lambda _answers: [(yes, True), (no, False)]
+def _on_off(_answers: dict[str, Any]) -> Options:
+    # O first: upgrading is usually done only during fever and half-price events.
+    return [("O", True), ("X", False)]
 
 
 def _numbers(top: int, suffix: str = "", descending: bool = False) -> Options:
@@ -74,9 +75,13 @@ def _item_steps() -> list[Step]:
             "주문서",
             lambda _a: [(f"{label}작", label) for label in reversed(kind_labels())],
         ),
-        Step("fever", "피버 타임", _yes_no()),
-        Step("half", "반값 이벤트", _yes_no()),
-        Step("ark", "초기화 주문서", _yes_no("아크 이노센트", "이노센트")),
+        Step("fever", "피버 타임", _on_off),
+        Step("half", "반값 이벤트", _on_off),
+        Step(
+            "ark",
+            "초기화 주문서",
+            lambda _a: [("이노센트", False), ("아크 이노센트", True)],
+        ),
         Step(
             "dexterity",
             "성향 손재주 보너스",
@@ -178,26 +183,67 @@ def _erase_previous_line() -> None:
     sys.stdout.flush()
 
 
+def _ask_step(step: Step, answers: dict[str, Any]) -> Any:
+    """Ask one step with its current answer preselected; BACK on h/Esc."""
+    default = answers.get(step.key)
+    if step.options is None:
+        return _ask_number(step.message, default or 0)
+    options = step.options(answers)
+    if default not in [value for _, value in options]:
+        default = None
+    return _ask(step.message, options, default)
+
+
 def run_form(steps: list[Step], answers: dict[str, Any]) -> None:
     """Ask `steps` in order, filling `answers`. Earlier answers become the defaults."""
     index = 0
     while index < len(steps):
-        step = steps[index]
-        default = answers.get(step.key)
-        if step.options is None:
-            result = _ask_number(step.message, default or 0)
-        else:
-            options = step.options(answers)
-            if default not in [value for _, value in options]:
-                default = None
-            result = _ask(step.message, options, default)
+        result = _ask_step(steps[index], answers)
         if result is BACK:
             if index > 0:
                 _erase_previous_line()
                 index -= 1
             continue
-        answers[step.key] = result
+        answers[steps[index].key] = result
         index += 1
+
+
+def _answer_label(step: Step, answers: dict[str, Any]) -> str:
+    value = answers[step.key]
+    if step.options is None:
+        return f"{value}장"
+    return next(label for label, v in step.options(answers) if v == value)
+
+
+def edit_form(steps: list[Step], answers: dict[str, Any]) -> None:
+    """Show every answer; pick one to change. Answers a change invalidates are re-asked."""
+    width = max(cell_len(step.message) for step in steps)
+    last: Any = steps[0].key
+    while True:
+        rows = [
+            (
+                step.message
+                + " " * (width - cell_len(step.message))
+                + f"  {_answer_label(step, answers)}",
+                step.key,
+            )
+            for step in steps
+        ]
+        picked = _ask("고칠 항목", [*rows, ("완료", DONE)], last)
+        if picked in (DONE, BACK):
+            return
+        last = picked
+        step = next(s for s in steps if s.key == picked)
+        result = _ask_step(step, answers)
+        if result is BACK:
+            continue
+        answers[picked] = result
+        for later in steps:  # e.g. a new part may not have the old level
+            values = [v for _, v in later.options(answers)] if later.options else None
+            while values is not None and answers[later.key] not in values:
+                result = _ask_step(later, answers)
+                if result is not BACK:
+                    answers[later.key] = result
 
 
 def _config(answers: dict[str, Any]) -> ItemConfig:
@@ -214,14 +260,9 @@ def _config(answers: dict[str, Any]) -> ItemConfig:
     )
 
 
-def _fresh_answers() -> dict[str, Any]:
-    """Defaults for a new item. Within one pass, h/Esc keeps what was just answered."""
-    return {"fever": datetime.date.today().weekday() in FEVER_WEEKDAYS, "half": False, "ark": False}
-
-
 def main() -> None:
     console = Console()
-    answers = _fresh_answers()
+    answers: dict[str, Any] = {}  # h/Esc reuses answers; a new item starts empty
     item_steps, state_steps = _item_steps(), _state_steps()
     steps = item_steps + state_steps
     try:
@@ -236,16 +277,20 @@ def main() -> None:
                 "다음",
                 [
                     ("다른 상태 보기", "state"),
-                    ("아이템 정보 다시 입력", "item"),
+                    ("아이템 정보 수정", "edit"),
+                    ("처음부터 다시 입력", "item"),
                     ("종료", "quit"),
                 ],
                 "state",
             )
             if choice == "quit":
                 return
-            if choice == "item":
+            if choice == "edit":
+                edit_form(item_steps, answers)
+                steps = state_steps
+            elif choice == "item":
                 console.clear()
-                answers = _fresh_answers()
+                answers = {}
                 steps = item_steps + state_steps
             else:
                 steps = state_steps

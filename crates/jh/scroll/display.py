@@ -51,11 +51,17 @@ def _header(report: Report) -> Table:
         ("아이템", f"{cfg.part} Lv.{cfg.level} (강화 {params.n_slots}회)"),
         ("주문서", f"{cfg.kind}작 (성공 확률 {params.success_rate:.0%})"),
         ("추가 확률", f"+{cfg.bonus:g}%p"),
-        ("이벤트", f"피버 {'O' if cfg.fever else 'X'} · 반값 {'O' if cfg.half else 'X'}"),
+        (
+            "이벤트",
+            f"피버 {'O' if cfg.fever else 'X'} · 반값 {'O' if cfg.half else 'X'}",
+        ),
         ("1회 강화 비용", _num(params.scroll_cost)),
         ("순백 비용", _num(params.white_cost)),
         (f"{ark} 비용", _num(params.innocent_cost)),
-        ("무료 아이템", f"순백 {params.free_whites}장 · {ark} {params.free_innocents}장"),
+        (
+            "무료 아이템",
+            f"순백 {params.free_whites}장 · {ark} {params.free_innocents}장",
+        ),
     ]
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style=LABEL)
@@ -73,39 +79,22 @@ def _summary_table(report: Report) -> Table:
     summary.add_column(style=LABEL)
     summary.add_column(justify="right", style=NUMBER)
     summary.add_row(
-        f"0/0/{report.params.n_slots} 부터 완성까지", _num(report.start_total)
+        f"처음(0/0/{report.params.n_slots})부터 완성까지", _num(report.start_total)
     )
     summary.add_row(
-        Text(f"현재 {_state_text(report)} 부터 완성까지", style=EMPHASIS),
+        Text(f"현재({_state_text(report)})부터 완성까지", style=EMPHASIS),
         Text(_num(report.current_total), style=EMPHASIS),
     )
-    summary.add_row("  └ 일반 주문서 흔적", _num(comp[SCROLL]))
-    summary.add_row(
-        "  └ 순백 (무료 / 유료 장수)",
-        f"{comp[WHITE_FREE]:.2f} / {comp[WHITE_PAID]:.2f}",
-    )
-    summary.add_row(
-        "  └ 이노 (무료 / 유료 장수)",
-        f"{comp[INNOCENT_FREE]:.2f} / {comp[INNOCENT_PAID]:.2f}",
-    )
+    counts = [comp[i] for i in (WHITE_FREE, WHITE_PAID, INNOCENT_FREE, INNOCENT_PAID)]
+    width = max(len(f"{c:.2f}") for c in counts)  # pad so the columns line up
+
+    def pair(free: float, paid: float) -> str:
+        return f"{free:>{width}.2f} / {paid:>{width}.2f}"
+
+    summary.add_row("  └ 기본 주문의 흔적", _num(comp[SCROLL]))
+    summary.add_row("  └ 순백 (무료 / 유료 장수)", pair(*counts[:2]))
+    summary.add_row("  └ 이노 (무료 / 유료 장수)", pair(*counts[2:]))
     return summary
-
-
-def _rules_table(report: Report) -> Table:
-    rules = Table(title="참고: 단순 규칙으로 했다면", show_header=False, **TABLE_STYLE)
-    rules.add_column(style=LABEL)
-    rules.add_column(justify="right", style=NUMBER)
-    rules.add_row(
-        f"실패 {report.rule_failures}회를 넘으면 초기화 (흔한 규칙)", _num(report.rule_total)
-    )
-    rules.add_row(
-        f"실패 {report.best_rule_failures}회를 넘으면 초기화 (이런 규칙 중 최선)",
-        _num(report.best_rule_total),
-    )
-    rules.add_row(
-        Text("최적 전략", style=EMPHASIS), Text(_num(report.current_total), style=EMPHASIS)
-    )
-    return rules
 
 
 def _options_table(report: Report) -> Table:
@@ -132,7 +121,6 @@ def print_report(console: Console, report: Report) -> None:
     console.print(_header(report))
     console.print()
     console.print(_summary_table(report))
-    console.print(_rules_table(report))
     if report.options:
         console.print(_options_table(report))
     else:
@@ -143,27 +131,27 @@ def print_policy_grid(console: Console, report: Report) -> None:
     """Best action for every (successes, failures) at the current free-item level."""
     n_slots = report.params.n_slots
     table = Table(
-        title=f"{report.config.kind}작 최적 행동표 (행: 실패, 열: 성공)", **TABLE_STYLE
+        title=f"{report.config.kind}작 최적 행동표 (행: 실패, 열: 성공)",
+        **TABLE_STYLE,
     )
-    table.add_column("실패\\성공", justify="right", style=LABEL)
+    table.add_column("실패", justify="right", style=LABEL)
     for succ in range(n_slots + 1):
-        table.add_column(str(succ), justify="center")
+        table.add_column(str(succ), justify="center", no_wrap=True)
+    marked_succ = report.state[0]
     for fail in range(n_slots + 1):
         cells: list[Text | str] = [str(fail)]
         for succ in range(n_slots + 1):
             action = report.policy.get((succ, fail))
             if action is None:
                 cells.append("")
-                continue
-            if (succ, fail) == report.state:
+            elif (succ, fail) == report.state:
                 cells.append(
-                    Text(
-                        f"▶{ACTION_KO[action]}",
-                        style=f"bold underline {MOCHA['peach']}",
-                    )
+                    Text(f"▶{ACTION_KO[action]}", style=f"bold {MOCHA['peach']}")
                 )
             else:
-                cells.append(Text(ACTION_KO[action], style=ACTION_STYLE[action]))
+                # In the marked column a space keeps the words aligned under "▶".
+                pad = " " if succ == marked_succ else ""
+                cells.append(Text(pad + ACTION_KO[action], style=ACTION_STYLE[action]))
         table.add_row(*cells)
     console.print(table)
     legend = Table.grid(padding=(0, 2))
@@ -177,4 +165,8 @@ def print_policy_grid(console: Console, report: Report) -> None:
         legend.add_row(Text(ACTION_KO[action], style=ACTION_STYLE[action]), meaning)
     legend.add_row(Text("▶", style=f"bold {MOCHA['peach']}"), "현재 상태")
     console.print(legend)
-    console.print("무료 아이템을 다 쓰고 나면 표가 바뀔 수 있음.", style=NOTE)
+    if report.params.free_whites or report.params.free_innocents:
+        console.print(
+            "무료 아이템이 남아 있을 때의 표. 다 쓰고 나면 유료 기준 표로 바뀜.",
+            style=NOTE,
+        )
