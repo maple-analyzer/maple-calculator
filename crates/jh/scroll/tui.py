@@ -215,10 +215,13 @@ def _answer_label(step: Step, answers: dict[str, Any]) -> str:
     return next(label for label, v in step.options(answers) if v == value)
 
 
-def edit_form(steps: list[Step], answers: dict[str, Any]) -> None:
-    """Show every answer; pick one to change. Answers a change invalidates are re-asked."""
+def edit_form(steps: list[Step], answers: dict[str, Any], start_key: str) -> None:
+    """Show every answer; pick one to change. Answers a change invalidates are re-asked.
+
+    Item and state answers share this one list, so changing either works the same way.
+    """
     width = max(cell_len(step.message) for step in steps)
-    last: Any = steps[0].key
+    last: Any = start_key
     while True:
         rows = [
             (
@@ -229,7 +232,7 @@ def edit_form(steps: list[Step], answers: dict[str, Any]) -> None:
             )
             for step in steps
         ]
-        picked = _ask("고칠 항목", [*rows, ("완료", DONE)], last)
+        picked = _ask("고칠 항목", [*rows, ("계산", DONE)], last)
         if picked in (DONE, BACK):
             return
         last = picked
@@ -263,36 +266,32 @@ def _config(answers: dict[str, Any]) -> ItemConfig:
 def main() -> None:
     console = Console()
     answers: dict[str, Any] = {}  # h/Esc reuses answers; a new item starts empty
-    item_steps, state_steps = _item_steps(), _state_steps()
-    steps = item_steps + state_steps
+    steps = _item_steps() + _state_steps()
     try:
+        run_form(steps, answers)
         while True:
-            run_form(steps, answers)
             report = build_report(_config(answers), (answers["succ"], answers["fail"]))
-            console.print()
+            console.clear()  # only the latest result stays on screen
             print_report(console, report)
             print_policy_grid(console, report)
             console.print()
             choice = _ask(
                 "다음",
                 [
-                    ("다른 상태 보기", "state"),
-                    ("아이템 정보 수정", "edit"),
-                    ("처음부터 다시 입력", "item"),
+                    ("다른 상태 보기", "succ"),
+                    ("아이템 정보 수정", "part"),
+                    ("처음부터 다시 입력", "restart"),
                     ("종료", "quit"),
                 ],
-                "state",
+                "succ",
             )
             if choice == "quit":
                 return
-            if choice == "edit":
-                edit_form(item_steps, answers)
-                steps = state_steps
-            elif choice == "item":
+            if choice == "restart":
                 console.clear()
                 answers = {}
-                steps = item_steps + state_steps
-            else:
-                steps = state_steps
+                run_form(steps, answers)
+            else:  # both open the same list, with the cursor on the matching row
+                edit_form(steps, answers, start_key=choice)
     except KeyboardInterrupt:
         console.print("종료", style=MOCHA["overlay1"])
