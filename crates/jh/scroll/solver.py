@@ -82,6 +82,64 @@ def _unit(index: int, amount: float = 1.0) -> np.ndarray:
     return vec
 
 
+def _reset_value(
+    key: LevelKey, levels: dict[LevelKey, Level], own_start: np.ndarray
+) -> np.ndarray:
+    """Components of 'innocent' on level `key`.
+
+    A free innocent drops to the level with one fewer; a paid one restarts this level at
+    `own_start` = V(0, 0) of this level.
+    """
+    free_whites, free_innocents = key
+    if free_innocents > 0:
+        lower = levels[(free_whites, free_innocents - 1)]
+        return _unit(INNOCENT_FREE) + lower.values[(0, 0)]
+    return _unit(INNOCENT_PAID) + own_start
+
+
+def _options(
+    params: Params,
+    key: LevelKey,
+    levels: dict[LevelKey, Level],
+    values: dict[State, np.ndarray],
+    state: State,
+    reset_value: np.ndarray,
+    fixed: Actions | None,
+) -> dict[Action, np.ndarray]:
+    """Components of every legal action at `state`. The single home of the transition rules.
+
+    values: this level's values; (s+1, *) and (s, f+1) must already be filled.
+    fixed: the policy that follows; only the paid-white loop below depends on it.
+    """
+    n_slots, rate = params.n_slots, params.success_rate
+    free_whites, free_innocents = key
+    succ, fail = state
+    options: dict[Action, np.ndarray] = {}
+    if n_slots - succ - fail > 0:
+        options["attempt"] = (
+            _unit(SCROLL, params.scroll_cost)
+            + rate * values[(succ + 1, fail)]
+            + (1 - rate) * values[(succ, fail + 1)]
+        )
+    elif free_whites > 0:
+        lower = levels[(free_whites - 1, free_innocents)]
+        options["white"] = _unit(WHITE_FREE) + lower.values[(succ, fail - 1)]
+    elif fixed is None or fixed[(succ, fail - 1)] == "attempt":
+        # Paid white then attempt from (s, f-1): failing returns here, so solve
+        # V = W + c + p V(s+1, f-1) + (1-p) V for V.
+        options["white"] = (
+            _unit(WHITE_PAID)
+            + _unit(SCROLL, params.scroll_cost)
+            + rate * values[(succ + 1, fail - 1)]
+        ) / rate
+    else:
+        options["white"] = _unit(WHITE_PAID) + reset_value
+    # Added last so it loses ties; resetting an empty item is never useful.
+    if state != (0, 0):
+        options["innocent"] = reset_value
+    return options
+
+
 def _sweep(
     params: Params,
     key: LevelKey,
@@ -94,45 +152,21 @@ def _sweep(
     reset_value: components of choosing 'innocent' here, the innocent's own cost included.
     fixed: follow these actions; None picks the cheapest action by total.
     """
-    n_slots, rate, prices = params.n_slots, params.success_rate, params.prices
-    free_whites, free_innocents = key
+    n_slots, prices = params.n_slots, params.prices
     values: dict[State, np.ndarray] = {(n_slots, 0): np.zeros(len(COMPONENTS))}
     actions: Actions = {(n_slots, 0): "done"}
 
     # s descending; within s, f descending, so (s+1, *) and (s, f+1) are always ready.
     for succ in range(n_slots - 1, -1, -1):
         for fail in range(n_slots - succ, -1, -1):
-            remaining = n_slots - succ - fail
-            options: dict[Action, np.ndarray] = {}
-            if remaining > 0:
-                options["attempt"] = (
-                    _unit(SCROLL, params.scroll_cost)
-                    + rate * values[(succ + 1, fail)]
-                    + (1 - rate) * values[(succ, fail + 1)]
-                )
-            elif free_whites > 0:
-                lower = levels[(free_whites - 1, free_innocents)]
-                options["white"] = _unit(WHITE_FREE) + lower.values[(succ, fail - 1)]
-            elif fixed is None or fixed[(succ, fail - 1)] == "attempt":
-                # Paid white then attempt from (s, f-1): failing returns here, so solve
-                # V = W + c + p V(s+1, f-1) + (1-p) V for V.
-                options["white"] = (
-                    _unit(WHITE_PAID)
-                    + _unit(SCROLL, params.scroll_cost)
-                    + rate * values[(succ + 1, fail - 1)]
-                ) / rate
-            else:
-                options["white"] = _unit(WHITE_PAID) + reset_value
-            # Added last so it loses ties; resetting an empty item is never useful.
-            if (succ, fail) != (0, 0):
-                options["innocent"] = reset_value
-
+            state = (succ, fail)
+            options = _options(params, key, levels, values, state, reset_value, fixed)
             if fixed is None:
                 choice = min(options, key=lambda act: float(options[act] @ prices))
             else:
-                choice = fixed[(succ, fail)]
-            values[(succ, fail)] = options[choice]
-            actions[(succ, fail)] = choice
+                choice = fixed[state]
+            values[state] = options[choice]
+            actions[state] = choice
     return Level(values=values, actions=actions)
 
 
@@ -148,24 +182,21 @@ def _evaluate_paid_level(
     return _sweep(params, key, levels, base + restart, fixed)
 
 
-def _never_reset(params: Params) -> Actions:
-    return threshold_actions(params.n_slots, params.n_slots)
-
-
 def _solve_level(
     params: Params, key: LevelKey, levels: dict[LevelKey, Level], fixed: Actions | None
 ) -> Level:
-    free_whites, free_innocents = key
-    if free_innocents > 0:
-        lower_start = levels[(free_whites, free_innocents - 1)].values[(0, 0)]
-        return _sweep(params, key, levels, _unit(INNOCENT_FREE) + lower_start, fixed)
+    if key[1] > 0:  # free innocents left: no loop back into this level
+        reset_value = _reset_value(key, levels, own_start=np.zeros(len(COMPONENTS)))
+        return _sweep(params, key, levels, reset_value, fixed)
     if fixed is not None:
         return _evaluate_paid_level(params, key, levels, fixed)
 
+    # Policy iteration, starting from "never reset".
     prices = params.prices
-    level = _evaluate_paid_level(params, key, levels, _never_reset(params))
+    never_reset = threshold_actions(params.n_slots, params.n_slots)
+    level = _evaluate_paid_level(params, key, levels, never_reset)
     while True:
-        reset_value = _unit(INNOCENT_PAID) + level.values[(0, 0)]
+        reset_value = _reset_value(key, levels, level.values[(0, 0)])
         greedy = _sweep(params, key, levels, reset_value, None).actions
         improved = _evaluate_paid_level(params, key, levels, greedy)
         old, new = level.values[(0, 0)] @ prices, improved.values[(0, 0)] @ prices
@@ -189,36 +220,16 @@ def solve_optimal(params: Params) -> Solution:
 
 def option_totals(solution: Solution, state: State) -> dict[Action, float]:
     """Expected total traces of each legal action at `state`, optimal play afterwards."""
-    params, prices = solution.params, solution.params.prices
-    free_whites, free_innocents = params.free_whites, params.free_innocents
-    level = solution.top
-    succ, fail = state
-    remaining = params.n_slots - succ - fail
-    if succ == params.n_slots:
+    params = solution.params
+    if state[0] == params.n_slots:
         return {}
-
-    def total(vec: np.ndarray) -> float:
-        return float(vec @ prices)
-
-    options: dict[Action, float] = {}
-    if remaining > 0:
-        options["attempt"] = (
-            params.scroll_cost
-            + params.success_rate * total(level.values[(succ + 1, fail)])
-            + (1 - params.success_rate) * total(level.values[(succ, fail + 1)])
-        )
-    elif free_whites > 0:
-        lower = solution.levels[(free_whites - 1, free_innocents)]
-        options["white"] = total(lower.values[(succ, fail - 1)])
-    else:
-        options["white"] = params.white_cost + total(level.values[(succ, fail - 1)])
-    if state != (0, 0):
-        if free_innocents > 0:
-            lower = solution.levels[(free_whites, free_innocents - 1)]
-            options["innocent"] = total(lower.values[(0, 0)])
-        else:
-            options["innocent"] = params.innocent_cost + total(level.values[(0, 0)])
-    return options
+    key = (params.free_whites, params.free_innocents)
+    top = solution.top
+    reset_value = _reset_value(key, solution.levels, top.values[(0, 0)])
+    options = _options(
+        params, key, solution.levels, top.values, state, reset_value, top.actions
+    )
+    return {action: float(vec @ params.prices) for action, vec in options.items()}
 
 
 def threshold_actions(n_slots: int, max_failures: int) -> Actions:

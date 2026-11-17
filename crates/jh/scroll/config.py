@@ -26,27 +26,27 @@ def kind_labels() -> list[str]:
 
 def normalize_kind(text: str) -> str:
     """Accept '30', '30%', '30%작' and return the CSV label '30%'."""
+    labels = kind_labels()
     label = text.strip().removesuffix("작").strip().rstrip("%") + "%"
-    if label not in kind_labels():
-        raise ValueError(f"unknown scroll kind {text!r}; choose from {kind_labels()}")
+    if label not in labels:
+        raise ValueError(f"unknown scroll kind {text!r}; choose from {labels}")
     return label
 
 
-def levels_for(part_name: str) -> list[int]:
-    return data.levels(data.load_part(part_name))
-
-
-def build_params(config: ItemConfig) -> tuple[data.Part, Params]:
+def build_params(config: ItemConfig) -> Params:
     part = data.load_part(config.part)
     costs = data.scroll_costs(part, config.level)
     rates = data.success_rates(config.fever)
     special = data.special_costs()
+    max_bonus = sum(data.bonus_caps().values())
+    if not 0 <= config.bonus <= max_bonus:
+        raise ValueError(f"bonus {config.bonus:g}%p is outside 0..{max_bonus}")
 
     def cost(full: float) -> float:
         # A halved cost is rounded against the player, i.e. up.
         return float(math.ceil(full / 2)) if config.half else full
 
-    params = Params(
+    return Params(
         n_slots=part.n_slots,
         success_rate=min(1.0, rates[config.kind] + config.bonus / 100),
         scroll_cost=cost(costs[config.kind]),
@@ -55,4 +55,3 @@ def build_params(config: ItemConfig) -> tuple[data.Part, Params]:
         free_whites=config.free_whites,
         free_innocents=config.free_innocents,
     )
-    return part, params

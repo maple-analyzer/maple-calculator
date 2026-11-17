@@ -9,17 +9,18 @@
 ```bash
 just tui      # 대화형 (= uv run python main.py)
 just trace 방어구 --level 160 --kind 30 --no-fever --no-half --no-ark --state 0/3/5
-just trace 방어구 --장갑 --level 200 --kind 15%작 --fever --half --ark --free-white 3 --free-innocent 1
+just trace 장갑 --level 200 --kind 15%작 --fever --half --ark --free-white 3 --free-innocent 1
 just trace --help
 just check    # 계산기 자체 검증
 ```
 
-- TUI: 모든 질문이 목록 선택. `j`/`k` 위아래, `l`/Enter 선택, `h` 이전 질문.
+- TUI: 목록 질문은 `j`/`k` 위아래, `l`/Enter 선택, `h` 이전 질문. 무료 순백/이노 개수는
+  숫자를 직접 입력(Enter 확인, `Esc` 이전 질문). 레벨·주문서·보너스는 큰 값이 위.
   아이템 정보를 한 번 넣고 나면 현재 상태만 바꿔 가며 볼 수 있다.
 - CLI 필수 인자: `--level`, `--kind`, `--fever/--no-fever`, `--half/--no-half`, `--ark/--no-ark`.
 - `--kind`는 확률이 아니라 주문서 종류(`30`, `30%`, `30%작`). 피버 중 30%작의 실제 성공률은
   `data/prob.csv`의 `O` 행 값.
-- `--모자`, `--장갑`은 붙이면 켜지는 플래그. 없으면 일반 방어구.
+- 첫 인자는 부위: `방어구`, `장갑`, `모자`, `무기` (`data/parts.csv`의 행).
 
 ## 구조
 

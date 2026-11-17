@@ -1,12 +1,14 @@
 """Load game numbers from data/*.csv. Nothing in the code restates them."""
 
 import csv
+import functools
 from dataclasses import dataclass
 from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
+@functools.cache  # the CSVs never change while the program runs
 def _read_rows(name: str) -> list[dict[str, str]]:
     with (DATA_DIR / name).open(encoding="utf-8", newline="") as fh:
         return list(csv.DictReader(fh))
@@ -51,15 +53,13 @@ def success_rates(fever: bool) -> dict[str, float]:
 
 def scroll_costs(part: Part, level: int) -> dict[str, float]:
     """Scroll label -> traces per attempt for this part at this item level."""
-    rows = _read_rows(part.cost_file)
-    for row in rows:
+    for row in _read_rows(part.cost_file):
         if int(row["레벨"]) == level:
             return {
                 label: float(value) for label, value in row.items() if label != "레벨"
             }
-    levels = [int(row["레벨"]) for row in rows]
     raise ValueError(
-        f"level {level} is not in {part.cost_file}; valid levels: {levels}"
+        f"level {level} is not in {part.cost_file}; valid levels: {levels(part)}"
     )
 
 

@@ -1,4 +1,4 @@
-"""Self-checks for the solver. Run with `just check`."""
+"""Self-checks for the solver: `main.py check` / `just check`."""
 
 import numpy as np
 
@@ -82,7 +82,3 @@ def main() -> None:
     for check in checks:
         check()
         print(f"ok  {check.__name__}")
-
-
-if __name__ == "__main__":
-    main()

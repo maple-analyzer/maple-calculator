@@ -2,7 +2,7 @@
 tui:
     uv run python main.py tui
 
-# One-shot, e.g. `just trace 방어구 --모자 --level 160 --kind 30 --no-fever --no-half --no-ark --state 0/3`
+# One-shot, e.g. `just trace 모자 --level 160 --kind 30 --no-fever --no-half --no-ark --state 0/3`
 trace *args:
     uv run python main.py trace {{args}}
 

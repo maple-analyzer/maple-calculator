@@ -1,4 +1,4 @@
-"""One-shot CLI, reached via `just trace`. Example: `just trace 방어구 --level 160 --kind 30 --no-fever --no-half --no-ark`."""
+"""The `trace` subcommand: one-shot calculation from flags. main.py owns the parser."""
 
 import argparse
 
@@ -7,7 +7,7 @@ from rich.console import Console
 from scroll import data
 from scroll.config import ItemConfig, kind_labels, normalize_kind
 from scroll.display import print_policy_grid, print_report
-from scroll.report import build_report, parse_state
+from scroll.report import DEFAULT_RULE_FAILURES, build_report, parse_state
 
 
 def _kind(text: str) -> str:
@@ -17,24 +17,16 @@ def _kind(text: str) -> str:
         raise argparse.ArgumentTypeError(str(err)) from err
 
 
-def _parse() -> argparse.Namespace:
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     on_off = argparse.BooleanOptionalAction
-    parser = argparse.ArgumentParser(description="주문의 흔적 최적 전략과 기대 소모량")
-    parser.add_argument("part", choices=["방어구", "무기"])
-    parser.add_argument(
-        "--모자", dest="hat", action="store_true", help="방어구 중 모자"
-    )
-    parser.add_argument(
-        "--장갑", dest="glove", action="store_true", help="방어구 중 장갑"
-    )
+    labels = ", ".join(kind_labels()).replace("%", "%%")  # argparse %-formats help
+    parser.add_argument("part", choices=data.part_names(), help="부위 (data/parts.csv)")
     parser.add_argument("--level", type=int, required=True, help="아이템 레벨")
     parser.add_argument(
         "--kind",
         type=_kind,
         required=True,
-        help=f"주문서 종류 ({', '.join(kind_labels())}). 30, 30%, 30%작 모두 가능".replace(
-            "%", "%%"
-        ),
+        help=f"주문서 종류 ({labels}). 30, 30%%, 30%%작 모두 가능",
     )
     parser.add_argument("--fever", action=on_off, required=True, help="피버 타임")
     parser.add_argument(
@@ -60,26 +52,14 @@ def _parse() -> argparse.Namespace:
     parser.add_argument(
         "--threshold",
         type=int,
-        default=4,
-        help="비교용 규칙: 이 횟수를 넘게 실패하면 초기화 (기본 4)",
+        default=DEFAULT_RULE_FAILURES,
+        help=f"비교용 단순 규칙: 실패가 이 횟수를 넘으면 초기화 (기본 {DEFAULT_RULE_FAILURES})",
     )
-    return parser.parse_args()
 
 
-def _part_name(args: argparse.Namespace) -> str:
-    if args.part == "무기":
-        if args.hat or args.glove:
-            raise SystemExit("무기에는 --모자/--장갑을 쓸 수 없음")
-        return "무기"
-    if args.hat and args.glove:
-        raise SystemExit("--모자와 --장갑은 같이 쓸 수 없음")
-    return "모자" if args.hat else "장갑" if args.glove else "방어구"
-
-
-def main() -> None:
-    args = _parse()
+def run(args: argparse.Namespace) -> None:
     config = ItemConfig(
-        part=_part_name(args),
+        part=args.part,
         level=args.level,
         kind=args.kind,
         fever=args.fever,
@@ -97,7 +77,3 @@ def main() -> None:
     console = Console()
     print_report(console, report)
     print_policy_grid(console, report)
-
-
-if __name__ == "__main__":
-    main()
