@@ -197,7 +197,9 @@ def _erase_previous_line() -> None:
     sys.stdout.flush()
 
 
-def _ask_step(step: Step, answers: dict[str, Any], erase: bool = False) -> Any:
+def _ask_step(
+    step: Step, answers: dict[str, Any], erase: bool = False, back: bool = True
+) -> Any:
     """Ask one step with its current answer preselected; BACK on h/Esc."""
     default = answers.get(step.key)
     if step.options is None:
@@ -205,18 +207,17 @@ def _ask_step(step: Step, answers: dict[str, Any], erase: bool = False) -> Any:
     options = step.options(answers)
     if default not in [value for _, value in options]:
         default = None
-    return _ask(step.message, options, default, erase)
+    return _ask(step.message, options, default, erase, back)
 
 
 def run_form(steps: list[Step], answers: dict[str, Any]) -> None:
     """Ask `steps` in order, filling `answers`. Earlier answers become the defaults."""
     index = 0
     while index < len(steps):
-        result = _ask_step(steps[index], answers)
+        result = _ask_step(steps[index], answers, back=index > 0)
         if result is BACK:
-            if index > 0:
-                _erase_previous_line()
-                index -= 1
+            _erase_previous_line()
+            index -= 1
             continue
         answers[steps[index].key] = result
         index += 1
