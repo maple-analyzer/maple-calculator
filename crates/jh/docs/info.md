@@ -12,17 +12,17 @@
 
 | 파일 | 내용 |
 |---|---|
-| [prob.csv](prob.csv) | 주문서별 기본 성공률. `이벤트` 열이 `O`면 피버 타임, `X`면 평상시 |
-| [armor_required_counts.csv](armor_required_counts.csv) | 방어구(모자 포함, 장갑 제외) 1회 흔적 소모량, 아이템 레벨별 |
-| [glove_required_counts.csv](glove_required_counts.csv) | 장갑 1회 흔적 소모량 |
-| [weapon_required_counts.csv](weapon_required_counts.csv) | 무기 1회 흔적 소모량 |
-| [special_scrolls.csv](special_scrolls.csv) | 순백 / 이노센트 / 아크 이노센트 주문서의 흔적 소모량 |
-| [parts.csv](parts.csv) | 부위별 강화 가능 횟수와 사용할 비용표 |
-| [bonuses.csv](bonuses.csv) | 손재주 / 강화의 달인 보너스 최댓값 (TUI 선택지 범위) |
+| [prob.csv](../data/prob.csv) | 주문서별 기본 성공률. `이벤트` 열이 `O`면 피버 타임, `X`면 평상시 |
+| [armor_required_counts.csv](../data/armor_required_counts.csv) | 방어구(모자 포함, 장갑 제외) 1회 흔적 소모량, 아이템 레벨별 |
+| [glove_required_counts.csv](../data/glove_required_counts.csv) | 장갑 1회 흔적 소모량 |
+| [weapon_required_counts.csv](../data/weapon_required_counts.csv) | 무기 1회 흔적 소모량 |
+| [special_scrolls.csv](../data/special_scrolls.csv) | 순백 / 이노센트 / 아크 이노센트 주문서의 흔적 소모량 |
+| [parts.csv](../data/parts.csv) | 부위별 강화 가능 횟수와 사용할 비용표 |
+| [bonuses.csv](../data/bonuses.csv) | 손재주 / 강화의 달인 보너스 최댓값 (TUI 선택지 범위) |
 
 ## 성공 확률
 
-기본값은 [prob.csv](prob.csv). 여기에 아래가 더해진다.
+기본값은 [prob.csv](../data/prob.csv). 여기에 아래가 더해진다.
 
 1. **피버 타임** — 매주 금~일요일. 흔적 주문서 성공률이 오른다(`prob.csv`의 `O` 행).
 2. **성향 손재주** — 레벨에 따라 주문서 성공률 +0~10%.
@@ -33,7 +33,7 @@
 ## 특별한 주문서
 
 실패로 깎인 강화 가능 횟수를 되돌리거나 아이템을 초기화한다. 흔적 소모량은
-[special_scrolls.csv](special_scrolls.csv) 참고.
+[special_scrolls.csv](../data/special_scrolls.csv) 참고.
 
 | 주문서 | 효과 |
 |---|---|
@@ -50,35 +50,18 @@
 
 ## 강화 가능 횟수
 
-모자 12회, 모자를 제외한 방어구(장갑 포함) 8회, 무기 9회 ([parts.csv](parts.csv)).
+모자 12회, 모자를 제외한 방어구(장갑 포함) 8회, 무기 9회 ([parts.csv](../data/parts.csv)).
 장신구(2~7회)는 보통 흔적을 쓰지 않으므로 다루지 않는다.
 
 ## 반값 이벤트
 
-일반 주문서 1회 강화를 포함해 **모든** 흔적 소모량이 50% 줄어든다.
+일반 주문서 1회 강화를 포함해 **모든** 흔적 소모량이 50% 줄어든다. 소수점은 올림.
 예: 순백 20,000개 → 10,000개, 아크 이노센트 24,000개 → 12,000개, 이노센트 12,000개 → 6,000개.
 
-## 계산기
+## 계산 모델의 가정
 
-```bash
-just tui                                                   # 대화형: 아이템 정보 → 현재 상태 → 기대값과 다음 행동
-just trace 방어구 --level 160 --kind 30 --no-fever --no-half --no-ark --state 0/3/5
-just trace 방어구 --장갑 --level 200 --kind 15%작 --fever --half --ark --free-white 3 --free-innocent 1
-just trace --help                                          # 전체 옵션
-just check                                                 # 계산기 자체 검증
-```
-
-- `--kind`, `--fever/--no-fever`, `--half/--no-half`, `--ark/--no-ark`는 필수(빠뜨리면 에러).
-- `--kind`는 확률이 아니라 주문서 종류다. 피버 중 30%작의 실제 성공률은 `prob.csv`의 `O` 행 값.
-- `--모자`, `--장갑`은 켜는 플래그. 없으면 일반 방어구.
-- TUI는 모든 질문이 목록 선택이다. `j`/`k` 위아래, `l`/Enter 선택, `h` 이전 질문.
-
-목표는 고른 주문서로 **전 횟수 성공**(예: 방어구 8/0/0). 초기화·순백 사용 시점을 매 상태마다
-기대 흔적 소모량이 가장 작아지도록 고른 최적 전략을 계산한다. 모델 설명은
-[scroll/solver.py](scroll/solver.py) 상단 docstring.
-
-### 아직 확인이 필요한 가정
+최적 전략 계산 방식은 [scroll/solver.py](../scroll/solver.py) 상단 docstring 참고.
 
 - 손재주·강화의 달인 보너스는 성공률에 **%p로 더한다**(곱하지 않음), 최대 100%. `--bonus`.
-- 반값 시 홀수 소모량은 반올림하지 않고 0.5 단위 그대로 계산.
+- 반값으로 생기는 소수점은 유저에게 불리하게 **올림**한다(예: 675 → 338). 게임 규칙과 같다.
 - 모자는 방어구 비용표를 쓴다(별도 비용표 없음).

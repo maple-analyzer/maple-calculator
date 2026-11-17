@@ -1,10 +1,10 @@
-"""Load game numbers from the CSVs next to info.md. Nothing in the code restates them."""
+"""Load game numbers from data/*.csv. Nothing in the code restates them."""
 
 import csv
 from dataclasses import dataclass
 from pathlib import Path
 
-DATA_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 def _read_rows(name: str) -> list[dict[str, str]]:

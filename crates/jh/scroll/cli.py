@@ -1,4 +1,4 @@
-"""Entry point: `just trace 방어구 --level 160 --kind 30 --no-fever --no-half --no-ark`."""
+"""One-shot CLI, reached via `just trace`. Example: `just trace 방어구 --level 160 --kind 30 --no-fever --no-half --no-ark`."""
 
 import argparse
 
@@ -32,7 +32,9 @@ def _parse() -> argparse.Namespace:
         "--kind",
         type=_kind,
         required=True,
-        help=f"주문서 종류 ({', '.join(kind_labels())}). 30, 30%%, 30%%작 모두 가능",
+        help=f"주문서 종류 ({', '.join(kind_labels())}). 30, 30%, 30%작 모두 가능".replace(
+            "%", "%%"
+        ),
     )
     parser.add_argument("--fever", action=on_off, required=True, help="피버 타임")
     parser.add_argument(

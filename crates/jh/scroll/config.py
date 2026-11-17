@@ -1,5 +1,6 @@
 """Item settings -> solver Params. Shared by the CLI and the TUI; no display code here."""
 
+import math
 from dataclasses import dataclass
 
 from scroll import data
@@ -40,13 +41,17 @@ def build_params(config: ItemConfig) -> tuple[data.Part, Params]:
     costs = data.scroll_costs(part, config.level)
     rates = data.success_rates(config.fever)
     special = data.special_costs()
-    scale = 0.5 if config.half else 1.0
+
+    def cost(full: float) -> float:
+        # A halved cost is rounded against the player, i.e. up.
+        return float(math.ceil(full / 2)) if config.half else full
+
     params = Params(
         n_slots=part.n_slots,
         success_rate=min(1.0, rates[config.kind] + config.bonus / 100),
-        scroll_cost=costs[config.kind] * scale,
-        white_cost=special["white"] * scale,
-        innocent_cost=special["ark_innocent" if config.ark else "innocent"] * scale,
+        scroll_cost=cost(costs[config.kind]),
+        white_cost=cost(special["white"]),
+        innocent_cost=cost(special["ark_innocent" if config.ark else "innocent"]),
         free_whites=config.free_whites,
         free_innocents=config.free_innocents,
     )
