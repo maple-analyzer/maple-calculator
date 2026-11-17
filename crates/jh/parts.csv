@@ -1,0 +1,5 @@
+부위,강화횟수,비용표
+방어구,8,armor_required_counts.csv
+장갑,8,glove_required_counts.csv
+모자,12,armor_required_counts.csv
+무기,9,weapon_required_counts.csv
