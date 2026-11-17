@@ -141,8 +141,18 @@ def _back(event: Any) -> None:
     event.app.exit(result=BACK)
 
 
-def _ask(message: str, options: Options, default: Any, erase: bool = False) -> Any:
-    """One list question; returns the chosen value, or BACK when h is pressed."""
+def _ask(
+    message: str,
+    options: Options,
+    default: Any,
+    erase: bool = False,
+    back: bool = True,
+) -> Any:
+    """One list question; returns the chosen value, or BACK when h is pressed.
+
+    `back=False` is for a question with nothing to go back to: h does nothing there.
+    l also answers (the forward twin of h) but only Enter is advertised.
+    """
     question = questionary.select(
         message,
         choices=[
@@ -150,7 +160,7 @@ def _ask(message: str, options: Options, default: Any, erase: bool = False) -> A
         ],
         default=default,
         qmark="›",
-        instruction="(j/k 이동 · l/Enter 선택 · h 이전)",
+        instruction="(j/k 이동 · Enter 선택" + (" · h 이전)" if back else ")"),
         use_jk_keys=True,
         style=STYLE,
     )
@@ -165,7 +175,8 @@ def _ask(message: str, options: Options, default: Any, erase: bool = False) -> A
         control.is_answered = True
         event.app.exit(result=control.get_pointed_at().value)
 
-    return _bind(question, {"l": answer, "h": _back}, erase)
+    bindings = {"l": answer, "h": _back} if back else {"l": answer}
+    return _bind(question, bindings, erase)
 
 
 def _ask_number(message: str, default: int, erase: bool = False) -> Any:
@@ -302,6 +313,7 @@ def main() -> None:
                     ],
                     "edit",
                     erase=True,
+                    back=False,
                 )
                 if choice == "quit":
                     return
@@ -312,6 +324,6 @@ def main() -> None:
                     break
                 if choice == "edit" and edit_form(steps, answers):
                     break
-                # BACK or a cancelled edit: keep the current result and ask again
+                # a cancelled edit: keep the current result and ask again
     except KeyboardInterrupt:
         console.print("종료", style=MOCHA["overlay1"])
