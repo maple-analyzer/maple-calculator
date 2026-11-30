@@ -4,7 +4,8 @@
 //! stay in the scrollback above it. Raw mode is held only while a prompt is open.
 //!
 //! Keys
-//!     list:    j/k or arrows move, Enter or l answers, h goes back (when allowed)
+//!     list:    j/k or arrows move, Enter or l answers, h goes back (when allowed);
+//!              Esc and Left also go back, so it works with the Hangul IME on
 //!     number:  digits and Backspace edit, Enter answers, Esc goes back
 //!     both:    Ctrl+C quits (raw mode swallows SIGINT, so it arrives as a key)
 
@@ -19,7 +20,7 @@ use crate::theme::{MAUVE, OVERLAY1, PEACH, SUBTEXT0, Style, TEXT, paint};
 
 const QMARK: &str = "›";
 const POINTER: &str = "»";
-const MAX_DIGITS: usize = 3;
+const MAX_NUMBER: usize = 50; // free-item cap; the solver builds (whites+1)*(innocents+1) levels
 
 pub enum Answer<T> {
     Value(T),
@@ -158,7 +159,7 @@ pub fn select<T: Clone>(
                 block.finish(&mut out, (!erase).then(|| answered_line(message, label)))?;
                 return Ok(Answer::Value(value.clone()));
             }
-            KeyCode::Char('h') if back => {
+            KeyCode::Char('h') | KeyCode::Left | KeyCode::Esc if back => {
                 block.finish(&mut out, None)?;
                 return Ok(Answer::Back);
             }
@@ -167,21 +168,33 @@ pub fn select<T: Clone>(
     }
 }
 
-/// One typed non-negative integer (up to three digits), prefilled with `default`.
+/// One typed non-negative integer (at most MAX_NUMBER), prefilled with `default`.
 /// Returns it, or `Back` on Esc. Only digits can be typed, so Enter on an empty field
-/// simply does nothing.
+/// simply does nothing. The first digit typed replaces the prefill, and a lone "0" is
+/// replaced rather than extended, so typing 1 then 2 over a default of 0 gives 12, not 012.
 pub fn number(message: &str, default: usize, erase: bool) -> io::Result<Answer<usize>> {
     let mut out = io::stdout();
     let _raw = RawMode::enter()?;
     let mut text = default.to_string();
+    let mut prefilled = true;
     let mut block = Block::new();
     loop {
         let hint = paint("(Enter 확인 · Esc 이전)", Style::plain(OVERLAY1));
         block.draw(&mut out, &[format!("{} {hint} {text}", question_line(message))])?;
 
         match block.next_key(&mut out)?.code {
-            KeyCode::Char(ch) if ch.is_ascii_digit() && text.len() < MAX_DIGITS => text.push(ch),
+            KeyCode::Char(ch) if ch.is_ascii_digit() => {
+                if prefilled || text == "0" {
+                    text.clear();
+                }
+                prefilled = false;
+                let typed = format!("{text}{ch}");
+                if typed.parse::<usize>().is_ok_and(|value| value <= MAX_NUMBER) {
+                    text = typed;
+                }
+            }
             KeyCode::Backspace => {
+                prefilled = false;
                 text.pop();
             }
             KeyCode::Enter => {
