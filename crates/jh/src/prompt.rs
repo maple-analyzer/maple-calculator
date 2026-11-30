@@ -16,7 +16,7 @@ use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifier
 use crossterm::terminal::{self, Clear, ClearType};
 use crossterm::{execute, queue};
 
-use crate::theme::{MAUVE, OVERLAY1, PEACH, SUBTEXT0, Style, TEXT, paint};
+use crate::theme::{LABEL, MAUVE, NOTE, SUBTEXT0, Style, TEXT, VALUE, paint};
 
 const QMARK: &str = "›";
 const POINTER: &str = "»";
@@ -122,8 +122,9 @@ fn question_line(message: &str) -> String {
     format!("{} {}", paint(QMARK, Style::bold(MAUVE)), paint(message, Style::bold(TEXT)))
 }
 
+/// Same roles as the result header (label, then value), so answers read like its rows.
 fn answered_line(message: &str, answer: &str) -> String {
-    format!("{} {}", question_line(message), paint(answer, Style::bold(PEACH)))
+    format!("{} {} {}", paint(QMARK, Style::bold(MAUVE)), paint(message, LABEL), paint(answer, VALUE))
 }
 
 /// One list question. Returns the chosen value, or `Back` on h when `back` is allowed.
@@ -144,7 +145,7 @@ pub fn select<T: Clone>(
     let mut pointed = default.min(options.len().saturating_sub(1));
     let mut block = Block::new();
     loop {
-        let mut lines = vec![format!("{} {}", question_line(message), paint(hint, Style::plain(OVERLAY1)))];
+        let mut lines = vec![format!("{} {}", question_line(message), paint(hint, NOTE))];
         for (index, (label, _)) in options.iter().enumerate() {
             lines.push(if index == pointed {
                 paint(&format!(" {POINTER} {label}"), Style::bold(MAUVE))
@@ -174,16 +175,17 @@ pub fn select<T: Clone>(
 }
 
 /// One typed integer in 0..=`max`, prefilled with `default`. Returns it, or `Back` on Esc.
+/// The answered line shows the number followed by `unit` (e.g. "장").
 /// Only digits can be typed, so Enter on an empty field simply does nothing. The first digit
 /// typed replaces the prefill, and the text is kept without leading zeros (0 then 5 gives 5).
-pub fn number(message: &str, default: usize, max: usize, erase: bool) -> io::Result<Answer<usize>> {
+pub fn number(message: &str, default: usize, max: usize, unit: &str, erase: bool) -> io::Result<Answer<usize>> {
     let mut out = io::stdout();
     let _raw = RawMode::enter()?;
     let mut text = default.to_string();
     let mut prefilled = true;
     let mut block = Block::new();
     loop {
-        let hint = paint("(Enter 확인 · Esc 이전)", Style::plain(OVERLAY1));
+        let hint = paint("(Enter 확인 · Esc 이전)", NOTE);
         block.draw(&mut out, &[format!("{} {hint} {text}", question_line(message))])?;
 
         match block.next_key(&mut out)?.code {
@@ -203,7 +205,7 @@ pub fn number(message: &str, default: usize, max: usize, erase: bool) -> io::Res
             }
             KeyCode::Enter => {
                 if let Ok(value) = text.parse() {
-                    block.finish(&mut out, (!erase).then(|| answered_line(message, &text)))?;
+                    block.finish(&mut out, (!erase).then(|| answered_line(message, &format!("{text}{unit}"))))?;
                     return Ok(Answer::Value(value));
                 }
             }

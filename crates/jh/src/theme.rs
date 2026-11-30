@@ -36,6 +36,16 @@ impl Style {
     }
 }
 
+// Roles shared by the prompts and the result screen, so the same thing looks the same in both.
+/// Name of an input field or a row ("부위", "1회 강화 비용").
+pub const LABEL: Style = Style::plain(SUBTEXT0);
+/// An entered or derived item value ("방어구", "Lv.250"), in prompts and in the header alike.
+pub const VALUE: Style = Style::bold(ROSEWATER);
+/// The one thing to look at: the current state and its expected cost.
+pub const EMPHASIS: Style = Style::bold(PEACH);
+/// Hints, legends and footnotes.
+pub const NOTE: Style = Style::plain(OVERLAY1);
+
 pub fn paint(text: &str, style: Style) -> String {
     let styled = text.with(style.color);
     if style.bold { styled.bold().to_string() } else { styled.to_string() }

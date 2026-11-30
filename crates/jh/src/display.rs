@@ -3,12 +3,9 @@
 use crate::report::Report;
 use crate::solver::{Action, INNOCENT_FREE, INNOCENT_PAID, SCROLL, WHITE_FREE, WHITE_PAID};
 use crate::table::{Cell, Justify, Table, grid};
-use crate::theme::{GREEN, OVERLAY0, OVERLAY1, PEACH, RED, ROSEWATER, SKY, SUBTEXT0, Style, TEXT, paint};
+use crate::theme::{EMPHASIS, GREEN, LABEL, NOTE, OVERLAY0, RED, SKY, Style, TEXT, VALUE, paint};
 
-const LABEL: Style = Style::plain(SUBTEXT0);
 const NUMBER: Style = Style::plain(TEXT);
-const EMPHASIS: Style = Style::bold(PEACH);
-const NOTE: Style = Style::plain(OVERLAY1);
 
 fn action_short(action: Action) -> &'static str {
     match action {
@@ -75,10 +72,8 @@ fn header(report: &Report) -> Vec<String> {
         (format!("{ark} 비용"), num(params.innocent_cost)),
         ("무료 아이템".to_string(), format!("순백 {}장 · {ark} {}장", params.free_whites, params.free_innocents)),
     ];
-    let cells: Vec<(Cell, Cell)> = rows
-        .into_iter()
-        .map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, Style::bold(ROSEWATER))))
-        .collect();
+    let cells: Vec<(Cell, Cell)> =
+        rows.into_iter().map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE))).collect();
     grid(&cells)
 }
 
@@ -162,7 +157,7 @@ pub fn print_policy_grid(report: &Report) {
                 let cell = match report.policy.get(&(succ, fail)) {
                     None => Cell::bare(""),
                     Some(&action) if (succ, fail) == report.state => {
-                        Cell::new(format!("▶{}", action_short(action)), Style::bold(PEACH))
+                        Cell::new(format!("▶{}", action_short(action)), EMPHASIS)
                     }
                     Some(&action) => {
                         // In the marked column a space keeps the words aligned under "▶".
@@ -194,7 +189,7 @@ pub fn print_policy_grid(report: &Report) {
     ]
     .into_iter()
     .map(|(action, meaning)| (Cell::new(action_short(action), action_style(action)), Cell::new(meaning, NOTE)))
-    .chain([(Cell::new("▶", Style::bold(PEACH)), Cell::new("현재 상태", NOTE))])
+    .chain([(Cell::new("▶", EMPHASIS), Cell::new("현재 상태", NOTE))])
     .collect();
     print_lines(grid(&legend));
     if report.params.free_whites > 0 || report.params.free_innocents > 0 {

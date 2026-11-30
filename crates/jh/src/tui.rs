@@ -12,8 +12,8 @@ use crate::data;
 use crate::display::{print_policy_grid, print_report};
 use crate::prompt::{self, Answer};
 use crate::report::{SolvedItem, build_report};
-use crate::table::{Cell, grid};
-use crate::theme::{OVERLAY1, Style, paint};
+use crate::table::{Cell, grid, width};
+use crate::theme::{NOTE, paint};
 
 /// One answer. Each step stores the variant its options carry.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -120,29 +120,37 @@ fn steps() -> Vec<Step> {
     ]
 }
 
-/// Ask one step with its current answer preselected; `Back` on h/Esc.
-fn ask_step(step: &Step, answers: &Answers, erase: bool, back: bool) -> io::Result<Answer<Value>> {
+/// Widest step message, so answered lines line their values up like the result header.
+fn label_width(steps: &[Step]) -> usize {
+    steps.iter().map(|step| width(step.message)).max().unwrap_or(0)
+}
+
+/// Ask one step with its current answer preselected; `Back` on h/Esc. The message is padded
+/// to `align` cells.
+fn ask_step(step: &Step, answers: &Answers, align: usize, erase: bool, back: bool) -> io::Result<Answer<Value>> {
+    let message = format!("{}{}", step.message, " ".repeat(align.saturating_sub(width(step.message))));
     let current = answers.get(step.key).copied();
     let Some(options_for) = step.options else {
         let default = match current {
             Some(Value::Number(value)) => value,
             _ => 0,
         };
-        return Ok(match prompt::number(step.message, default, MAX_FREE_ITEMS, erase)? {
+        return Ok(match prompt::number(&message, default, MAX_FREE_ITEMS, "장", erase)? {
             Answer::Value(value) => Answer::Value(Value::Number(value)),
             Answer::Back => Answer::Back,
         });
     };
     let options = options_for(answers);
     let default = options.iter().position(|(_, value)| Some(*value) == current).unwrap_or(0);
-    prompt::select(step.message, &options, default, erase, back)
+    prompt::select(&message, &options, default, erase, back)
 }
 
 /// Ask `steps` in order, filling `answers`. Earlier answers become the defaults.
 fn run_form(steps: &[Step], answers: &mut Answers) -> io::Result<()> {
+    let align = label_width(steps);
     let mut index = 0;
     while index < steps.len() {
-        match ask_step(&steps[index], answers, false, index > 0)? {
+        match ask_step(&steps[index], answers, align, false, index > 0)? {
             Answer::Back => {
                 prompt::erase_previous_line()?;
                 index -= 1;
@@ -179,6 +187,7 @@ enum EditRow {
 /// Prompts erase themselves, so the result above stays clean.
 fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
     let original = answers.clone();
+    let align = label_width(steps);
     // The state is what changes most often.
     let mut last = EditRow::Step(steps.iter().position(|s| s.key == "succ").unwrap_or(0));
     loop {
@@ -199,7 +208,7 @@ fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
         };
         last = EditRow::Step(picked);
         let step = &steps[picked];
-        if let Answer::Value(value) = ask_step(step, answers, true, true)? {
+        if let Answer::Value(value) = ask_step(step, answers, align, true, true)? {
             answers.insert(step.key, value);
         }
         // A changed answer can invalidate a later one, e.g. 6 failures, then successes
@@ -209,7 +218,7 @@ fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
                 continue;
             };
             while !options_for(answers).iter().any(|(_, v)| *v == answers[later.key]) {
-                if let Answer::Value(value) = ask_step(later, answers, true, true)? {
+                if let Answer::Value(value) = ask_step(later, answers, align, true, true)? {
                     answers.insert(later.key, value);
                 }
             }
@@ -285,7 +294,7 @@ fn session() -> io::Result<()> {
 pub fn run() -> io::Result<()> {
     match session() {
         Err(err) if prompt::is_interrupt(&err) => {
-            println!("{}", paint("종료", Style::plain(OVERLAY1)));
+            println!("{}", paint("종료", NOTE));
             Ok(())
         }
         result => result,
