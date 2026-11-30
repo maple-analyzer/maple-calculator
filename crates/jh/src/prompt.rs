@@ -20,7 +20,6 @@ use crate::theme::{MAUVE, OVERLAY1, PEACH, SUBTEXT0, Style, TEXT, paint};
 
 const QMARK: &str = "›";
 const POINTER: &str = "»";
-const MAX_NUMBER: usize = 50; // free-item cap; the solver builds (whites+1)*(innocents+1) levels
 
 pub enum Answer<T> {
     Value(T),
@@ -48,9 +47,15 @@ impl RawMode {
 
 impl Drop for RawMode {
     fn drop(&mut self) {
-        let _ = execute!(io::stdout(), Show);
-        let _ = terminal::disable_raw_mode();
+        restore_terminal();
     }
+}
+
+/// Undo what an open prompt changed: raw mode on, cursor hidden. Also called by the panic
+/// hook, which runs before unwinding drops the `RawMode` guard.
+pub fn restore_terminal() {
+    let _ = execute!(io::stdout(), Show);
+    let _ = terminal::disable_raw_mode();
 }
 
 /// Next key press. Windows also reports releases, which would make every key act twice.
@@ -168,11 +173,10 @@ pub fn select<T: Clone>(
     }
 }
 
-/// One typed non-negative integer (at most MAX_NUMBER), prefilled with `default`.
-/// Returns it, or `Back` on Esc. Only digits can be typed, so Enter on an empty field
-/// simply does nothing. The first digit typed replaces the prefill, and a lone "0" is
-/// replaced rather than extended, so typing 1 then 2 over a default of 0 gives 12, not 012.
-pub fn number(message: &str, default: usize, erase: bool) -> io::Result<Answer<usize>> {
+/// One typed integer in 0..=`max`, prefilled with `default`. Returns it, or `Back` on Esc.
+/// Only digits can be typed, so Enter on an empty field simply does nothing. The first digit
+/// typed replaces the prefill, and the text is kept without leading zeros (0 then 5 gives 5).
+pub fn number(message: &str, default: usize, max: usize, erase: bool) -> io::Result<Answer<usize>> {
     let mut out = io::stdout();
     let _raw = RawMode::enter()?;
     let mut text = default.to_string();
@@ -184,13 +188,13 @@ pub fn number(message: &str, default: usize, erase: bool) -> io::Result<Answer<u
 
         match block.next_key(&mut out)?.code {
             KeyCode::Char(ch) if ch.is_ascii_digit() => {
-                if prefilled || text == "0" {
+                if prefilled {
                     text.clear();
+                    prefilled = false;
                 }
-                prefilled = false;
-                let typed = format!("{text}{ch}");
-                if typed.parse::<usize>().is_ok_and(|value| value <= MAX_NUMBER) {
-                    text = typed;
+                match format!("{text}{ch}").parse::<usize>() {
+                    Ok(value) if value <= max => text = value.to_string(),
+                    _ => {}
                 }
             }
             KeyCode::Backspace => {

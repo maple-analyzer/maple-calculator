@@ -54,9 +54,9 @@ fn action_letter(action: Action) -> char {
 fn matches_python() {
     for case in CASES {
         let config = ItemConfig {
-            part: jh::data::load_part(case.part).name,
+            part: case.part,
             level: case.level,
-            kind: jh::config::kind_labels().into_iter().find(|label| *label == case.kind).expect("kind"),
+            kind: case.kind,
             fever: case.fever,
             half: case.half,
             ark: case.ark,

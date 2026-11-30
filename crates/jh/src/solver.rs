@@ -19,7 +19,7 @@
 //! policy iteration: greedy step against the current x, exact evaluation, repeat.
 
 use std::collections::HashMap;
-use std::ops::{Add, Div, Index, Mul, Sub};
+use std::ops::{Add, Div, Index, Mul};
 
 pub const SCROLL: usize = 0; // regular scroll traces
 pub const WHITE_FREE: usize = 1;
@@ -55,13 +55,6 @@ impl Add for Components {
     type Output = Self;
     fn add(self, other: Self) -> Self {
         Self(std::array::from_fn(|i| self.0[i] + other.0[i]))
-    }
-}
-
-impl Sub for Components {
-    type Output = Self;
-    fn sub(self, other: Self) -> Self {
-        Self(std::array::from_fn(|i| self.0[i] - other.0[i]))
     }
 }
 

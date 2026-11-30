@@ -97,7 +97,7 @@ fn summary_table(report: &Report) -> Table {
             row(format!("처음(0/0/{})부터 완성까지", report.params.n_slots), num(report.start_total)),
             vec![
                 Cell::new(format!("현재({})부터 완성까지", state_text(report)), EMPHASIS),
-                Cell::new(num(report.current_total()), EMPHASIS),
+                Cell::new(num(report.current_total), EMPHASIS),
             ],
             row("  └ 기본 주문의 흔적".to_string(), num(comp[SCROLL])),
             row("  └ 순백 (무료 / 유료 장수)".to_string(), pair(counts[0], counts[1])),
@@ -117,7 +117,7 @@ fn options_table(report: &Report) -> Table {
             let versus = if is_best {
                 Cell::new("최선", Style::plain(GREEN))
             } else {
-                Cell::new(format!("+{}", num(total - report.current_total())), Style::plain(RED))
+                Cell::new(format!("+{}", num(total - report.current_total)), Style::plain(RED))
             };
             vec![
                 Cell::new(format!("{}{mark}", action_long(action)), action_style(action)),
@@ -134,20 +134,20 @@ fn options_table(report: &Report) -> Table {
     }
 }
 
+fn print_lines(lines: impl IntoIterator<Item = String>) {
+    for line in lines {
+        println!("{line}");
+    }
+}
+
 pub fn print_report(report: &Report) {
-    for line in header(report) {
-        println!("{line}");
-    }
+    print_lines(header(report));
     println!();
-    for line in summary_table(report).render() {
-        println!("{line}");
-    }
+    print_lines(summary_table(report).render());
     if report.options.is_empty() {
         println!("{}", paint("이미 완성된 상태.", Style::bold(GREEN)));
     } else {
-        for line in options_table(report).render() {
-            println!("{line}");
-        }
+        print_lines(options_table(report).render());
     }
 }
 
@@ -185,9 +185,7 @@ pub fn print_policy_grid(report: &Report) {
         justify,
         rows,
     };
-    for line in table.render() {
-        println!("{line}");
-    }
+    print_lines(table.render());
 
     let legend: Vec<(Cell, Cell)> = [
         (Action::Attempt, "계속 강화"),
@@ -198,9 +196,7 @@ pub fn print_policy_grid(report: &Report) {
     .map(|(action, meaning)| (Cell::new(action_short(action), action_style(action)), Cell::new(meaning, NOTE)))
     .chain([(Cell::new("▶", Style::bold(PEACH)), Cell::new("현재 상태", NOTE))])
     .collect();
-    for line in grid(&legend) {
-        println!("{line}");
-    }
+    print_lines(grid(&legend));
     if report.params.free_whites > 0 || report.params.free_innocents > 0 {
         println!("{}", paint("무료 아이템이 남아 있을 때의 표. 다 쓰고 나면 유료 기준 표로 바뀜.", NOTE));
     }

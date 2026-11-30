@@ -7,12 +7,12 @@
 use std::collections::HashMap;
 use std::io;
 
-use crate::config::{ItemConfig, kind_labels};
+use crate::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
 use crate::data;
 use crate::display::{print_policy_grid, print_report};
 use crate::prompt::{self, Answer};
 use crate::report::{SolvedItem, build_report};
-use crate::table::width;
+use crate::table::{Cell, grid};
 use crate::theme::{OVERLAY1, Style, paint};
 
 /// One answer. Each step stores the variant its options carry.
@@ -113,11 +113,7 @@ fn steps() -> Vec<Step> {
             message: "현재 실패 횟수",
             options: Some(|a| {
                 let slots = n_slots(a);
-                let succ = number(a, "succ");
-                if succ == slots {
-                    return vec![("0실패 (남은 강화 횟수 0)".into(), Value::Number(0))];
-                }
-                let top = slots - succ;
+                let top = slots - number(a, "succ");
                 (0..=top).map(|f| (format!("{f}실패 (남은 강화 횟수 {})", top - f), Value::Number(f))).collect()
             }),
         },
@@ -132,7 +128,7 @@ fn ask_step(step: &Step, answers: &Answers, erase: bool, back: bool) -> io::Resu
             Some(Value::Number(value)) => value,
             _ => 0,
         };
-        return Ok(match prompt::number(step.message, default, erase)? {
+        return Ok(match prompt::number(step.message, default, MAX_FREE_ITEMS, erase)? {
             Answer::Value(value) => Answer::Value(Value::Number(value)),
             Answer::Back => Answer::Back,
         });
@@ -170,10 +166,10 @@ fn answer_label(step: &Step, answers: &Answers) -> String {
     }
 }
 
-/// What the edit list holds: a step to change, or the 계산 row.
+/// What the edit list holds: a step (index into `steps`) to change, or the 계산 row.
 #[derive(Clone, Copy, PartialEq)]
 enum EditRow {
-    Step(&'static str),
+    Step(usize),
     Compute,
 }
 
@@ -183,17 +179,13 @@ enum EditRow {
 /// Prompts erase themselves, so the result above stays clean.
 fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
     let original = answers.clone();
-    let label_width = steps.iter().map(|s| width(s.message)).max().unwrap_or(0);
-    let mut last = EditRow::Step("succ"); // the state is what changes most often
+    // The state is what changes most often.
+    let mut last = EditRow::Step(steps.iter().position(|s| s.key == "succ").unwrap_or(0));
     loop {
-        let mut rows: Vec<(String, EditRow)> = steps
-            .iter()
-            .map(|step| {
-                let gap = " ".repeat(label_width - width(step.message));
-                let label = format!("{}{gap}  {}", step.message, answer_label(step, answers));
-                (label, EditRow::Step(step.key))
-            })
-            .collect();
+        let cells: Vec<_> =
+            steps.iter().map(|step| (Cell::bare(step.message), Cell::bare(answer_label(step, answers)))).collect();
+        let mut rows: Vec<(String, EditRow)> =
+            grid(&cells).into_iter().zip((0..steps.len()).map(EditRow::Step)).collect();
         rows.push(("계산".into(), EditRow::Compute));
         let default = rows.iter().position(|(_, row)| *row == last).unwrap_or(0);
 
@@ -203,12 +195,12 @@ fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
                 *answers = original;
                 return Ok(false);
             }
-            Answer::Value(EditRow::Step(key)) => key,
+            Answer::Value(EditRow::Step(index)) => index,
         };
         last = EditRow::Step(picked);
-        let step = steps.iter().find(|s| s.key == picked).expect("known step");
+        let step = &steps[picked];
         if let Answer::Value(value) = ask_step(step, answers, true, true)? {
-            answers.insert(picked, value);
+            answers.insert(step.key, value);
         }
         // A changed answer can invalidate a later one, e.g. 6 failures, then successes
         // raised to 4 on 8 slots. Re-ask until it fits.
@@ -226,9 +218,8 @@ fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
 }
 
 fn config(answers: &Answers) -> ItemConfig {
-    let part = data::load_part(text(answers, "part"));
     ItemConfig {
-        part: part.name,
+        part: text(answers, "part"),
         level: number(answers, "level") as u32,
         kind: text(answers, "kind"),
         fever: flag(answers, "fever"),
@@ -250,15 +241,14 @@ enum Next {
 fn session() -> io::Result<()> {
     let steps = steps();
     let mut answers = Answers::new(); // h/Esc reuses answers; a new item starts empty
-    let mut solved: Option<SolvedItem> = None; // re-solved only when the item changes
     run_form(&steps, &mut answers)?;
+    let mut solved = SolvedItem::new(config(&answers)); // re-solved only when the item changes
     loop {
         let item_config = config(&answers);
-        if solved.as_ref().is_none_or(|item| item.config != item_config) {
-            solved = Some(SolvedItem::new(item_config));
+        if solved.config != item_config {
+            solved = SolvedItem::new(item_config);
         }
-        let item = solved.as_ref().expect("just solved");
-        let report = build_report(item, (number(&answers, "succ"), number(&answers, "fail")));
+        let report = build_report(&solved, (number(&answers, "succ"), number(&answers, "fail")));
         prompt::clear_screen()?; // only the latest result stays on screen
         print_report(&report);
         print_policy_grid(&report);

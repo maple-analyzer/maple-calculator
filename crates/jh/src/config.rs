@@ -16,6 +16,10 @@ pub struct ItemConfig {
     pub free_innocents: usize,
 }
 
+/// Most free whites (and, separately, free innocents) the TUI accepts. The solver builds
+/// (whites + 1) * (innocents + 1) levels, so this bounds its work.
+pub const MAX_FREE_ITEMS: usize = 50;
+
 pub fn kind_labels() -> Vec<&'static str> {
     data::success_rates(false).into_iter().map(|(label, _)| label).collect()
 }
@@ -26,6 +30,9 @@ pub fn build_params(config: &ItemConfig) -> Params {
     let rates = data::success_rates(config.fever);
     let max_bonus = data::bonus_cap_total();
     assert!(config.bonus <= max_bonus, "bonus {}%p is outside 0..{max_bonus}", config.bonus);
+    for count in [config.free_whites, config.free_innocents] {
+        assert!(count <= MAX_FREE_ITEMS, "{count} free items is over the cap {MAX_FREE_ITEMS}");
+    }
 
     // A halved cost is rounded against the player, i.e. up.
     let cost = |full: f64| {

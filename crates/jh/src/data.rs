@@ -37,9 +37,21 @@ fn parse_percent(text: &str) -> f64 {
     number / 100.0
 }
 
+/// The row of `file` whose `key_col` cell is `wanted`.
+fn find_row(file: &str, key_col: &str, wanted: &str) -> Row {
+    read_rows(file)
+        .into_iter()
+        .find(|row| field(row, key_col) == wanted)
+        .unwrap_or_else(|| panic!("{file} has no row with {key_col}={wanted:?}"))
+}
+
+/// Every (header, cell) of `row` except the key column.
+fn other_columns(row: Row, key_col: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    row.into_iter().filter(move |(header, _)| *header != key_col)
+}
+
 #[derive(Debug, Clone)]
 pub struct Part {
-    pub name: &'static str,
     pub n_slots: usize,
     pub cost_file: &'static str,
 }
@@ -49,39 +61,20 @@ pub fn part_names() -> Vec<&'static str> {
 }
 
 pub fn load_part(name: &str) -> Part {
-    read_rows("parts.csv")
-        .iter()
-        .find(|row| field(row, "부위") == name)
-        .map(|row| Part {
-            name: field(row, "부위"),
-            n_slots: field(row, "강화횟수").parse().expect("강화횟수"),
-            cost_file: field(row, "비용표"),
-        })
-        .unwrap_or_else(|| panic!("unknown part {name:?}; known: {:?}", part_names()))
+    let row = find_row("parts.csv", "부위", name);
+    Part { n_slots: field(&row, "강화횟수").parse().expect("강화횟수"), cost_file: field(&row, "비용표") }
 }
 
 /// Scroll label (e.g. "30%") -> base success probability, from prob.csv, in column order.
 pub fn success_rates(fever: bool) -> Vec<(&'static str, f64)> {
-    let wanted = if fever { "O" } else { "X" };
-    let rows = read_rows("prob.csv");
-    let row = rows
-        .iter()
-        .find(|row| field(row, "이벤트") == wanted)
-        .unwrap_or_else(|| panic!("prob.csv has no row for 이벤트={wanted}"));
-    row.iter().filter(|(label, _)| *label != "이벤트").map(|(label, value)| (*label, parse_percent(value))).collect()
+    let row = find_row("prob.csv", "이벤트", if fever { "O" } else { "X" });
+    other_columns(row, "이벤트").map(|(label, value)| (label, parse_percent(value))).collect()
 }
 
 /// Scroll label -> traces per attempt for this part at this item level.
 pub fn scroll_costs(part: &Part, level: u32) -> Vec<(&'static str, f64)> {
-    let rows = read_rows(part.cost_file);
-    let row = rows
-        .iter()
-        .find(|row| field(row, "레벨").parse::<u32>() == Ok(level))
-        .unwrap_or_else(|| panic!("level {level} is not in {}", part.cost_file));
-    row.iter()
-        .filter(|(label, _)| *label != "레벨")
-        .map(|(label, value)| (*label, value.parse().expect("cost cell")))
-        .collect()
+    let row = find_row(part.cost_file, "레벨", &level.to_string());
+    other_columns(row, "레벨").map(|(label, value)| (label, value.parse().expect("cost cell"))).collect()
 }
 
 pub fn levels(part: &Part) -> Vec<u32> {
@@ -90,11 +83,7 @@ pub fn levels(part: &Part) -> Vec<u32> {
 
 /// Largest success-rate bonus in percentage points for `key` ("dexterity" / "guild").
 pub fn bonus_cap(key: &str) -> u32 {
-    read_rows("bonuses.csv")
-        .iter()
-        .find(|row| field(row, "key") == key)
-        .map(|row| field(row, "최대").parse().expect("최대"))
-        .unwrap_or_else(|| panic!("bonuses.csv has no key {key:?}"))
+    field(&find_row("bonuses.csv", "key", key), "최대").parse().expect("최대")
 }
 
 pub fn bonus_cap_total() -> u32 {
@@ -103,11 +92,7 @@ pub fn bonus_cap_total() -> u32 {
 
 /// Traces per use for `key` ("white" / "innocent" / "ark_innocent").
 pub fn special_cost(key: &str) -> f64 {
-    read_rows("special_scrolls.csv")
-        .iter()
-        .find(|row| field(row, "key") == key)
-        .map(|row| field(row, "흔적").parse().expect("흔적"))
-        .unwrap_or_else(|| panic!("special_scrolls.csv has no key {key:?}"))
+    field(&find_row("special_scrolls.csv", "key", key), "흔적").parse().expect("흔적")
 }
 
 /// Value of `label` in a (label, value) list as returned above.
