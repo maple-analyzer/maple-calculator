@@ -1,2 +1,5 @@
 # Rust build output
 /target
+
+# Local fonts for rendering docs/demo.gif (not redistributed)
+/assets/fonts

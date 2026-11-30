@@ -4,6 +4,8 @@
 순백을 쓸지, 이노로 초기화할지** 골라 줘요. 기준은 기대 흔적 소모량이 가장 작아지는 쪽이에요.
 게임 규칙과 계산 가정은 [docs/info.md](docs/info.md)에 정리돼 있어요.
 
+<img src="docs/demo.gif" width="608" alt="목록에서 Enter만 눌러 계산 결과까지 가는 모습">
+
 ## 받아서 실행하기
 
 [Releases](../../releases)에서 최신 버전을 받아 주세요.
