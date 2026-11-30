@@ -1,11 +1,12 @@
-# Interactive: item info once, then any state -> expectation and best next move
+# Interactive calculator (the release binary, built if needed)
 tui:
-    uv run python main.py tui
+    cargo run --release
 
-# One-shot, e.g. `just trace 모자 --level 160 --kind 30 --no-fever --no-half --no-ark --state 0/3`
-trace *args:
-    uv run python main.py trace {{args}}
-
-# Solver self-checks (closed forms, optimal <= every threshold rule, option values, Monte Carlo)
+# Solver checks: parity with the old Python solver, closed forms, Monte Carlo
 check:
-    uv run python main.py check
+    cargo test --release
+
+# rustfmt + clippy
+format:
+    cargo fmt
+    cargo clippy --all-targets

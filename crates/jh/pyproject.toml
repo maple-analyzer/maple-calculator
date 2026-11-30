@@ -1,9 +1,0 @@
-[project]
-name = "jh"
-version = "0.1.0"
-requires-python = ">=3.13"
-dependencies = [
-    "numpy>=2.5.2",
-    "questionary>=2.1.1",
-    "rich>=15.0.0",
-]

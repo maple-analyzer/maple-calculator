@@ -1,0 +1,19 @@
+[package]
+name = "jh"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+crossterm = "0.29.0"
+unicode-width = "0.2.3"
+
+# Small single-file binary: the whole program is a few hundred KB of logic.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# The executable people download and run; the library keeps the short crate name `jh`.
+[[bin]]
+name = "jh-optimizer"
+path = "src/main.rs"
