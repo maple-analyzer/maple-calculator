@@ -89,6 +89,11 @@ is on `sys.path`. The work lives in the `ability/` package, imported by absolute
 Dependencies point one way (config → chart → stages/pricing → strategy → selection →
 render → entry points); nothing imports an entry point.
 
+The Rust lock guide (`src/`, `just tui`) is the downloadable port of `just guide` for
+per-target goals; its modules and parity test are in [docs/tui.md](docs/tui.md). Its
+dependencies are added by the user with `cargo add`, never by an agent. After changing the
+strategy, a CSV or a value `src/config.rs` mirrors, run `just goldens` and `just test`.
+
 ## Checks
 
 `just check` runs `tools/check.py`: every stage against a literal transcription of

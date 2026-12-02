@@ -2,7 +2,8 @@
 
 A Rust port of `just guide` that ships as one downloadable binary, so players without
 Python can use it. Python stays for the tables and the README (`just main`, `just check`).
-Status: skeleton only (`Cargo.toml`, `src/`); decisions below are the user's, 2026-12-02.
+Status: built (2026-12-02); `just tui` runs it, `just test` holds it to Python. Decisions
+below are the user's, 2026-12-02.
 
 ## Follow `../jh` first
 
@@ -30,3 +31,21 @@ When `tools/guide.py` and `../jh` (the scroll-trace calculator) disagree, follow
   player says what showed on each line and sees that one outcome's lock choices, each
   choice boxed as one 3-line bundle.
 - No Markdown export.
+
+## Code
+
+| module | role |
+| --- | --- |
+| `data.rs` | the embedded CSVs, a quote-aware splitter |
+| `config.rs` | mirror of `ability/config.py`: `MESO_VALUE`, `EVENT_MULTIPLIER`, `MINIMUM_GRADES`, the per-target reset rule, display names and units |
+| `chart.rs` | `Chart::load`, prices per lock count |
+| `strategy.rs` | `ability/strategy.py` for per-target goals: the roll as a recursive walk, policy iteration, spread |
+| `guide.rs` | `Goal` → `Session`; target and grade choices, single-hit outcomes, ranked lock choices |
+| `theme.rs`, `table.rs` | from `../jh` (adds `YELLOW` for unique) |
+| `prompt.rs` | jh's `select`, plus `multi_select` and `select_blocks`; lists scroll to fit the terminal |
+| `display.rs`, `tui.rs` | the screens; `main.rs` the panic hook |
+
+Parity: `tools/rust_goldens.py` (`just goldens`) writes `tests/parity/cases.rs` from the
+Python strategy; `tests/parity.rs` compares every state's value, mean and std at 1e-9.
+Regenerate it after changing the strategy, the CSVs or the mirrored config. Values ignore
+A2 for now, as the Python ones do ([todo.md](todo.md)).

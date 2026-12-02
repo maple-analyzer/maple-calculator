@@ -106,7 +106,25 @@ just combo --goal 레/유/유 boss_damage abnormal_status_damage attack
 - 옵션 이름은 [`data/option_weight.csv`](data/option_weight.csv)의 `option_key`를 써요.
 - 표에 조합을 추가하고 싶다면 [docs/option-selection.md](docs/option-selection.md)의 Combinations 표에 한 줄을 넣고 `just main`을 실행하면 돼요.
 
-재설정하면서 매번 무엇을 잠글지 궁금하다면 `just guide`를 써 보세요.
+## 잠금 도우미
+
+재설정하면서 매번 무엇을 잠글지 알려 주는 프로그램이에요. Rust로 만들어서, 빌드한 실행 파일 하나만 있으면 파이썬 없이도 쓸 수 있어요.
+
+```sh
+just tui         # 빌드하고 바로 실행 (Rust 필요)
+```
+
+- 원하는 옵션 3개를 고르고, 옵션마다 **최소 등급**을 정해요. 레전드리, 또는 유니크 이상이에요.
+  예를 들어 패시브(레전드리) / 보공(레전드리) / 상추뎀(유니크 이상)처럼 정할 수 있어요.
+- 재설정 종류는 자동으로 정해져요. 레전드리를 원하는 옵션이 하나 이하면 재설정, 둘 이상이면 고급 재설정이에요.
+- 지금 잠가 둔 옵션을 줄마다 고르면, 남은 평균 비용과 남은 재설정 횟수를 보여 줘요.
+- **이번에 뜨면** 표에서는 원하는 옵션이 한 줄에 새로 떴을 때 잠글지 넘길지를 알려 줘요.
+- 두 개 이상이 한 번에 뜨는 일은 드물어요. 그럴 땐 **결과 입력**에서 줄마다 뜬 옵션을 고르면,
+  잠글 수 있는 선택지를 하나씩 상자로 보여 주고 남은 비용이 적은 순서로 비교해 줘요.
+- 잠그지 않은 줄에 지금 무엇이 떠 있는지는 묻지 않아요.
+- `↑↓` 또는 `jk`로 움직이고, `Enter`로 골라요. 옵션 목록에서는 스페이스로 3개를 골라요. `←`, `h`, `Esc`를 누르면 이전 질문으로 돌아가요.
+
+예전 파이썬 버전 `just guide`도 아직 쓸 수 있어요. 목표를 줄마다 정하는 방식이에요.
 
 - 방향키로 목표, 원하는 옵션 3개, 지금 잠가 둔 옵션을 고르면 돼요.
 - 다음에 나올 수 있는 결과마다, 잠글 수 있는 선택지를 남은 비용이 적은 순서로 모두 보여 줘요.
@@ -121,8 +139,12 @@ just combo --goal 레/유/유 boss_damage abnormal_status_damage attack
 ```sh
 just main        # table.md와 위 결과 표 만들기
 just combo ...   # 옵션 조합의 최적 전략
-just guide       # 무엇을 잠글지 알려 주는 도우미 (대화형)
+just tui         # 잠금 도우미 (Rust)
+just guide       # 잠금 도우미 (예전 파이썬 버전)
 just check       # 계산이 맞는지 검사
+just test        # Rust 계산이 파이썬과 같은지 검사
+just goldens     # 위 검사에 쓰는 파이썬 기준값 다시 만들기
+just format      # 코드 정리 (ruff, rustfmt, clippy)
 just weights     # 공개 확률표에서 data/option_weight.csv 다시 만들기
 ```
 
@@ -143,9 +165,10 @@ just weights     # 공개 확률표에서 data/option_weight.csv 다시 만들�
 | [docs/option-selection.md](docs/option-selection.md) | 표에 넣을 옵션과 조합 목록 |
 | [docs/reference.md](docs/reference.md) | 다른 사람이 만든 기대값 표와 비교 |
 | [docs/patch-readiness.md](docs/patch-readiness.md) | 게임 패치를 CSV 수정만으로 반영하는 방법 |
-| [docs/tui.md](docs/tui.md) | Rust로 만드는 잠금 도우미(TUI) 설계 |
+| [docs/tui.md](docs/tui.md) | Rust 잠금 도우미(TUI) 설계 |
 | [docs/todo.md](docs/todo.md) | 남은 작업 |
 
 ## 환경
 
 가상환경은 `uv`로 관리해요. 파이썬은 항상 `uv run python`으로 실행해요.
+잠금 도우미는 Rust(`cargo`)로 빌드해요. 의존성은 `crossterm`과 `unicode-width`뿐이에요.

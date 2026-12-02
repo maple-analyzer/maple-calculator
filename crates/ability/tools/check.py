@@ -634,7 +634,12 @@ def main() -> None:
         r"|==\s*[\"'](unique|legendary|normal|advanced|fame|meso)[\"']"
     )
     sources = sorted(
-        [*ROOT.glob("*.py"), *ROOT.glob("ability/*.py"), *ROOT.glob("tools/*.py")]
+        [
+            *ROOT.glob("*.py"),
+            *ROOT.glob("ability/*.py"),
+            *ROOT.glob("tools/*.py"),
+            *ROOT.glob("src/*.rs"),
+        ]
     )
     offenders = [
         f"{p.relative_to(ROOT)}:{i}"
