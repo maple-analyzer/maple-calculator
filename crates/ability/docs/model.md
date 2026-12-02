@@ -140,8 +140,7 @@ p₃ = Σ_{g ∈ G} w[1][g] · d(T | g, K)
 E₃ = c(2) · n₃        (boards: line 1)
 ```
 
-With `K = ∅` and no reroll this collapses to `c(2) / q[T][legendary]`, which is what the
-reference sheet computed (for `normal`, the only reset type it knew).
+With `K = ∅` and no reroll this collapses to `c(2) / q[T][legendary]`.
 
 ---
 
@@ -167,24 +166,6 @@ single property of the locked option, and enumeration is cheap.
 from the pool, it is an upper bound on cost that no real roll attains.
 
 ---
-
-## Relationship to the reference sheet
-
-The reference sheet ([reference.md](reference.md)) predates `advanced` and covers `normal`
-fame only. Its formulas are in
-[reference.md](reference.md#how-these-numbers-were-produced); two things are missing versus
-the model above:
-
-1. **No exclusion/renormalization.** Every `d(· | g, E)` is replaced by bare `q[o][g]`.
-   This understates `p`, so it *overstates* the expected cost. The sheet's author says so
-   explicitly — see [reference.md](reference.md#the-authors-own-caveat).
-2. **`2 · p` instead of the exact two-line probability.** Linear in the number of chances,
-   ignoring that the two lines interact. Slight overstatement of `p`.
-3. **No identical-result reroll.** `c / p` instead of `c · n`: overstates the cost, by ~3%
-   in stage three and ~0.1% in stage two.
-
-(1) and (3) dominate (2), so our values land a few percent **below** the reference. Measured
-agreement: [reference.md](reference.md#expected-agreement).
 
 ## Extension points
 

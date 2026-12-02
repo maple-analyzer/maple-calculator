@@ -178,7 +178,6 @@ just weights     # 공개 확률표에서 data/option_weight.csv 다시 만들�
 | [docs/output.md](docs/output.md) | `table.md` 형식 |
 | [docs/readme-results.md](docs/readme-results.md) | 위 결과 표 형식 (만 / 억 단위) |
 | [docs/option-selection.md](docs/option-selection.md) | 표에 넣을 옵션과 조합 목록 |
-| [docs/reference.md](docs/reference.md) | 다른 사람이 만든 기대값 표와 비교 |
 | [docs/patch-readiness.md](docs/patch-readiness.md) | 게임 패치를 CSV 수정만으로 반영하는 방법 |
 | [docs/tui.md](docs/tui.md) | Rust 잠금 도우미(TUI) 설계 |
 | [docs/todo.md](docs/todo.md) | 남은 작업 |

@@ -49,8 +49,7 @@ The keys are short names for the CLI (`--goal`); every rendered title spells the
 (레전드리 / 유니크 / 유니크, via `GRADE_NAMES`).
 The stage tables apply the non-first lines' set and require it to be the same on both;
 stage 3 does not use it.
-`epic` is explicitly *not* accepted (the reference sheet's "에픽 + 유니크" columns are
-out of scope).
+`epic` is explicitly *not* accepted.
 
 ## The three stages
 
@@ -74,8 +73,7 @@ They are the three moves an actual player makes, in order:
   either L2 or L3.
 - **2단계 is the middle move** — the line won in stage 1 gets locked; the other is hunted.
   Note the price is the **one**-lock price, which means **L1 is rerolled too and its
-  legendary option is lost each roll**. That is deliberate: at this stage L1 has not been secured yet,
-  and it is what the reference sheet's `한줄 고정 (첫줄 x)` column measures.
+  legendary option is lost each roll**. That is deliberate: at this stage L1 has not been secured yet.
 - **3단계 is the endgame move** — both good lines are secured and locked, so only the
   legendary first line is being hunted.
 
@@ -83,9 +81,6 @@ Stage 2 does not care *which* of L2/L3 is locked in the sense that the free line
 "the next line resolved, excluding the locked type and L1's type". It does care which row of
 the grade chart that line uses, so both assignments are evaluated — they coincide only while
 L2 and L3 share a row. See [patch-readiness.md](patch-readiness.md).
-
-The letters A/B/C appear only in [reference.md](reference.md), where they label the
-third-party sheet's columns: 3단계 = A, 1단계 = B, 2단계 = C.
 
 ## Known locked options
 

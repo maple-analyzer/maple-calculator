@@ -6,8 +6,7 @@
 lives in a CSV — it links to the file instead.**
 
 One copy means a patch is one reviewable CSV diff, and `pandas` reads it directly.
-Markdown tables are fine for *derived* data the code never reads back
-([reference.md](reference.md)); a rendered *input* table must be generated, not hand-kept.
+Markdown tables are fine for *derived* data the code never reads back; a rendered *input* table must be generated, not hand-kept.
 
 ## Conventions
 

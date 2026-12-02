@@ -9,8 +9,7 @@ Stages, in the order a player rolls them:
 The stage number is the number of locked lines plus one, which is exactly how
 `reset_cost.csv` is indexed. `stage_*` give one roll's success probability `p`; `rolls_*`
 give the expected number of rolls with the identical-result reroll (docs/model.md
-#expected-cost), which is what the tables price. The reference sheet calls these A/B/C; the mapping is in
-docs/reference.md.
+#expected-cost), which is what the tables price.
 """
 
 from __future__ import annotations

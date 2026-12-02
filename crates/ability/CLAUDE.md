@@ -108,14 +108,6 @@ and a silently wrong table.
 
 ## Validation
 
-Compare the `normal` · fame results against [docs/reference.md](docs/reference.md) — it
-predates `advanced`, which has no external reference. Our values should sit a few
-percent below the reference; a gap beyond ~5% (~8% in stage three, where A2 adds ~3%;
-excluding `boss_damage`, whose reference row uses probabilities that disagree with the
-official table) means our bug. Never adjust the
-model to match the reference exactly — it uses two-decimal-rounded probabilities and
-ignores the exclusion rule, as its author states.
-
-The reference sheet lives at `docs/assets/ref.md`. Check claims about it by re-deriving its
-cells arithmetically across the whole table, not by reading individual numbers — it contains
-both genuine input errors and transcription slips, and only the sweep separates them.
+There is no external reference: the third-party sheet once used here rounded its
+probabilities and ignored the exclusion rule and A2, and was dropped (user decision,
+2026-12-02). Correctness rests on `just check`'s brute-force twins.
