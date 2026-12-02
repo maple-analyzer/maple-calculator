@@ -1,0 +1,158 @@
+//! One solved goal and the questions the TUI asks of it: which options and grades can be
+//! targets, what the next reset can show, and every lock choice ranked. Computes nothing
+//! new; formats nothing.
+
+use std::collections::HashMap;
+
+use crate::chart::Chart;
+use crate::config::{ABILITY_GRADE, MINIMUM_GRADES, per_target_reset_type};
+use crate::strategy::{self, Hit, Problem, Solution, State};
+
+/// What the player set up: target options, each one's minimum grade, and the event.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Goal {
+    pub targets: Vec<usize>,
+    pub minimums: Vec<&'static str>,
+    pub event: bool,
+}
+
+impl Goal {
+    /// The reset type the goal is rolled with: the hardcoded per-target rule.
+    pub fn reset_type(&self) -> &'static str {
+        per_target_reset_type(self.minimums.iter().filter(|m| **m == MINIMUM_GRADES[0]).count())
+    }
+}
+
+/// The option chart, which every reset type shares; for listing targets before the reset
+/// type is known.
+pub fn option_chart() -> Chart {
+    Chart::load(ABILITY_GRADE, per_target_reset_type(0))
+}
+
+/// The minimum grades `option` can be asked for: those it can roll at all.
+pub fn grade_choices(chart: &Chart, option: usize) -> Vec<&'static str> {
+    MINIMUM_GRADES.into_iter().filter(|g| chart.option[option][chart.grade_index(g)] > 0.0).collect()
+}
+
+/// Options that can be targets: any with a grade choice, in CSV order.
+pub fn target_choices(chart: &Chart) -> Vec<usize> {
+    (0..chart.keys.len()).filter(|&o| !grade_choices(chart, o).is_empty()).collect()
+}
+
+/// One lock set the player could keep after an outcome.
+pub struct Choice {
+    pub lock: State,
+    /// The optimal policy's pick.
+    pub best: bool,
+}
+
+/// A reset outcome that shows exactly one new target.
+pub struct SingleHit {
+    pub hit: Hit,
+    pub p: f64,
+    /// The board is complete: nothing left to choose.
+    pub completes: bool,
+    /// The policy's pick (when not complete).
+    pub best: State,
+}
+
+pub struct Session {
+    pub goal: Goal,
+    pub problem: Problem,
+    pub solution: Solution,
+    /// Display name per target position.
+    pub names: Vec<String>,
+}
+
+impl Session {
+    /// Solve the optimal policy; `None` if the targets cannot all be placed.
+    pub fn new(goal: Goal) -> Option<Self> {
+        let chart = Chart::load(ABILITY_GRADE, goal.reset_type());
+        let accept = strategy::minimum_grades(&chart, &goal.minimums);
+        let prices = chart.prices(goal.event);
+        let meso = chart.meso_values();
+        let names = goal.targets.iter().map(|&o| chart.names[o].clone()).collect();
+        let problem = Problem::build(chart, accept, goal.targets.clone());
+        let solution = strategy::solve(&problem, &prices, &meso)?;
+        Some(Self { goal, problem, solution, names })
+    }
+
+    pub fn chart(&self) -> &Chart {
+        &self.problem.chart
+    }
+
+    pub fn lines(&self) -> Vec<usize> {
+        self.chart().lines()
+    }
+
+    /// Sort key: cheapest first; exact ties (mirror-image lines) in line order, not noise.
+    fn rank(&self, s: &State) -> (f64, State) {
+        let value: f64 = format!("{:.8e}", self.solution.value[s]).parse().expect("float");
+        (value, s.clone())
+    }
+
+    /// Every lock set the player could keep after seeing `shown` from `s`, cheapest first.
+    pub fn choices(&self, s: &State, shown: &State) -> Vec<Choice> {
+        let best = &self.solution.policy[s][shown];
+        let mut options = self.problem.options(shown);
+        options.sort_by(|a, b| {
+            let (ra, rb) = (self.rank(a), self.rank(b));
+            ra.0.total_cmp(&rb.0).then_with(|| ra.1.cmp(&rb.1))
+        });
+        options.into_iter().map(|lock| Choice { best: &lock == best, lock }).collect()
+    }
+
+    /// Outcomes of one reset from `s` that show exactly one new target, likeliest first.
+    pub fn single_hits(&self, s: &State) -> Vec<SingleHit> {
+        let mut out: Vec<SingleHit> = self.problem.shown[s]
+            .iter()
+            .filter_map(|(shown, p)| {
+                let new = shown.minus(s);
+                let &[hit] = new.hits() else { return None };
+                let completes = self.problem.terminal(shown);
+                let best = if completes { shown.clone() } else { self.solution.policy[s][shown].clone() };
+                Some(SingleHit { hit, p: *p, completes, best })
+            })
+            .collect();
+        out.sort_by(|a, b| b.p.total_cmp(&a.p).then_with(|| a.hit.cmp(&b.hit)));
+        out
+    }
+
+    /// P(one reset from `s` shows two or more new targets).
+    pub fn multi_hit_mass(&self, s: &State) -> f64 {
+        self.problem.shown[s].iter().filter(|(shown, _)| shown.minus(s).len() >= 2).map(|(_, p)| p).sum()
+    }
+
+    /// P(one reset from `s` completes the board).
+    pub fn completion(&self, s: &State) -> f64 {
+        self.problem.completion(s)
+    }
+
+    pub fn mean(&self, s: &State) -> &[f64] {
+        &self.solution.spread.mean[s]
+    }
+
+    pub fn std(&self, s: &State) -> &[f64] {
+        &self.solution.spread.std[s]
+    }
+
+    /// Target positions that can show on `line` at a grade that counts, among `allowed`.
+    pub fn fitting(&self, line: usize, allowed: impl Fn(usize) -> bool) -> Vec<usize> {
+        (0..self.goal.targets.len()).filter(|&t| allowed(t) && self.problem.fits(line, t)).collect()
+    }
+
+    /// Whether `s` is a state the solver knows (every lock fits its line).
+    pub fn known(&self, s: &State) -> bool {
+        self.solution.value.contains_key(s)
+    }
+}
+
+/// Per-state values, for the parity test: state -> (value, mean, std).
+pub fn state_table(session: &Session) -> HashMap<State, (f64, Vec<f64>, Vec<f64>)> {
+    session
+        .problem
+        .states
+        .iter()
+        .map(|s| (s.clone(), (session.solution.value[s], session.mean(s).to_vec(), session.std(s).to_vec())))
+        .collect()
+}
