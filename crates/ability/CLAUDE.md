@@ -63,7 +63,7 @@ the 옵션 조합 table). Contracts:
 `just combo [--goal 레/레/레] <option_key>...` prints the cheapest strategy for a set of
 targets ([docs/strategy.md](docs/strategy.md)). One `advanced` reset charges fame **and**
 meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`. `just guide`
-(`guide.py`, questionary prompts) lists, for a chosen state, every lock choice after every
+(`tools/guide.py`, questionary prompts) lists, for a chosen state, every lock choice after every
 outcome with its remaining mean/std per currency and reset count (`strategy.spread`).
 
 Reset types differ only in data (line grade rows, prices); every reset type goes through the
@@ -71,8 +71,9 @@ same `load_chart` → stage functions → renderer path. Never branch on a reset
 
 ## Layout
 
-The root holds what `just` runs (`main.py`, `combo.py`, `guide.py`, `check.py`), each a thin
-entry point; the work lives in the `ability/` package, imported by absolute path:
+`just` runs thin entry points: `main.py` at the root, the rest under `tools/` (`check.py`,
+`combo.py`, `guide.py`, `derive_weights.py`), started as `python -m tools.<name>` so the root
+is on `sys.path`. The work lives in the `ability/` package, imported by absolute path:
 
 | module | role |
 | --- | --- |
@@ -90,7 +91,7 @@ render → entry points); nothing imports an entry point.
 
 ## Checks
 
-`just check` runs `check.py`: every stage against a literal transcription of
+`just check` runs `tools/check.py`: every stage against a literal transcription of
 [docs/model.md](docs/model.md), under every real reset type's chart and three hypothetical
 ones (lines 2/3 rolling legendary, lines 2/3 differing from each other, line 1 no longer
 certain), each under every goal, plus loader checks (duplicate keys, reset type missing from one CSV).

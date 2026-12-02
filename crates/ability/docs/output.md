@@ -4,7 +4,7 @@
 
 ```
 just main       →   uv run python main.py           →   writes ./table.md, refreshes README results
-just check      →   uv run python check.py          →   correctness + patch-readiness
+just check      →   uv run python -m tools.check    →   correctness + patch-readiness
 just weights    →   uv run python tools/…           →   regenerates data/option_weight.csv
 ```
 

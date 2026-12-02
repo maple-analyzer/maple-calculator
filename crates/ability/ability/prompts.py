@@ -1,4 +1,4 @@
-"""Terminal widgets for `guide.py`: the Catppuccin Mocha style and arrow-key prompts.
+"""Terminal widgets for `tools/guide.py`: the Catppuccin Mocha style and arrow-key prompts.
 
 Every prompt answers `BACK` on ←/h; with an earlier answer on offer, →/l takes it again
 (`FORWARD`) so the player can walk through answered questions without retyping.

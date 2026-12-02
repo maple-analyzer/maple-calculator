@@ -4,7 +4,7 @@ main:
 
 # Correctness and patch-readiness checks
 check:
-    uv run python check.py
+    uv run python -m tools.check
 
 # Re-derive data/option_weight.csv from the published disclosure
 weights:
@@ -12,8 +12,8 @@ weights:
 
 # Cheapest strategy for a set of target options, e.g. `just combo --goal 레/레/레 boss_damage ...`
 combo *args:
-    uv run python combo.py {{args}}
+    uv run python -m tools.combo {{args}}
 
 # Interactive lock guide: pick goal, targets and current locks with the arrow keys
 guide:
-    uv run python guide.py
+    uv run python -m tools.guide

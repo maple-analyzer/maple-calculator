@@ -6,7 +6,7 @@ Status: skeleton only (`Cargo.toml`, `src/`); decisions below are the user's, 20
 
 ## Follow `../jh` first
 
-When `guide.py` and `../jh` (the scroll-trace calculator) disagree, follow `jh`:
+When `tools/guide.py` and `../jh` (the scroll-trace calculator) disagree, follow `jh`:
 
 - crossterm only, drawn by hand: `prompt.rs`, `theme.rs` (Catppuccin Mocha), `table.rs`
   (`unicode-width`), `main.rs` (panic hook restores the terminal). No inquire, no ratatui.

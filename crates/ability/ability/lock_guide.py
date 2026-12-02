@@ -1,4 +1,4 @@
-"""The numbers behind `guide.py`, and the whole strategy written out as Markdown.
+"""The numbers behind `tools/guide.py`, and the whole strategy written out as Markdown.
 
 A `Session` is one solved (goal, price mode, targets) problem with the spread of every
 state (docs/strategy.md#spread). From it this module lists, per state, every outcome of the
