@@ -77,14 +77,15 @@ class Chart:
             raise ValueError(f"unknown option_key(s): {missing}")
         return [lookup[k] for k in keys]
 
-    def lockable(self, line: int) -> np.ndarray:
-        """Options that can actually sit on `line`, so can actually be locked there.
+    def lockable(self, line: int, accepted: np.ndarray) -> np.ndarray:
+        """Options a player would lock on `line`: ones it shows at an accepted grade.
 
-        Derived from the chart, never listed: an option is lockable on a line iff it has
-        nonzero probability at some grade that line can roll.
+        A lock holds a hit, so an option the line only rolls at an unaccepted grade is
+        never locked there. Derived from the chart, never listed: an option is lockable on
+        a line iff it has nonzero probability at some accepted grade that line can roll.
         """
-        rollable = self.line_grade[line] > 0
-        return np.flatnonzero((self.option[:, rollable] > 0).any(axis=1))
+        keep = (self.line_grade[line] > 0) & (accepted > 0)
+        return np.flatnonzero((self.option[:, keep] > 0).any(axis=1))
 
     def remaining(self, excluded: list[int]) -> np.ndarray:
         """Per grade, the option mass left once the `excluded` options cannot be drawn."""

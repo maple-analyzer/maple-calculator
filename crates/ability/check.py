@@ -335,9 +335,26 @@ def main() -> None:
         print(f"\n{label} — {goal}")
         accepted = chart.grade_mask(grades)
 
+        # 0. a goal no lock choice can serve is out of reach in stages 2 and 3
+        pools = [chart.lockable(line, accepted) for line in chart.other_lines]
+        if any(len(pool) == 0 for pool in pools):
+            vb = stage_one(chart, accepted)
+            gap = max(abs(brute(chart, t, accepted)[1]() - vb[t]) for t in probes)
+            ranges = [
+                *stage_two_range(chart, accepted),
+                *stage_three_range(chart, accepted),
+            ]
+            check(
+                "no lockable hit -> stages 2 and 3 unreachable, stage 1 matches the model",
+                all(not r.any() for r in ranges) and gap < TOLERANCE,
+                f"max Δ = {gap:.2e}",
+            )
+            continue
+
         # 1. the vectorized stages agree with the transcribed model
         locked = [
-            chart.lockable(line)[i].item() for i, line in enumerate(chart.other_lines)
+            chart.lockable(line, accepted)[i].item()
+            for i, line in enumerate(chart.other_lines)
         ]
         va = stage_three(chart, locked)
         vb = stage_one(chart, accepted)
@@ -355,11 +372,15 @@ def main() -> None:
         )
 
         # 2. the lockable set is derived, not listed
-        counts = {line: len(chart.lockable(line)) for line in chart.other_lines}
+        counts = {
+            line: len(chart.lockable(line, accepted)) for line in chart.other_lines
+        }
         expect = {
             line: sum(
                 any(
-                    chart.option[o, g] > 0 and chart.line_grade[line][g] > 0
+                    chart.option[o, g] > 0
+                    and chart.line_grade[line][g] > 0
+                    and accepted[g] > 0
                     for g in range(len(chart.grades))
                 )
                 for o in range(len(chart.keys))
@@ -367,11 +388,13 @@ def main() -> None:
             for line in chart.other_lines
         }
         check(
-            "lockable sets follow the line-grade chart", counts == expect, f"{counts}"
+            "lockable sets follow the line-grade chart and the accepted grades",
+            counts == expect,
+            f"{counts}",
         )
 
         # 3. ranges are well formed and their endpoints are real choices
-        a_lo, a_hi = stage_three_range(chart)
+        a_lo, a_hi = stage_three_range(chart, accepted)
         c_lo, c_hi = stage_two_range(chart, accepted)
         check(
             "range endpoints ordered and finite",
@@ -389,7 +412,7 @@ def main() -> None:
             v = np.array(
                 [
                     stage_two(chart, [int(k)], free, accepted=accepted)
-                    for k in chart.lockable(lk)
+                    for k in chart.lockable(lk, accepted)
                 ]
             )
             spans[(lk, free)] = np.nanmax(np.where(v > 0, v, np.nan)[:, probes[1]])
@@ -500,7 +523,10 @@ def main() -> None:
     if all(np.array_equal(r, first_rows[0]) for r in first_rows):
         common = sorted(
             set.intersection(
-                *(set(c.lockable(FIRST_LINE + 1).tolist()) for c in real.values())
+                *(
+                    set(c.lockable(FIRST_LINE + 1, np.ones(len(c.grades))).tolist())
+                    for c in real.values()
+                )
             )
         )
         # the same lock choice everywhere; the lockable pools themselves differ

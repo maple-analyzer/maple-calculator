@@ -39,10 +39,15 @@ EVENT_MULTIPLIER = {
 MESO_VALUE = {"meso": 1.0, "fame": 500.0}
 
 # Display text only.
+GRADE_NAMES = {
+    "rare": "레어",
+    "epic": "에픽",
+    "unique": "유니크",
+    "legendary": "레전드리",
+}
 RESET_TYPE_NAMES = {"normal": "재설정", "advanced": "고급 재설정"}
 CURRENCY_NAMES = {"fame": "명성치", "meso": "메소"}
 README_UNITS = {
     "fame": ("만", 4, 0),
     "meso": ("억", 8, 1),
 }  # unit, power of ten, decimals
-RANGE_DASH = " – "

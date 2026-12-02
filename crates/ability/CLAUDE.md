@@ -53,10 +53,11 @@ User shorthand, as used in conversation:
 
 `just main` runs `uv run python main.py`, which writes `table.md` — expected cost per
 stage for the options in [docs/option-selection.md](docs/option-selection.md), one section
-per (goal, reset type) in `TABLES` (레/유/유 · 재설정, 레/레/레 · 고급 재설정), every charged
+per (goal, reset type) in `TABLES` (레전드리 / 유니크 / 유니크 · 재설정, 레전드리 / 레전드리 / 레전드리 · 고급 재설정), every charged
 currency in one cell (`fame/meso`), at list price and at 반값 이벤트 price (a multiplier per
 (reset type, currency)) — and regenerates the README block between the
-`<!-- results:* -->` markers (반값 이벤트 only, plus the 옵션 조합 table). Contracts:
+`<!-- results:* -->` markers (반값 이벤트 only, stages 2/3 at their dearest lock choice, plus
+the 옵션 조합 table). Contracts:
 [docs/output.md](docs/output.md), [docs/readme-results.md](docs/readme-results.md).
 
 `just combo [--goal 레/레/레] <option_key>...` prints the cheapest strategy for a set of

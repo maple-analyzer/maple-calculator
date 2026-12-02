@@ -24,7 +24,7 @@ order. Each section holds one table per cost mode:
 
 <header: ability grade, goals and their grades, what the ranges mean>
 
-## 레/유/유 · 재설정
+## 레전드리 / 유니크 / 유니크 · 재설정
 
 잠글 수 있는 옵션 수: 2번 줄 <n>개, 3번 줄 <n>개
 
@@ -38,12 +38,14 @@ order. Each section holds one table per cost mode:
 
 <same table at the event multipliers>
 
-## 레/레/레 · 고급 재설정
+## 레전드리 / 레전드리 / 레전드리 · 고급 재설정
 ...
 ```
 
-Section titles come from `GOALS` and the display map `RESET_TYPE_NAMES` in `ability/config.py`;
-a key missing from a map is an error, not an English heading.
+Section titles spell each goal out line by line from `GOALS` through the display map
+`GRADE_NAMES` (`레전드리 / 유니크 / 유니크`, never the `GOALS` key), then add
+`RESET_TYPE_NAMES`, both in `ability/config.py`; a key missing from a map is an error, not an
+English heading. The same title is used by the README, `just combo` and `just guide`.
 
 Rules:
 

@@ -14,12 +14,12 @@ rejects duplicate keys.
 
 | derived quantity | `normal` | `advanced` | where |
 | --- | --- | --- | --- |
-| which options can sit on, and be locked on, lines 2/3 | 36 — the legendary-only types are impossible there | all 41 | `Chart.lockable` |
+| which options can be locked on lines 2/3: those the line rolls at a grade the goal accepts there | 36 — the options with a `unique` cell; the legendary-only types are impossible there | all 41 — every option has a `legendary` cell | `Chart.lockable` |
 | whether a line 2/3 hit counts | `unique` only, since `legendary` has probability 0 | `unique` or `legendary` | goal mask (`GOALS`) |
 | whether locking line 2 differs from locking line 3 | no, the rows are identical | no, the rows are identical | `stage_two_range` enumerates both |
 
 The legendary-only types are never named in code; `Chart.lockable` recomputes them from the
-chart each run. Every stage function takes a `Chart` and nothing else about the game.
+chart and the goal's accepted grades each run. Every stage function takes a `Chart` and nothing else about the game.
 
 ## How `check.py` proves it
 
@@ -30,7 +30,7 @@ distributions, and line 1 no longer certainly legendary.
 | check | what it would catch |
 | --- | --- |
 | stages match a literal transcription of [model.md](model.md) | any vectorization mistake, under every chart |
-| lockable sets follow the line-grade chart | a hardcoded option list |
+| lockable sets follow the line-grade chart and the accepted grades | a hardcoded option list, or a lock candidate the goal would never keep |
 | range endpoints ordered and finite | a lock enumeration that produced nothing, or crossed |
 | locking always helps stage three | a sign error in the renormalization |
 | stage two covers both lock/roll directions | assuming `w[2] == w[3]`; the directions must coincide exactly when the rows do, and diverge when they differ |

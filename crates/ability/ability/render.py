@@ -15,9 +15,9 @@ from ability.config import (
     EVENT,
     FIRST_LINE,
     GOALS,
+    GRADE_NAMES,
     LIST_PRICE,
     MESO_VALUE,
-    RANGE_DASH,
     README_UNITS,
     RESET_TYPE_NAMES,
 )
@@ -48,8 +48,15 @@ def expected(prices: dict[str, float], p: float, compact: bool) -> str:
     return format_spend({cur: c / p for cur, c in prices.items()}, compact)
 
 
+def goal_name(goal: str) -> str:
+    """A goal spelled out line by line, e.g. `레전드리 / 유니크 / 유니크`."""
+    return " / ".join(
+        "·".join(GRADE_NAMES[g] for g in grades) for grades in GOALS[goal]
+    )
+
+
 def section_title(goal: str, reset_type: str) -> str:
-    return f"{goal} · {RESET_TYPE_NAMES[reset_type]}"
+    return f"{goal_name(goal)} · {RESET_TYPE_NAMES[reset_type]}"
 
 
 def exchange_note() -> str:
@@ -105,7 +112,7 @@ def stage_heading(chart: Chart, index: int) -> tuple[str, str]:
 
 
 def stage_table(section: Section, event: bool, compact: bool) -> list[str]:
-    """One Markdown table; a range is two columns in table.md and one cell in README."""
+    """One Markdown table; a range is two columns in table.md, its dearest end in README."""
     chart, stages = section.chart, section.stages
     prices = price_table(chart, event)
     header = ["옵션"]
@@ -126,7 +133,7 @@ def stage_table(section: Section, event: bool, compact: bool) -> list[str]:
                 expected(prices[s.locks], p[i], compact) for p in (s.best, s.worst)
             )
             if compact:
-                cells.append(best if best == worst else f"{best}{RANGE_DASH}{worst}")
+                cells.append(worst)
             else:
                 cells += [best, worst] if s.ranged else [best]
         lines.append("| " + " | ".join(cells) + " |")
@@ -138,11 +145,7 @@ def render_table_md(sections: list[Section]) -> str:
         "# 어빌리티 옵션별 기대 비용",
         "",
         f"- 어빌리티 등급: `{ABILITY_GRADE}`",
-        "- 목표(줄별 허용 등급): "
-        + ", ".join(
-            f"{goal} (`{' / '.join(','.join(g) for g in grades)}`)"
-            for goal, grades in GOALS.items()
-        ),
+        "- 목표(1번 / 2번 / 3번 줄 등급): " + ", ".join(map(goal_name, GOALS)),
         "- 값이 `a/b`이면 1회에 두 재화를 모두 내는 재설정입니다 (명성치/메소).",
         "",
         (
@@ -155,8 +158,10 @@ def render_table_md(sections: list[Section]) -> str:
     ]
     for section in sections:
         chart = section.chart
+        accepted = chart.grade_mask(chart.stage_grades(section.goal))
         lockable = ", ".join(
-            f"{ln}번 줄 {len(chart.lockable(ln))}개" for ln in chart.other_lines
+            f"{ln}번 줄 {len(chart.lockable(ln, accepted))}개"
+            for ln in chart.other_lines
         )
         out += [
             f"## {section_title(section.goal, chart.reset_type)}",

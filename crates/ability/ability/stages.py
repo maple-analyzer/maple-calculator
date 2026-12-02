@@ -100,12 +100,13 @@ def stage_two_range(
     """
     rows = []
     for locked_line, free_line in permutations(chart.other_lines, 2):
-        for k in chart.lockable(locked_line).tolist():
+        for k in chart.lockable(locked_line, accepted).tolist():
             p = stage_two(chart, [k], free_line, accepted)
             p[k] = np.nan  # the target being the locked option is not this stage
             rows.append(p)
-    if not rows:
-        raise ValueError("no admissible lock choice for stage two")
+    if not rows:  # no line can hold a hit to lock: the goal is out of reach
+        unreachable = np.zeros(len(chart.keys))
+        return unreachable, unreachable
     return _reduce(np.array(rows))
 
 
@@ -114,7 +115,9 @@ def stage_three(chart: Chart, locked: list[int]) -> np.ndarray:
     return draw_matrix(chart, locked) @ chart.line_grade[FIRST_LINE]
 
 
-def stage_three_range(chart: Chart) -> tuple[np.ndarray, np.ndarray]:
+def stage_three_range(
+    chart: Chart, accepted: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """p₃ over every admissible set of locked options, one per non-first line.
 
     The player picks what sits on the locked lines, and that choice moves p₃, so the
@@ -122,10 +125,11 @@ def stage_three_range(chart: Chart) -> tuple[np.ndarray, np.ndarray]:
     with different grade distributions get different candidate pools.
     """
     q = chart.option
-    pools = [chart.lockable(line).tolist() for line in chart.other_lines]
+    pools = [chart.lockable(line, accepted).tolist() for line in chart.other_lines]
     locks = np.array([c for c in product(*pools) if len(set(c)) == len(c)], dtype=int)
-    if locks.size == 0:
-        raise ValueError("no admissible lock combination for stage three")
+    if locks.size == 0:  # some locked line can never hold a hit: out of reach
+        unreachable = np.zeros(len(chart.keys))
+        return unreachable, unreachable
 
     denom = 1.0 - q[locks, :].sum(axis=1)  # (combos, |G|)
     p = safe_div(chart.line_grade[FIRST_LINE][None, :], denom) @ q.T  # (combos, |O|)
@@ -153,7 +157,7 @@ def evaluate_stages(chart: Chart, accepted_grades: tuple[str, ...]) -> list[Stag
     accepted = chart.grade_mask(accepted_grades)
     one = stage_one(chart, accepted)
     two_min, two_max = stage_two_range(chart, accepted)
-    three_min, three_max = stage_three_range(chart)
+    three_min, three_max = stage_three_range(chart, accepted)
     return [
         Stage(0, one, one, ranged=False),
         Stage(1, two_max, two_min, ranged=True),

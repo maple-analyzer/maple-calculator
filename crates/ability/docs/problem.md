@@ -42,6 +42,8 @@ more option types.
 What counts as a hit on lines 2/3 is a parameter, an *accepted grade set* — not an
 `== unique` test. A goal gives the accepted grades of every line (`GOALS` in `ability/config.py`):
 **레/유/유** `{legendary} / {unique} / {unique}` and **레/레/레** `{legendary}` on all three.
+The keys are short names for the CLI (`--goal`); every rendered title spells the grades out
+(레전드리 / 유니크 / 유니크, via `GRADE_NAMES`).
 The stage tables apply the non-first lines' set and require it to be the same on both;
 stage 3 does not use it.
 `epic` is explicitly *not* accepted (the reference sheet's "에픽 + 유니크" columns are
@@ -101,8 +103,8 @@ Hardcoding any of the following is a bug:
 3. the accepted grade sets — they are a parameter;
 4. the reset costs — read `reset_cost.csv`;
 5. the option list or its probabilities — read `option_weight.csv`;
-6. which option types can sit on, and therefore be locked on, a given line — derive it from
-   the line's grade distribution;
+6. which option types can be locked on a given line — derive it from the line's grade
+   distribution and the goal's accepted grades there;
 7. that lines 2 and 3 are interchangeable — they share a row today, not by definition;
 8. the set of reset types — read the `reset_type` values from the CSVs;
 9. which currencies a reset type charges — a blank cell in `reset_cost.csv` means not

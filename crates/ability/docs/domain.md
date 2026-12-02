@@ -20,8 +20,7 @@ A reset is one atomic roll: it re-draws every line that is not locked. There are
 | normal | 어빌리티 재설정 | `normal` |
 | advanced | 고급 어빌리티 재설정 (added 2026-09) | `advanced` |
 
-They differ only in the line grade distribution (§2.2) and in price (§4). Chaos/Black
-Circulators roll with the same probabilities as a `normal` reset.
+They differ only in the line grade distribution (§2.2) and in price (§4).
 
 **Assumption (A4).** An `advanced` reset follows the same option-type mechanics as a `normal`
 one — duplicate exclusion, renormalization, and the identical-result reroll (§3). Nothing
@@ -93,9 +92,20 @@ proper probability distribution.
 
 > 재설정 결과로 기존과 완전히 동일한 옵션이 선택될 경우, 동일한 결과가 등장하지 않도록 재설정됩니다.
 
-**Assumption (A2).** Ignored. It conditions each roll on "not exactly the previous
-three-line result", whose probability is `O(1e-5)`, and it can only ever *help* the player.
-Ignoring it makes our expected values a negligibly conservative upper bound.
+"Identical" compares option types only, not their values: holding 메소 획득량 18%, a reset
+never shows 메소 획득량 15% on that line (confirmed by the user, 2026-12-02).
+
+**Assumption (A2).** Ignored for now. It conditions each roll on "not the previous result",
+which can only *help* the player, so ignoring it overstates every expected cost. How much
+depends on how many lines reroll, because every locked line repeats by definition:
+
+| lines rerolled | P(repeat), order of magnitude | effect on the expected cost |
+| --- | --- | --- |
+| 3 (stage one) | `1e-5` | negligible |
+| 2 (stage two) | `1e-3` | ~0.1% |
+| 1 (stage three, two-lock strategy states) | ~3% (`Σ d²` over line 1's draw) | **~3% too high** |
+
+The one-line case is not negligible. Modelling it is open in [todo.md](todo.md).
 
 ## 4. Cost
 

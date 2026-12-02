@@ -50,7 +50,11 @@ All three stages below compute `p`; `E` follows immediately.
 
 ---
 
-## Stage one — unique-or-better on line 2 **or** line 3, nothing locked
+## Stage one — the target on line 2 **or** line 3 at an accepted grade, nothing locked
+
+"Accepted" means exactly `G⁺`, not "this grade or better": under 레전드리 / 유니크 / 유니크
+`G⁺ = {unique}`, so a `legendary` line 2/3 would not count; under 레전드리 / 레전드리 / 레전드리
+`G⁺ = {legendary}`.
 
 All three lines reroll, resolved in order 1 → 2 → 3, each excluding what came before.
 `T` cannot appear twice, so "L2 hits" and "L3 hits" are mutually exclusive and we may add.
@@ -75,7 +79,7 @@ Cost: `O(|G|² · |O|²)` ≈ 27k terms. Express it as numpy matrix products ove
 
 ---
 
-## Stage two — unique-or-better on the remaining line 2/3, one locked
+## Stage two — the target on the remaining line 2/3 at an accepted grade, one locked
 
 One of L2/L3 is locked and holds a known type `k` (`K = {k}`). The rerolled lines are L1
 and the other of L2/L3 — call it `f`. Free lines resolve in line order, so L1 first,
@@ -115,8 +119,15 @@ computed (for `normal`, the only reset type it knew).
 
 `K` is an input, and a table cannot know a particular player's, so stages 2 and 3 are
 reported as the **min and max over every lock choice** the player could have made: every
-option that can sit on the locked line(s) (`Chart.lockable`), and for stage 2 both choices
-of which non-first line is locked. 최선 is the cheapest, 최악 the dearest. Both endpoints
+option that can sit on the locked line(s) **at a grade the goal accepts there**
+(`Chart.lockable(line, G⁺)`), and for stage 2 both choices of which non-first line is locked.
+
+A lock holds a hit, and a hit is the goal's grade: the player locks a line because it shows
+an option they want at the grade they want. An option the line can only roll at an
+unaccepted grade (e.g. an `epic`-only option under 레전드리 / 유니크 / 유니크) is never locked,
+so it is not a lock choice (user decision, 2026-12-02). If some locked line has no lock
+choice at all (e.g. a `legendary`-only `G⁺` on lines 2/3 under `normal`), the goal is out of
+reach and stages 2 and 3 are reported as unreachable (`—`). 최선 is the cheapest, 최악 the dearest. Both endpoints
 are real lock choices; values in between are not continuous.
 
 The choices are enumerated rather than derived, because stage 2 is not monotone in any
