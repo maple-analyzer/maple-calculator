@@ -189,29 +189,34 @@ fn advice(s: &State, hit: &SingleHit) -> Cell {
     Cell::new(text, if takes { Style::plain(GREEN) } else { Style::plain(RED) })
 }
 
-/// For every outcome that shows one new target: its odds, what is left if it is locked, and
-/// what the optimal policy does.
+/// For every outcome that shows one new target: its odds, what the optimal policy does, and
+/// what is left to pay after doing it (which may also release a lock).
 pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
     let rows = session
         .single_hits(s)
         .into_iter()
         .map(|hit| {
             let (line, t) = hit.hit;
-            let locked = s.union(&State::new([hit.hit]));
-            let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&locked), "") };
+            let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best), "") };
             vec![
                 Cell::new(format!("{line}번 줄"), LABEL),
                 Cell::new(session.names[t].clone(), grade_style(session.goal.minimums[t])),
                 Cell::new(percent(hit.p), NUMBER),
-                Cell::new(cost, NUMBER),
                 advice(s, &hit),
+                Cell::new(cost, NUMBER),
             ]
         })
         .collect();
     Table {
         title: "이번에 뜨면".into(),
-        headers: Some(vec!["줄".into(), "뜬 옵션".into(), "확률".into(), "잠그면 남은 비용".into(), "추천".into()]),
-        justify: vec![Justify::Left, Justify::Left, Justify::Right, Justify::Right, Justify::Left],
+        headers: Some(vec![
+            "줄".into(),
+            "뜬 옵션".into(),
+            "확률".into(),
+            "추천".into(),
+            "추천대로 하면 남은 비용".into(),
+        ]),
+        justify: vec![Justify::Left, Justify::Left, Justify::Right, Justify::Left, Justify::Right],
         rows,
     }
     .render()

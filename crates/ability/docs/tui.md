@@ -26,7 +26,8 @@ When `tools/guide.py` and `../jh` (the scroll-trace calculator) disagree, follow
   type follows from the grades ([strategy.md § per-target](strategy.md#per-target-reset-type-a-hardcoded-exception)).
 - Current state box: one row per line, `1  <option>`; an empty line is a dim `·`. Remaining
   expected spend per currency, std, expected resets.
-- "이번에 뜨면" table: for each single new hit (target × free line), lock or pass. Outcomes
+- "이번에 뜨면" table: for each single new hit (target × free line), the policy's advice
+  (lock or pass, plus any lock it releases) and the remaining cost after following it. Outcomes
   with two or more new hits are rare; they are shown only after "결과 입력", where the
   player says what showed on each line and sees that one outcome's lock choices, each
   choice boxed as one 3-line bundle.
@@ -49,3 +50,7 @@ Parity: `tools/rust_goldens.py` (`just goldens`) writes `tests/parity/cases.rs` 
 Python strategy; `tests/parity.rs` compares every state's value, mean and std at 1e-9.
 Regenerate it after changing the strategy, the CSVs or the mirrored config. Values ignore
 A2 for now, as the Python ones do ([todo.md](todo.md)).
+
+Release, as in jh: pushing a `v*` tag runs `.github/workflows/release.yml`, which tests and
+builds `ability-guide.exe` (Windows) and `ability-guide` (Apple Silicon) into a draft
+GitHub release; notes are written and published by hand.

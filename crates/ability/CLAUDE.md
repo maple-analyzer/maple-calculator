@@ -17,6 +17,10 @@ the model is specified in [docs/model.md](docs/model.md).
   `advanced` one), no `== "unique"` grade test, no reset-type or currency list, no
   assumption that lines 2/3 cannot be legendary. See
   [docs/problem.md](docs/problem.md#generalization-requirements).
+  One authorized exception (user decision, 2026-12-02): `per_target_reset_type` in
+  `ability/config.py` and `src/config.rs` names `normal`/`advanced` to pick a per-target
+  goal's reset type. Keep it there; do not "fix" it, and do not copy the pattern
+  ([strategy.md](docs/strategy.md#per-target-reset-type-a-hardcoded-exception)).
 - **CSV is the single source of truth.** Do not restate a CSV's numbers in Markdown or in
   Python literals. Docs link to the file.
 - **Key on `option_key`, never on `option_ko`.** Korean names are display text.
@@ -67,7 +71,8 @@ meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`. `just guid
 outcome with its remaining mean/std per currency and reset count (`strategy.spread`).
 
 Reset types differ only in data (line grade rows, prices); every reset type goes through the
-same `load_chart` → stage functions → renderer path. Never branch on a reset type.
+same `load_chart` → stage functions → renderer path. Never branch on a reset type. (The
+per-target reset rule above is the one exception.)
 
 ## Layout
 

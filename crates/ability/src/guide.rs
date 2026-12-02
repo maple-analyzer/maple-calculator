@@ -118,9 +118,14 @@ impl Session {
         out
     }
 
-    /// P(one reset from `s` shows two or more new targets).
+    /// P(one reset from `s` shows two or more new targets without completing the board):
+    /// the outcomes only "결과 입력" lists.
     pub fn multi_hit_mass(&self, s: &State) -> f64 {
-        self.problem.shown[s].iter().filter(|(shown, _)| shown.minus(s).len() >= 2).map(|(_, p)| p).sum()
+        self.problem.shown[s]
+            .iter()
+            .filter(|(shown, _)| shown.minus(s).len() >= 2 && !self.problem.terminal(shown))
+            .map(|(_, p)| p)
+            .sum()
     }
 
     /// P(one reset from `s` completes the board).
