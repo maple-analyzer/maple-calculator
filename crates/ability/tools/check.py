@@ -39,6 +39,9 @@ from ability.config import (
 )
 from ability.pricing import price_table, to_meso
 from ability.stages import (
+    rolls_one,
+    rolls_three,
+    rolls_two,
     stage_one,
     stage_three,
     stage_three_range,
@@ -147,6 +150,67 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
         return total
 
     return p_a, p_b, p_c
+
+
+# --- The identical-result reroll, from its definition (docs/model.md#expected-cost) -------
+
+
+def brute_boards(
+    chart: Chart, locked: list[int], counts: dict[int, np.ndarray], target
+):
+    """Walk the free lines (the keys of `counts`, in line order) cell by cell: per board (the
+    free lines' option tuple), P(board) and the part where `target` shows on a line at a
+    grade `counts[line]` accepts."""
+    q, w = chart.option, chart.line_grade
+    free = sorted(counts)
+    mass, success = {}, {}
+
+    def walk(i, excluded, board, p, hit):
+        if p == 0:
+            return
+        if i == len(free):
+            mass[board] = mass.get(board, 0.0) + p
+            success[board] = success.get(board, 0.0) + (p if hit else 0.0)
+            return
+        line = free[i]
+        for g in range(len(chart.grades)):
+            if w[line][g] == 0:
+                continue
+            for o in range(len(chart.keys)):
+                step = w[line][g] * brute_draw(q, o, g, excluded)
+                ok = hit or (o == target and counts[line][g] > 0)
+                walk(i + 1, excluded + [o], board + (o,), p * step, ok)
+
+    walk(0, list(locked), (), 1.0, False)
+    return mass, success
+
+
+def chain_rolls(mass: dict, success: dict) -> float:
+    """Expected rolls from a failed board drawn like one roll, by solving the chain's own
+    equations `n(x) = 1 + Σ_{y≠x} f(y) n(y) / (1 − P(x))` over every board as one linear
+    system — no closed form."""
+    boards = list(mass)
+    P = np.array([mass[b] for b in boards])
+    f = P - np.array([success[b] for b in boards])
+    step = f[None, :] / (1 - P)[:, None]
+    np.fill_diagonal(step, 0.0)
+    n = np.linalg.solve(np.eye(len(boards)) - step, np.ones(len(boards)))
+    return float((f * n).sum() / f.sum())
+
+
+def board_rolls(mass: dict, success: dict) -> float:
+    """The same, through the derivation's first form (one unknown `S`), for boards too many
+    to solve as a system: `n(x)(1 − s(x)) = 1 − P(x) + S`, `S = Σ f(x) n(x)`."""
+    P = np.array(list(mass.values()))
+    s = np.array([success[b] for b in mass])
+    f = P - s
+    total = f / (1 - s)
+    S = (total * (1 - P)).sum() / (1 - total.sum())
+    return float(S / (1 - s.sum()))
+
+
+def rel(a: float, b: float) -> float:
+    return 0.0 if a == b else abs(a - b) / abs(b)
 
 
 # --- The strategy model, transcribed literally from docs/strategy.md ---------------------
@@ -273,7 +337,10 @@ def reset_count_by_tail(problem: st.Problem, policy) -> dict:
 
 
 def stage_sum(chart: Chart, masks, targets, order, prices) -> float:
-    """The stage tables chained: a, then b on the other non-first line, then c on line 1."""
+    """The stage tables chained: a, then b on the other non-first line, then c on line 1.
+
+    Per-roll `c / p`, without A2, since the strategy does not model it yet.
+    """
     a, b, c = (targets[t] for t in order)
     accepted = masks[chart.other_lines[0]]
     free = chart.other_lines[1]
@@ -359,7 +426,7 @@ def main() -> None:
             ]
             check(
                 "no lockable hit -> stages 2 and 3 unreachable, stage 1 matches the model",
-                all(not r.any() for r in ranges) and gap < TOLERANCE,
+                all(np.isinf(r).all() for r in ranges) and gap < TOLERANCE,
                 f"max Δ = {gap:.2e}",
             )
             continue
@@ -383,6 +450,40 @@ def main() -> None:
             worst < TOLERANCE,
             f"max Δ = {worst:.2e}",
         )
+
+        # 1b. A2: expected rolls equal the reroll chain solved from its own equations
+        everything = np.ones(len(chart.grades))
+        nothing = np.zeros(len(chart.grades))
+        lock_line, free = chart.other_lines
+        three = rolls_three(chart, np.array([locked]))[0]
+        two = rolls_two(chart, [locked[0]], free, accepted)
+        gap = 0.0
+        for t in probes:
+            if t in locked:
+                continue
+            boards = brute_boards(chart, locked, {FIRST_LINE: everything}, t)
+            gap = max(gap, rel(chain_rolls(*boards), three[t]))
+        for t in probes[1:3]:
+            counts = {FIRST_LINE: nothing, free: accepted}
+            boards = brute_boards(chart, [locked[0]], counts, t)
+            gap = max(gap, rel(chain_rolls(*boards), two[t]))
+        check(
+            "A2: stages 2 and 3 equal the reroll chain solved board by board",
+            gap < 1e-9,
+            f"max rel Δ = {gap:.2e}",
+        )
+        if goal == next(iter(ACCEPTED)):  # 41³ boards: one goal per chart is enough
+            one = rolls_one(chart, accepted)
+            counts = {FIRST_LINE: nothing, lock_line: accepted, free: accepted}
+            gap = max(
+                rel(board_rolls(*brute_boards(chart, [], counts, t)), one[t])
+                for t in probes[1:3]
+            )
+            check(
+                "A2: stage 1 equals the board-by-board sum",
+                gap < 1e-9,
+                f"max rel Δ = {gap:.2e}",
+            )
 
         # 2. the lockable set is derived, not listed
         counts = {
@@ -413,10 +514,10 @@ def main() -> None:
             "range endpoints ordered and finite",
             bool(np.all(a_lo <= a_hi + TOLERANCE) and np.all(c_lo <= c_hi + TOLERANCE)),
         )
-        no_lock = stage_three(chart, [])
+        no_lock = rolls_three(chart, np.zeros((1, 0), dtype=int))[0]
         check(
             "locking always helps stage three (no-lock value is an unreachable bound)",
-            bool(np.all(no_lock <= a_lo + TOLERANCE)),
+            bool(np.all(no_lock >= a_hi * (1 - TOLERANCE))),
         )
 
         # 4. both lock/roll assignments are enumerated — load-bearing when lines differ

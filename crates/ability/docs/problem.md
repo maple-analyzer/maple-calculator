@@ -5,14 +5,17 @@ a given grade**, by repeatedly resetting a `legendary` ability until it appears 
 reset type, in every currency that reset type charges ([domain.md §4](domain.md#4-cost)).
 For a *set* of options, see [strategy.md](strategy.md).
 
-Every roll is i.i.d. and the player rerolls until success, so for a per-roll success
-probability `p` and a per-roll cost `c`:
+The player rerolls until success. Were every roll i.i.d., a per-roll success probability
+`p` and a per-roll cost `c` would give
 
 ```
 E[cost] = c / p          (geometric, mean 1/p rolls)
 ```
 
-The whole project therefore reduces to computing `p` correctly for three stages. `p` depends
+The identical-result reroll ([domain.md §3.3](domain.md#33-identical-result-reroll)) makes
+each roll depend on the board before it; [model.md](model.md#expected-cost) turns `p` and
+the board odds into the exact expected number of rolls. The project therefore reduces to
+computing each roll's odds correctly for three stages. `p` depends
 on the reset type (through the line grade distribution) but not on the currency; `c` depends
 on both.
 

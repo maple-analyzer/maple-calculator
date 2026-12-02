@@ -39,14 +39,44 @@ d(o | g, E) = 0                                     if o ∈ E
 
 ### Expected cost
 
-Rolls are i.i.d.; the number of rolls until the first success is geometric, so for a
-per-roll success probability `p` and cost `c`:
+Each stage below computes `p`, the success probability of one roll from a fresh board.
+Without the identical-result reroll that would be the whole answer, `E[cost] = c / p`.
+With it ([domain.md §3.3](domain.md#33-identical-result-reroll), A2) the next roll depends on
+the **board** `x`: the option types the stage's free lines show now, as a tuple.
+
+For one stage, over every board `x` of its free lines:
+
+| symbol | meaning |
+| --- | --- |
+| `P(x)` | P(one roll shows board `x`), every grade summed |
+| `s(x)` | the part of `P(x)` that succeeds (the target at an accepted grade) |
+| `f(x)` | `P(x) − s(x)` |
+
+A roll from board `x` draws board `y ≠ x` with probability `P(y) / (1 − P(x))`, at the
+grades it would have had. A board that repeats in option types is rerolled whatever its
+grades, so a board showing the target at an unaccepted grade blocks it on the next roll
+(that is the `s(x)` in the denominator below). Expected rolls from a failed board:
 
 ```
-E[cost] = c / p
+n(x) = (1 − P(x) + S) / (1 − s(x)),    S = Σ_y f(y) n(y)
 ```
 
-All three stages below compute `p`; `E` follows immediately.
+`S` is one number, so substituting gives it in closed form. The stage **starts on a failed
+board drawn like one roll of the stage** (weights `f(x) / (1 − p)`: the board the player
+just failed on); the expected number of rolls is then `n = S / (1 − p)`. With
+`R = Σ_x P(x)²`, the chance one roll repeats the board before it:
+
+```
+n = (1 − R − Σ_x s(x)(1 − P(x))² / (1 − s(x)))  /  ((1 − p) · Σ_x s(x)(1 − P(x)) / (1 − s(x)))
+
+E[cost] = c · n
+```
+
+Only boards with `s(x) > 0` enter the two sums, and `R` does not depend on the target.
+With every `P(x) → 0` (no reroll), `n = 1/p`. Derivation, from the first line: multiply by
+`1 − P(x)` and move `f(x) n(x)` across to get `n(x)(1 − s(x)) = 1 − P(x) + S`; summing
+`f(x) n(x)` gives `S`; the two sums are `A = Σ f(1 − P)/(1 − s)` and
+`1 − B = 1 − Σ f/(1 − s)`, rewritten so that no `1 − (≈1)` cancels.
 
 ---
 
@@ -67,7 +97,7 @@ h₂(o₁) = Σ_{g₂ ∈ G⁺} w[2][g₂] · d(T | g₂, {o₁})
 h₃(o₁) = Σ_{g₂ ∈ G} w[2][g₂] · Σ_{o₂ ∉ {T, o₁}} d(o₂ | g₂, {o₁})
          · Σ_{g₃ ∈ G⁺} w[3][g₃] · d(T | g₃, {o₁, o₂})
 
-E₁ = c(0) / p₁
+E₁ = c(0) · n₁        (n from p₁'s boards: lines 1, 2, 3)
 ```
 
 - `o₁ ≠ T`: if line 1 already took `T`, no other line can have it — that roll fails.
@@ -88,7 +118,7 @@ then `f`.
 ```
 p₂ = Σ_{g₁} w[1][g₁] · Σ_{o₁ ≠ T} d(o₁ | g₁, K) · Σ_{g_f ∈ G⁺} w[f][g_f] · d(T | g_f, K ∪ {o₁})
 
-E₂ = c(1) / p₂
+E₂ = c(1) · n₂        (boards: line 1 and f)
 ```
 
 `f` ranges over the non-first lines, and which one is locked is the player's choice, so both
@@ -107,11 +137,11 @@ given `K`, `p₃` is the same for both).
 ```
 p₃ = Σ_{g ∈ G} w[1][g] · d(T | g, K)
 
-E₃ = c(2) / p₃
+E₃ = c(2) · n₃        (boards: line 1)
 ```
 
-With `K = ∅` this collapses to `c(2) / q[T][legendary]`, which is what the reference sheet
-computed (for `normal`, the only reset type it knew).
+With `K = ∅` and no reroll this collapses to `c(2) / q[T][legendary]`, which is what the
+reference sheet computed (for `normal`, the only reset type it knew).
 
 ---
 
@@ -150,8 +180,10 @@ the model above:
    explicitly — see [reference.md](reference.md#the-authors-own-caveat).
 2. **`2 · p` instead of the exact two-line probability.** Linear in the number of chances,
    ignoring that the two lines interact. Slight overstatement of `p`.
+3. **No identical-result reroll.** `c / p` instead of `c · n`: overstates the cost, by ~3%
+   in stage three and ~0.1% in stage two.
 
-(1) dominates (2), so our values land a few percent **below** the reference. Measured
+(1) and (3) dominate (2), so our values land a few percent **below** the reference. Measured
 agreement: [reference.md](reference.md#expected-agreement).
 
 ## Extension points

@@ -120,8 +120,9 @@ outcome releases a lock, the state is not worth holding and the TUI says so.
 The stage tables chained (stage 1 option `a` on any non-first line, then `b` on the other
 non-first line, then `c` on the first line) is one particular policy: lock only the next
 planned target on its planned line(s), ignore every other hit, even a complete board shown
-early. Its expected cost is exactly `E₁(a) + E₂(b | a) + E₃(c | a, b)`; the README shows the
-cheapest of the orders next to the optimum.
+early. Its expected cost is exactly the sum of the three stages' `c / p`; the README shows
+the cheapest of the orders next to the optimum. (Not the stage tables' `c · n`: this model
+does not include A2 yet, below.)
 
 ## Assumptions
 
@@ -131,6 +132,11 @@ cheapest of the orders next to the optimum.
   that lock as soon as a line 2/3 hit shows.
 - **A6 — only targets are locked.** Locking a non-target to thin the pool is never
   considered.
+- **A2 is not modelled here yet** ([domain.md §3.3](domain.md#33-identical-result-reroll)):
+  every roll from a state has the same odds, whatever the free lines show. This overstates
+  the cost by up to ~3% (most where two lines are locked), and can understate it a little
+  where a free line shows a target at an unaccepted grade. The stage tables do model it.
+  Open in [todo.md](todo.md).
 - **A7 — exchange rate.** `MESO_VALUE` is the user's valuation (2026-11-16: 5,000 fame for
   2.5M meso). It only ranks strategies; it is not a game number.
 

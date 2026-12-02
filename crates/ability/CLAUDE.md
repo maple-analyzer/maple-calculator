@@ -110,8 +110,9 @@ and a silently wrong table.
 
 Compare the `normal` · fame results against [docs/reference.md](docs/reference.md) — it
 predates `advanced`, which has no external reference. Our values should sit a few
-percent below the reference; a gap beyond ~5% (excluding `boss_damage`, whose reference row
-uses probabilities that disagree with the official table) means our bug. Never adjust the
+percent below the reference; a gap beyond ~5% (~8% in stage three, where A2 adds ~3%;
+excluding `boss_damage`, whose reference row uses probabilities that disagree with the
+official table) means our bug. Never adjust the
 model to match the reference exactly — it uses two-decimal-rounded probabilities and
 ignores the exclusion rule, as its author states.
 

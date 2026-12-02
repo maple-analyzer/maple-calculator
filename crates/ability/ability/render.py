@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
+import numpy as np
+
 from ability.chart import Chart
 from ability.config import (
     ABILITY_GRADE,
@@ -39,11 +41,11 @@ def format_spend(spend: dict[str, float], compact: bool = True, sign: str = "") 
     return "/".join(sign + format_amount(v, cur, compact) for cur, v in spend.items())
 
 
-def expected(prices: dict[str, float], p: float, compact: bool) -> str:
-    """Expected spend at success probability `p` per reset; `—` when unreachable."""
-    if p <= 0:
+def expected(prices: dict[str, float], rolls: float, compact: bool) -> str:
+    """Expected spend over `rolls` expected resets; `—` when unreachable."""
+    if not np.isfinite(rolls):
         return "—"
-    return format_spend({cur: c / p for cur, c in prices.items()}, compact)
+    return format_spend({cur: c * rolls for cur, c in prices.items()}, compact)
 
 
 def goal_name(goal: str) -> str:

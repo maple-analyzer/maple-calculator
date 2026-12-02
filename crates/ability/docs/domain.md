@@ -95,17 +95,24 @@ proper probability distribution.
 "Identical" compares option types only, not their values: holding 메소 획득량 18%, a reset
 never shows 메소 획득량 15% on that line (confirmed by the user, 2026-12-02).
 
-**Assumption (A2).** Ignored for now. It conditions each roll on "not the previous result",
-which can only *help* the player, so ignoring it overstates every expected cost. How much
-depends on how many lines reroll, because every locked line repeats by definition:
+**Assumption (A2).** The rule conditions each roll on "the free lines' option types, as a
+tuple, differ from the ones on display". Every locked line repeats by definition, so only
+the free lines are compared. The odds of the next roll therefore depend on the **board**:
+the option types the free lines show now (their grades do not matter).
 
-| lines rerolled | P(repeat), order of magnitude | effect on the expected cost |
+It mostly helps the player: a failed board cannot come straight back. It can also hurt:
+a free line showing a target at a grade that does not count (e.g. `abnormal_status_damage` at
+`epic` when `unique` is wanted) cannot show that target at any grade on the next roll.
+Measured on the stage tables (normal and advanced, 2026-12-02):
+
+| lines rerolled | P(board repeats) | effect on the expected cost |
 | --- | --- | --- |
-| 3 (stage one) | `1e-5` | negligible |
-| 2 (stage two) | `1e-3` | ~0.1% |
-| 1 (stage three, two-lock strategy states) | ~3% (`Σ d²` over line 1's draw) | **~3% too high** |
+| 3 (stage one) | `~1e-5` | negligible |
+| 2 (stage two) | `~1e-3` | ~−0.1% |
+| 1 (stage three) | `~3%` | ~−3%; less when the free line can show the target at an unaccepted grade |
 
-The one-line case is not negligible. Modelling it is open in [todo.md](todo.md).
+The stage tables model A2 exactly ([model.md](model.md#expected-cost)). The strategy
+([strategy.md](strategy.md)) still ignores it; that is open in [todo.md](todo.md).
 
 ## 4. Cost
 

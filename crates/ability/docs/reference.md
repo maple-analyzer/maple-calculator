@@ -113,11 +113,15 @@ range, closest to the 최악 end. Measured across the nine comparable rows:
 | column | our 최악 vs. the sheet | our 최선 vs. the sheet |
 | --- | --- | --- |
 | 1단계 (single value) | −1.3% … −3.6% | |
-| 2단계 | −1.0% … −3.3% | −4.7% … −6.6% |
-| 3단계 | −1.4% … −3.3% | −7.8% … −8.8% |
+| 2단계 | −1.1% … −3.4% | −4.8% … −6.6% |
+| 3단계 | −4.3% … −6.2% | −10.6% … −11.5% |
 
-Every value is below the sheet, as the author's own caveat predicts. A 최악 column that
-lands *above* the sheet, or a deviation beyond ~5% in the 최악 columns (outside
+Every value is below the sheet, as the author's own caveat predicts. Stage three sits ~3%
+lower than the rest because the sheet also ignores the identical-result reroll (A2), which
+is worth ~3% when one line rerolls and ~0.1% when two do
+([model.md](model.md#relationship-to-the-reference-sheet)); before A2 was modelled
+(2026-12-02) its 최악 column read −1.4% … −3.3%. A 최악 column that lands *above* the
+sheet, or a deviation beyond ~5% in the 최악 columns (~8% in stage three; outside
 `boss_damage`), means a bug in our implementation, not in the sheet.
 
 ## Transcription note on `assets/ref.md`
