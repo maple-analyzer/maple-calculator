@@ -11,13 +11,11 @@ from decimal import ROUND_HALF_UP, Decimal
 from ability.chart import Chart
 from ability.config import (
     ABILITY_GRADE,
-    CURRENCY_NAMES,
     EVENT,
     FIRST_LINE,
     GOALS,
     GRADE_NAMES,
     LIST_PRICE,
-    MESO_VALUE,
     README_UNITS,
     RESET_TYPE_NAMES,
 )
@@ -57,16 +55,6 @@ def goal_name(goal: str) -> str:
 
 def section_title(goal: str, reset_type: str) -> str:
     return f"{goal_name(goal)} · {RESET_TYPE_NAMES[reset_type]}"
-
-
-def exchange_note() -> str:
-    """The `MESO_VALUE` exchange rate in words, e.g. `명성치 1만 = 500만 메소`."""
-    base = next(c for c, v in MESO_VALUE.items() if v == 1.0)  # what values are in
-    return ", ".join(
-        f"{CURRENCY_NAMES[c]} 1만 = {v:,g}만 {CURRENCY_NAMES[base]}"
-        for c, v in MESO_VALUE.items()
-        if c != base
-    )
 
 
 def lock_text(state, names: list[str], empty: str) -> str:

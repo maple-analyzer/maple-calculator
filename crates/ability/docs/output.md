@@ -45,7 +45,7 @@ order. Each section holds one table per cost mode:
 Section titles spell each goal out line by line from `GOALS` through the display map
 `GRADE_NAMES` (`레전드리 / 유니크 / 유니크`, never the `GOALS` key), then add
 `RESET_TYPE_NAMES`, both in `ability/config.py`; a key missing from a map is an error, not an
-English heading. The same title is used by the README, `just combo` and `just guide`.
+English heading. The same title is used by the README and `just combo`.
 
 Rules:
 

@@ -10,7 +10,7 @@ use ability::strategy::State;
 
 struct Golden {
     keys: [&'static str; 3],
-    minimums: [&'static str; 3],
+    grades: [&'static str; 3],
     event: bool,
     reset_type: &'static str,
     /// (state as "line:target ...", value, mean, std)
@@ -36,10 +36,10 @@ fn matches_python() {
     for case in CASES {
         let goal = Goal {
             targets: case.keys.iter().map(|k| chart.index_of(k)).collect(),
-            minimums: case.minimums.to_vec(),
+            grades: case.grades.to_vec(),
             event: case.event,
         };
-        let label = format!("{:?} {:?} event={}", case.keys, case.minimums, case.event);
+        let label = format!("{:?} {:?} event={}", case.keys, case.grades, case.event);
         assert_eq!(goal.reset_type(), case.reset_type, "{label}: reset type");
         let session = Session::new(goal).unwrap_or_else(|| panic!("{label}: unsolvable"));
         let table = state_table(&session);

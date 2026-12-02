@@ -38,11 +38,9 @@ def positional(masks: dict[int, np.ndarray], n_targets: int) -> Accept:
     return {line: np.tile(m, (n_targets, 1)) for line, m in masks.items()}
 
 
-def minimum_grades(chart: Chart, minimums: tuple[str, ...]) -> Accept:
-    """Per-target goals: target `t` counts at `minimums[t]` or any higher grade, on any line
-    (grades rank low to high in CSV column order)."""
-    rank = [chart.grades.index(g) for g in minimums]
-    rows = np.array([[g >= r for g in range(len(chart.grades))] for r in rank], float)
+def exact_grades(chart: Chart, grades: tuple[str, ...]) -> Accept:
+    """Per-target goals: target `t` counts only at `grades[t]`, on any line."""
+    rows = np.array([[g == want for g in chart.grades] for want in grades], float)
     return {line: rows.copy() for line in chart.lines}
 
 

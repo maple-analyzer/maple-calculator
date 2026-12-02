@@ -14,10 +14,6 @@ weights:
 combo *args:
     uv run python -m tools.combo {{args}}
 
-# Interactive lock guide: pick goal, targets and current locks with the arrow keys
-guide:
-    uv run python -m tools.guide
-
 # Lock guide TUI (the Rust release binary, built if needed)
 tui:
     cargo run --release

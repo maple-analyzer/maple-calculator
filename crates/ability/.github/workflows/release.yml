@@ -1,5 +1,7 @@
-# Push a tag like v0.1.0 -> build Windows and Apple Silicon binaries -> draft release.
+# Push a tag like v0.1.0 -> build Windows, macOS (Apple Silicon) and Linux binaries -> draft release.
 # The draft has only the files attached; release notes are written and published by hand.
+# Adapted from ../jh; Linux added, and each binary renamed per platform so the macOS and
+# Linux files (both `ability-guide`) do not collide in the release.
 name: release
 
 on:
@@ -15,19 +17,27 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            asset: ability-guide.exe
+            binary: ability-guide.exe
+            asset: ability-guide-windows.exe
           - os: macos-latest # Apple Silicon only; Intel Macs are not supported
-            asset: ability-guide
+            binary: ability-guide
+            asset: ability-guide-macos
+          - os: ubuntu-latest # x86_64, glibc
+            binary: ability-guide
+            asset: ability-guide-linux
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: cargo test --release --locked
       - run: cargo build --release --locked
-      # Raw binaries. A browser download drops the macOS exec bit; the README covers chmod.
+      - name: Rename for the release
+        shell: bash
+        run: mkdir dist && cp "target/release/${{ matrix.binary }}" "dist/${{ matrix.asset }}"
+      # Raw binaries. A browser download drops the exec bit on macOS/Linux; the README covers chmod.
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
-          path: target/release/${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
 
   draft:
     needs: build

@@ -4,7 +4,7 @@ Run with `just goldens` after a change to the strategy, the CSVs or the config t
 mirrors (`MESO_VALUE`, `EVENT_MULTIPLIER`, the per-target reset rule). Every case is a
 per-target goal as the TUI builds it: three targets, a minimum grade each, the event flag.
 Per state it records the meso-equivalent value and the spread (mean, std per currency,
-then the reset count) under the optimal policy, everywhere, as `ability/lock_guide.py` does.
+then the reset count) under the optimal policy, everywhere, as the TUI shows it.
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from ability.chart import load_chart
 from ability.config import (
     ABILITY_GRADE,
     MESO_VALUE,
-    MINIMUM_GRADES,
     ROOT,
+    TARGET_GRADES,
     per_target_reset_type,
 )
 from ability.pricing import price_table
@@ -43,15 +43,15 @@ def rust_list(items: tuple[str, ...]) -> str:
     return "[" + ", ".join(f'"{x}"' for x in items) + "]"
 
 
-def case(keys: tuple[str, ...], minimums: tuple[str, ...], event: bool) -> str | None:
-    top = sum(m == MINIMUM_GRADES[0] for m in minimums)
+def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | None:
+    top = sum(m == TARGET_GRADES[0] for m in grades)
     chart = load_chart(ABILITY_GRADE, per_target_reset_type(top))
     targets = tuple(chart.index_of(keys))
-    for o, m in zip(targets, minimums):
+    for o, m in zip(targets, grades):
         if chart.option[o, chart.grades.index(m)] == 0:
             return None  # the TUI never offers a grade the option cannot roll
     prices = price_table(chart, event)
-    problem = st.build(chart, st.minimum_grades(chart, minimums), targets)
+    problem = st.build(chart, st.exact_grades(chart, grades), targets)
     sol = st.solve(problem, prices, MESO_VALUE)
     if sol is None:
         return None
@@ -65,7 +65,7 @@ def case(keys: tuple[str, ...], minimums: tuple[str, ...], event: bool) -> str |
     )
     return f"""    Golden {{
         keys: {rust_list(keys)},
-        minimums: {rust_list(minimums)},
+        grades: {rust_list(grades)},
         event: {str(event).lower()},
         reset_type: "{chart.reset_type}",
         states: &[
@@ -76,10 +76,10 @@ def case(keys: tuple[str, ...], minimums: tuple[str, ...], event: bool) -> str |
 
 def main() -> None:
     cases = []
-    for keys, minimums, event in product(
-        COMBOS, product(MINIMUM_GRADES, repeat=3), (True, False)
+    for keys, grades, event in product(
+        COMBOS, product(TARGET_GRADES, repeat=3), (True, False)
     ):
-        text = case(keys, minimums, event)
+        text = case(keys, grades, event)
         if text is not None:
             cases.append(text)
     OUT.parent.mkdir(parents=True, exist_ok=True)

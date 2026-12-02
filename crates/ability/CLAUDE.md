@@ -66,9 +66,8 @@ the 옵션 조합 table). Contracts:
 
 `just combo [--goal 레/레/레] <option_key>...` prints the cheapest strategy for a set of
 targets ([docs/strategy.md](docs/strategy.md)). One `advanced` reset charges fame **and**
-meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`. `just guide`
-(`tools/guide.py`, questionary prompts) lists, for a chosen state, every lock choice after every
-outcome with its remaining mean/std per currency and reset count (`strategy.spread`).
+meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`. The lock guide is the Rust TUI
+(`just tui`, below).
 
 Reset types differ only in data (line grade rows, prices); every reset type goes through the
 same `load_chart` → stage functions → renderer path. Never branch on a reset type. (The
@@ -77,7 +76,7 @@ per-target reset rule above is the one exception.)
 ## Layout
 
 `just` runs thin entry points: `main.py` at the root, the rest under `tools/` (`check.py`,
-`combo.py`, `guide.py`, `derive_weights.py`), started as `python -m tools.<name>` so the root
+`combo.py`, `rust_goldens.py`, `derive_weights.py`), started as `python -m tools.<name>` so the root
 is on `sys.path`. The work lives in the `ability/` package, imported by absolute path:
 
 | module | role |
@@ -89,13 +88,11 @@ is on `sys.path`. The work lives in the `ability/` package, imported by absolute
 | `strategy.py` | the optimal locking policy and its spread (docs/strategy.md) |
 | `selection.py` | docs/option-selection.md rows, target sets, display labels |
 | `render.py` | Markdown text: cost formatting, titles, `table.md` and the README block |
-| `lock_guide.py`, `prompts.py` | `just guide`'s numbers and Markdown export; its terminal widgets |
 
 Dependencies point one way (config → chart → stages/pricing → strategy → selection →
 render → entry points); nothing imports an entry point.
 
-The Rust lock guide (`src/`, `just tui`) is the downloadable port of `just guide` for
-per-target goals; its modules and parity test are in [docs/tui.md](docs/tui.md). Its
+The Rust lock guide (`src/`, `just tui`) is the downloadable TUI for per-target goals; its modules and parity test are in [docs/tui.md](docs/tui.md). Its
 dependencies are added by the user with `cargo add`, never by an agent. After changing the
 strategy, a CSV or a value `src/config.rs` mirrors, run `just goldens` and `just test`.
 

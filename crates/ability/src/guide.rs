@@ -5,21 +5,21 @@
 use std::collections::HashMap;
 
 use crate::chart::Chart;
-use crate::config::{ABILITY_GRADE, MINIMUM_GRADES, per_target_reset_type};
+use crate::config::{ABILITY_GRADE, TARGET_GRADES, per_target_reset_type};
 use crate::strategy::{self, Hit, Problem, Solution, State};
 
-/// What the player set up: target options, each one's minimum grade, and the event.
+/// What the player set up: target options, each one's grade, and the event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Goal {
     pub targets: Vec<usize>,
-    pub minimums: Vec<&'static str>,
+    pub grades: Vec<&'static str>,
     pub event: bool,
 }
 
 impl Goal {
     /// The reset type the goal is rolled with: the hardcoded per-target rule.
     pub fn reset_type(&self) -> &'static str {
-        per_target_reset_type(self.minimums.iter().filter(|m| **m == MINIMUM_GRADES[0]).count())
+        per_target_reset_type(self.grades.iter().filter(|m| **m == TARGET_GRADES[0]).count())
     }
 }
 
@@ -29,9 +29,9 @@ pub fn option_chart() -> Chart {
     Chart::load(ABILITY_GRADE, per_target_reset_type(0))
 }
 
-/// The minimum grades `option` can be asked for: those it can roll at all.
+/// The grades `option` can be asked for: those it can roll at all.
 pub fn grade_choices(chart: &Chart, option: usize) -> Vec<&'static str> {
-    MINIMUM_GRADES.into_iter().filter(|g| chart.option[option][chart.grade_index(g)] > 0.0).collect()
+    TARGET_GRADES.into_iter().filter(|g| chart.option[option][chart.grade_index(g)] > 0.0).collect()
 }
 
 /// Options that can be targets: any with a grade choice, in CSV order.
@@ -68,7 +68,7 @@ impl Session {
     /// Solve the optimal policy; `None` if the targets cannot all be placed.
     pub fn new(goal: Goal) -> Option<Self> {
         let chart = Chart::load(ABILITY_GRADE, goal.reset_type());
-        let accept = strategy::minimum_grades(&chart, &goal.minimums);
+        let accept = strategy::exact_grades(&chart, &goal.grades);
         let prices = chart.prices(goal.event);
         let meso = chart.meso_values();
         let names = goal.targets.iter().map(|&o| chart.names[o].clone()).collect();
@@ -116,6 +116,13 @@ impl Session {
             .collect();
         out.sort_by(|a, b| b.p.total_cmp(&a.p).then_with(|| a.hit.cmp(&b.hit)));
         out
+    }
+
+    /// The outcome where no new target shows, if it can happen: its odds and the policy's
+    /// pick, which may release locks.
+    pub fn no_hit(&self, s: &State) -> Option<(f64, State)> {
+        let (_, p) = self.problem.shown[s].iter().find(|(shown, _)| shown == s)?;
+        Some((*p, self.solution.policy[s][s].clone()))
     }
 
     /// P(one reset from `s` shows two or more new targets without completing the board):

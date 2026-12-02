@@ -34,7 +34,6 @@ from ability.config import (
     FIRST_LINE,
     GOALS,
     MESO_VALUE,
-    MINIMUM_GRADES,
     ROOT,
     TABLES,
 )
@@ -457,7 +456,7 @@ def main() -> None:
                 masks = chart.goal_masks(goal)
                 accept = st.positional(masks, len(targets))
             else:
-                masks, accept = None, st.minimum_grades(chart, goal)
+                masks, accept = None, st.exact_grades(chart, goal)
             problem = st.build(chart, accept, targets)
             mass = max(
                 [mass] + [abs(sum(p for _, p in o) - 1) for o in problem.shown.values()]
@@ -535,15 +534,15 @@ def main() -> None:
                 f"max rel Δ = {tail:.2e}",
             )
 
-    # 5b. per-target goals reduce to the table goals when every target asks the same grade:
-    # all `unique`-or-better under normal is 레/유/유 (line 1 rolls only legendary, lines
-    # 2/3 never do), all legendary under advanced is 레/레/레.
+    # 5b. a per-target goal reduces to a table goal when every target asks the grade every
+    # line accepts: all legendary is 레/레/레.
     print("\nper-target grades")
     reduce_gap = 0.0
-    for goal, minimum in (
-        ("레/유/유", MINIMUM_GRADES[-1]),
-        ("레/레/레", MINIMUM_GRADES[0]),
-    ):
+    for goal in GOALS:
+        sets = set(GOALS[goal])
+        if len(sets) != 1 or len(next(iter(sets))) != 1:
+            continue  # lines differ, or accept several grades: no per-target twin
+        grade = next(iter(sets))[0]
         chart = load_chart(ABILITY_GRADE, TABLES[goal])
         prices = price_table(chart, event=True)
         for keys in COMBOS:
@@ -554,7 +553,7 @@ def main() -> None:
                 MESO_VALUE,
             )
             per = st.solve(
-                st.build(chart, st.minimum_grades(chart, (minimum,) * 3), targets),
+                st.build(chart, st.exact_grades(chart, (grade,) * 3), targets),
                 prices,
                 MESO_VALUE,
             )
@@ -563,7 +562,7 @@ def main() -> None:
             elif pos is not None:
                 reduce_gap = max(reduce_gap, abs(pos.start - per.start) / pos.start)
     check(
-        "uniform per-target grades equal the positional table goals",
+        "a uniform per-target goal equals its positional table goal",
         reduce_gap < 1e-12,
         f"max rel Δ = {reduce_gap:.2e}",
     )

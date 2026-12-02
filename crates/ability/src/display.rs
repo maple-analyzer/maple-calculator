@@ -1,11 +1,11 @@
 //! What the TUI prints: the setup box, the board, the summary, the "이번에 뜨면" table and the
 //! boxed lock choices. Formats numbers; computes nothing.
 
-use crate::config::{self, CURRENCY_NAMES, GRADE_NAMES, MESO_VALUE, MINIMUM_GRADES, RESET_TYPE_NAMES, UNITS};
+use crate::config::{self, CURRENCY_NAMES, GRADE_NAMES, MESO_VALUE, RESET_TYPE_NAMES, UNITS};
 use crate::guide::{Choice, Session, SingleHit};
 use crate::strategy::State;
 use crate::table::{Cell, Justify, Table, grid, width};
-use crate::theme::{EMPHASIS, GREEN, LABEL, NOTE, RED, SKY, Style, TEXT, VALUE, YELLOW, paint};
+use crate::theme::{EMPHASIS, GREEN, LABEL, NOTE, PEACH, RED, SKY, Style, TEXT, VALUE, YELLOW, paint};
 
 /// An unlocked line on a board.
 pub const EMPTY_LINE: &str = "·";
@@ -19,10 +19,20 @@ const GRADE_COLORS: [(&str, Style); 4] = [
     ("rare", Style::plain(SKY)),
 ];
 
-/// "레전드리", or "유니크 이상" for a minimum below the top one.
-pub fn minimum_text(grade: &str) -> String {
-    let name = config::lookup(&GRADE_NAMES, grade);
-    if grade == MINIMUM_GRADES[0] { name.to_string() } else { format!("{name} 이상") }
+/// "레전드리", "유니크".
+pub fn grade_text(grade: &str) -> String {
+    config::lookup(&GRADE_NAMES, grade).to_string()
+}
+
+/// `left · right` per row, the dots in one column; a row without `right` is `left` alone.
+pub fn dotted(rows: &[(String, Option<String>)]) -> Vec<String> {
+    let left_width = rows.iter().filter(|(_, r)| r.is_some()).map(|(l, _)| width(l)).max().unwrap_or(0);
+    rows.iter()
+        .map(|(left, right)| match right {
+            Some(right) => format!("{left}{} · {right}", " ".repeat(left_width.saturating_sub(width(left)))),
+            None => left.clone(),
+        })
+        .collect()
 }
 
 pub fn grade_style(grade: &str) -> Style {
@@ -86,7 +96,20 @@ pub fn percent(p: f64) -> String {
     format!("{pct:.decimals$}%")
 }
 
-/// "비용은 명성치/메소 순 · 명성치 1 = 500 메소로 환산해 비교" for a multi-currency reset.
+/// A plain amount in Korean units: 5,000,000 -> "500만", 120,000,000 -> "1.2억".
+fn korean_amount(value: f64) -> String {
+    let trim = |s: String| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    if value >= 1e8 {
+        format!("{}억", grouped(&trim(format!("{:.2}", value / 1e8))))
+    } else if value >= 1e4 {
+        format!("{}만", grouped(&trim(format!("{:.2}", value / 1e4))))
+    } else {
+        grouped(&format!("{value:.0}"))
+    }
+}
+
+/// "비용은 명성치/메소 순 · 추천은 명성치 10,000 = 500만 메소로 환산한 합이 가장 낮은 선택"
+/// for a multi-currency reset. The amount is one display unit of the currency (만 for fame).
 pub fn currency_note(session: &Session) -> String {
     let currencies = session.chart().currencies();
     let names: Vec<&str> = currencies.iter().map(|c| config::lookup(&CURRENCY_NAMES, c)).collect();
@@ -98,8 +121,15 @@ pub fn currency_note(session: &Session) -> String {
         .iter()
         .filter(|c| **c != base)
         .map(|c| {
+            let unit = 10f64.powi(UNITS.iter().find(|(u, ..)| u == c).map_or(0, |(_, _, power, _)| *power));
             let rate = config::lookup(&MESO_VALUE, c);
-            format!("{} 1 = {rate} {}", config::lookup(&CURRENCY_NAMES, c), config::lookup(&CURRENCY_NAMES, base))
+            format!(
+                "{} {} = {} {}",
+                config::lookup(&CURRENCY_NAMES, c),
+                grouped(&format!("{unit:.0}")),
+                korean_amount(unit * rate),
+                config::lookup(&CURRENCY_NAMES, base)
+            )
         })
         .collect();
     format!("비용은 {} 순 · 추천은 {}로 환산한 합이 가장 낮은 선택", names.join("/"), rates.join(", "))
@@ -107,7 +137,7 @@ pub fn currency_note(session: &Session) -> String {
 
 /// What the setup screens know so far.
 pub struct SetupView {
-    /// (option name, minimum grade if chosen).
+    /// (option name, grade if known).
     pub targets: Vec<(String, Option<&'static str>)>,
     pub reset_type: Option<&'static str>,
     pub event: Option<bool>,
@@ -115,13 +145,11 @@ pub struct SetupView {
 
 pub fn setup_box(view: &SetupView) -> Vec<String> {
     let mut rows = Vec::new();
-    for (i, (name, grade)) in view.targets.iter().enumerate() {
+    let texts = dotted(&view.targets.iter().map(|(name, g)| (name.clone(), g.map(grade_text))).collect::<Vec<_>>());
+    for (i, ((_, grade), text)) in view.targets.iter().zip(texts).enumerate() {
         let label = if i == 0 { "목표 옵션" } else { "" };
-        let value = match grade {
-            Some(g) => Cell::new(format!("{name} · {}", minimum_text(g)), grade_style(g)),
-            None => Cell::new(name.clone(), VALUE),
-        };
-        rows.push(vec![Cell::new(label, LABEL), value]);
+        let style = grade.map_or(VALUE, grade_style);
+        rows.push(vec![Cell::new(label, LABEL), Cell::new(text, style)]);
     }
     if let Some(reset) = view.reset_type {
         rows.push(vec![Cell::new("재설정 종류", LABEL), Cell::new(config::lookup(&RESET_TYPE_NAMES, reset), VALUE)]);
@@ -138,7 +166,7 @@ pub fn setup_box(view: &SetupView) -> Vec<String> {
 
 pub fn session_view(session: &Session) -> SetupView {
     SetupView {
-        targets: session.names.iter().cloned().zip(session.goal.minimums.iter().map(|g| Some(*g))).collect(),
+        targets: session.names.iter().cloned().zip(session.goal.grades.iter().map(|g| Some(*g))).collect(),
         reset_type: Some(session.goal.reset_type()),
         event: Some(session.goal.event),
     }
@@ -147,7 +175,7 @@ pub fn session_view(session: &Session) -> SetupView {
 /// One cell per line: the locked target in its grade colour, or a dim dot.
 fn board_cell(session: &Session, s: &State, line: usize) -> Cell {
     match s.on_line(line) {
-        Some(t) => Cell::new(session.names[t].clone(), grade_style(session.goal.minimums[t])),
+        Some(t) => Cell::new(session.names[t].clone(), grade_style(session.goal.grades[t])),
         None => Cell::new(EMPTY_LINE, NOTE),
     }
 }
@@ -181,32 +209,59 @@ fn advice(s: &State, hit: &SingleHit) -> Cell {
         return Cell::new("완성", Style::bold(GREEN));
     }
     let takes = hit.best.hits().contains(&hit.hit);
-    let released: Vec<String> = s.minus(&hit.best).hits().iter().map(|(line, _)| format!("{line}번")).collect();
     let mut text = if takes { "잠금".to_string() } else { "넘김".to_string() };
-    if !released.is_empty() {
-        text.push_str(&format!(" · {} 줄 해제", released.join(", ")));
+    if let Some(release) = released(s, &hit.best) {
+        text.push_str(&format!(" · {release}"));
     }
     Cell::new(text, if takes { Style::plain(GREEN) } else { Style::plain(RED) })
 }
 
-/// For every outcome that shows one new target: its odds, what the optimal policy does, and
-/// what is left to pay after doing it (which may also release a lock).
+/// "2번 줄 해제" for the locks `s` holds that `best` drops, or `None`.
+fn released(s: &State, best: &State) -> Option<String> {
+    let lines: Vec<String> = s.minus(best).hits().iter().map(|(line, _)| format!("{line}번")).collect();
+    (!lines.is_empty()).then(|| format!("{} 줄 해제", lines.join(", ")))
+}
+
+/// When even a reset that shows nothing new should release a lock, the state on display is
+/// not worth keeping: say so, with what is left after releasing and after keeping it.
+pub fn release_notice(session: &Session, s: &State) -> Option<String> {
+    let (_, best) = session.no_hit(s)?;
+    let what = released(s, &best)?;
+    Some(format!(
+        "지금 상태는 잠가 두는 것보다 풀어 두는 게 나아요. 추천: {what} → 남은 비용 {} (그대로 두면 {})",
+        money(session, session.mean(&best), ""),
+        money(session, session.mean(s), ""),
+    ))
+}
+
+/// For the outcome with no new target, then every outcome that shows one: its odds, what the
+/// optimal policy does, and what is left to pay after doing it (which may release a lock).
 pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
-    let rows = session
-        .single_hits(s)
-        .into_iter()
-        .map(|hit| {
-            let (line, t) = hit.hit;
-            let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best), "") };
-            vec![
-                Cell::new(format!("{line}번 줄"), LABEL),
-                Cell::new(session.names[t].clone(), grade_style(session.goal.minimums[t])),
-                Cell::new(percent(hit.p), NUMBER),
-                advice(s, &hit),
-                Cell::new(cost, NUMBER),
-            ]
-        })
-        .collect();
+    let mut rows: Vec<Vec<Cell>> = Vec::new();
+    if let Some((p, best)) = session.no_hit(s) {
+        let advice = match released(s, &best) {
+            Some(text) => Cell::new(text, Style::bold(PEACH)),
+            None => Cell::new("그대로", Style::plain(TEXT)),
+        };
+        rows.push(vec![
+            Cell::new("—", LABEL),
+            Cell::new("목표 옵션 안 뜸", NOTE),
+            Cell::new(percent(p), NUMBER),
+            advice,
+            Cell::new(money(session, session.mean(&best), ""), NUMBER),
+        ]);
+    }
+    rows.extend(session.single_hits(s).into_iter().map(|hit| {
+        let (line, t) = hit.hit;
+        let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best), "") };
+        vec![
+            Cell::new(format!("{line}번 줄"), LABEL),
+            Cell::new(session.names[t].clone(), grade_style(session.goal.grades[t])),
+            Cell::new(percent(hit.p), NUMBER),
+            advice(s, &hit),
+            Cell::new(cost, NUMBER),
+        ]
+    }));
     Table {
         title: "이번에 뜨면".into(),
         headers: Some(vec![

@@ -14,7 +14,6 @@ DATA = ROOT / "data"
 OUT = ROOT / "table.md"
 README = ROOT / "README.md"
 SELECTION = ROOT / "docs" / "option-selection.md"
-GUIDES = ROOT / "guides"
 
 ABILITY_GRADE = "legendary"
 # A goal names the accepted grades of every line, in line order (line 1 first).
@@ -26,9 +25,9 @@ GOALS = {
 TABLES = {"레/유/유": "normal", "레/레/레": "advanced"}
 FIRST_LINE = 1  # the line the stage tables reroll and never lock
 
-# Per-target goals (the lock guide, docs/strategy.md#per-target-grades): the minimum grades
-# a player can ask of one target, "unique" meaning unique or better.
-MINIMUM_GRADES = ("legendary", "unique")
+# Per-target goals (the lock guide, docs/strategy.md#inputs): the grades a player can ask of
+# one target, top grade first. A target counts only at exactly its grade.
+TARGET_GRADES = ("legendary", "unique")
 # The reset type a per-target goal is rolled with. A deliberate hardcoded exception to
 # "never branch on a reset type" (user decision, 2026-12-02): with at most this many targets
 # wanting the top grade, `normal` (레/유/유 is never cheaper with `advanced`); otherwise

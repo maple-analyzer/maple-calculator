@@ -3,7 +3,8 @@
 The stage tables ([model.md](model.md)) price one option at a time. A player usually wants a
 **set** of options, e.g. 패시브 / 보공 / 상추뎀 on a 레/레/레 ability, and does not care which
 one shows first. This document specifies the cheapest way to complete such a set, and its
-expected cost. Code: `ability/strategy.py`; CLI: `just combo`, `just guide`; README rows:
+expected cost. Code: `ability/strategy.py` (Rust port: `src/strategy.rs`); CLI: `just combo`, the
+lock guide TUI (`just tui`); README rows:
 [option-selection.md](option-selection.md#combinations).
 
 ## Inputs
@@ -24,11 +25,13 @@ to fill it:
 
 - **Positional** (`st.positional`): a goal in `GOALS` names accepted grades per line, and
   every target is held to its line's grades. The README, `table.md` and `just combo` use it.
-- **Per-target** (`st.minimum_grades`): each target has a minimum grade from
-  `MINIMUM_GRADES`, the same on every line; `unique` means unique or better. Grades rank low
-  to high in CSV column order. The lock guide (TUI) uses it, so 패(레)/보(레)/상(유 이상) is
-  expressible. When every target asks the same grade it reduces to a table goal: all
-  `unique` under `normal` is 레/유/유, all `legendary` under `advanced` is 레/레/레.
+- **Per-target** (`st.exact_grades`): each target has one grade from `TARGET_GRADES`, the
+  same on every line, and counts **only at exactly that grade** (user decision, 2026-12-02:
+  no "unique or better"). The lock guide (TUI) uses it, e.g. 패(레)/보(유)/상(유). All
+  `legendary` under `advanced` is exactly 레/레/레. A one-legendary goal under `normal` puts
+  that target on line 1 (the only line rolling legendary) and the others on lines 2/3, so
+  it is stricter than positional 레/유/유, which lets any target take line 1. All `unique`
+  is unsolvable under `normal` (line 1 never rolls unique).
 
 ### Per-target reset type: a hardcoded exception
 
@@ -38,8 +41,9 @@ A per-target goal also picks its reset type, and that choice is **hardcoded**, a
 A goal with one legendary target is never cheaper with `advanced`. The rule lives in
 `per_target_reset_type` (`ability/config.py`) and its mirror in `src/config.rs`, nowhere else.
 
-A grade a target cannot roll at all is not offered as its minimum (e.g. `passive_skill_level`
-has no `unique` weight, so only `legendary`), so the count of top-grade targets is honest.
+A grade a target cannot roll at all is not offered (e.g. `passive_skill_level` has no
+`unique` weight, so it is `legendary` without a question), so the count of top-grade targets
+is honest.
 
 ## Why a single number, not a range
 
@@ -106,10 +110,10 @@ The second line follows from `C(s) = c + C(next)`: squaring gives
 would drop the cross term. The policy stays the cost-optimal one; the reset count is only
 evaluated under it, never optimized.
 
-`just guide` ranks every lock set by meso-equivalent `V` and shows it per currency with the
-std and reset count, so a player can take a near-tie with fewer resets by judgement. It
-also writes the whole policy to `guides/*.md`: per state, where the policy departs from
-"lock every target that shows" (hits passed on, locks released), then every choice.
+The lock guide (TUI, [tui.md](tui.md)) shows, per state, the policy's pick after the
+no-hit outcome and after every single new hit, with the remaining mean per currency; and
+every choice after a multi-hit outcome with its std and reset count. When even the no-hit
+outcome releases a lock, the state is not worth holding and the TUI says so.
 
 ## Fixed-order plans
 

@@ -7,7 +7,9 @@
 use std::io;
 
 use crate::chart::Chart;
-use crate::display::{self, SetupView, board_box, choice_blocks, minimum_text, setup_box, single_hit_table, summary};
+use crate::display::{
+    self, SetupView, board_box, choice_blocks, dotted, grade_text, setup_box, single_hit_table, summary,
+};
 use crate::guide::{self, Goal, Session};
 use crate::prompt::{self, Answer};
 use crate::strategy::State;
@@ -38,21 +40,21 @@ fn redraw(view: &SetupView, message: &Option<String>) -> io::Result<()> {
 /// The last setup question; `setup` starts there when the player backs out of the board.
 const EVENT_STEP: usize = usize::MAX;
 
-/// Targets, a minimum grade per target, then the event. Earlier answers are the defaults.
-/// Starts at the event question when `at_end`.
+/// Targets, a grade per target, then the event. Earlier answers are the defaults. Starts at
+/// the event question when `at_end`. A target that rolls only one of the grades gets it at
+/// once, without a question.
 fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session> {
     let count = chart.line_grade.len();
-    let choices = guide::target_choices(chart);
-    let items: Vec<(String, usize)> = choices.iter().map(|&o| (chart.names[o].clone(), o)).collect();
+    let items: Vec<(String, usize)> =
+        guide::target_choices(chart).into_iter().map(|o| (chart.names[o].clone(), o)).collect();
     let mut targets: Vec<usize> = prev.map(|g| g.targets.clone()).unwrap_or_default();
-    let mut minimums: Vec<Option<&'static str>> =
-        prev.map(|g| g.minimums.iter().map(|m| Some(*m)).collect()).unwrap_or_default();
+    let mut chosen: Vec<Option<&'static str>> =
+        prev.map(|g| g.grades.iter().map(|m| Some(*m)).collect()).unwrap_or_default();
     let mut event = prev.map(|g| g.event);
     let mut step = if at_end && prev.is_some() { EVENT_STEP } else { 0 };
     let mut forward = true; // which way a skipped grade question moves
     let mut message: Option<String> = None;
     loop {
-        let grade_step = (1..=count).contains(&step);
         let answered = if step == EVENT_STEP { count } else { step.saturating_sub(1) };
         let view = SetupView {
             targets: if step == 0 {
@@ -61,10 +63,13 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                 targets
                     .iter()
                     .enumerate()
-                    .map(|(i, &o)| (chart.names[o].clone(), minimums[i].filter(|_| i < answered)))
+                    .map(|(i, &o)| {
+                        let known = i < answered || guide::grade_choices(chart, o).len() == 1;
+                        (chart.names[o].clone(), chosen[i].filter(|_| known))
+                    })
                     .collect()
             },
-            reset_type: (step == EVENT_STEP).then(|| goal_reset(&minimums)),
+            reset_type: (step == EVENT_STEP).then(|| goal_of(&targets, &chosen, false).reset_type()),
             event: None,
         };
 
@@ -78,27 +83,32 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                 continue;
             };
             if new != targets {
-                minimums = vec![None; count];
+                chosen = vec![None; count];
                 targets = new;
             }
-            minimums.resize(count, None);
+            chosen.resize(count, None);
+            for (i, &o) in targets.iter().enumerate() {
+                if let [only] = guide::grade_choices(chart, o)[..] {
+                    chosen[i] = Some(only);
+                }
+            }
             step = 1;
             forward = true;
-        } else if grade_step {
+        } else if (1..=count).contains(&step) {
             let i = step - 1;
-            let grades = guide::grade_choices(chart, targets[i]);
-            if let [only] = grades[..] {
-                minimums[i] = Some(only);
+            let offered = guide::grade_choices(chart, targets[i]);
+            if offered.len() == 1 {
                 step = if forward { next_step(step, count) } else { step - 1 };
                 continue;
             }
             redraw(&view, &message)?;
-            let options: Vec<(String, &'static str)> = grades.iter().map(|g| (minimum_text(g), *g)).collect();
-            let default = minimums[i].and_then(|m| grades.iter().position(|g| *g == m)).unwrap_or(0);
-            let question = format!("{}: 최소 등급은?", chart.names[targets[i]]);
+            message = None;
+            let options: Vec<(String, &'static str)> = offered.iter().map(|g| (grade_text(g), *g)).collect();
+            let default = chosen[i].and_then(|m| offered.iter().position(|g| *g == m)).unwrap_or(0);
+            let question = format!("{}: 등급은?", chart.names[targets[i]]);
             match prompt::select(&question, &options, default, true, true)? {
                 Answer::Value(grade) => {
-                    minimums[i] = Some(grade);
+                    chosen[i] = Some(grade);
                     step = next_step(step, count);
                     forward = true;
                 }
@@ -109,7 +119,11 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             }
         } else {
             redraw(&view, &message)?;
-            let options = vec![("예 · 반값 가격".to_string(), true), ("아니요 · 정가".to_string(), false)];
+            let labels = dotted(&[
+                ("예".to_string(), Some("반값 가격".to_string())),
+                ("아니요".to_string(), Some("정가".to_string())),
+            ]);
+            let options: Vec<(String, bool)> = labels.into_iter().zip([true, false]).collect();
             let default = usize::from(event == Some(false));
             match prompt::select("반값 이벤트 기간인가요?", &options, default, true, true)? {
                 Answer::Back => {
@@ -118,16 +132,16 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                 }
                 Answer::Value(on) => {
                     event = Some(on);
-                    let goal = Goal {
-                        targets: targets.clone(),
-                        minimums: minimums.iter().flatten().copied().collect(),
-                        event: on,
-                    };
-                    match Session::new(goal) {
+                    match Session::new(goal_of(&targets, &chosen, on)) {
                         Some(session) => return Ok(session),
                         None => {
-                            message = Some("이 목표로는 옵션을 모두 배치할 수 없어요. 옵션을 다시 골라 주세요.".into());
-                            step = 0;
+                            message = Some(
+                                "이 등급 조합으로는 세 옵션을 한 어빌리티에 모두 띄울 수 없어요. 다시 골라 주세요."
+                                    .into(),
+                            );
+                            let any_question = targets.iter().any(|&o| guide::grade_choices(chart, o).len() > 1);
+                            step = usize::from(any_question);
+                            forward = true;
                         }
                     }
                 }
@@ -140,9 +154,8 @@ fn next_step(step: usize, count: usize) -> usize {
     if step >= count { EVENT_STEP } else { step + 1 }
 }
 
-fn goal_reset(minimums: &[Option<&'static str>]) -> &'static str {
-    let goal = Goal { targets: Vec::new(), minimums: minimums.iter().flatten().copied().collect(), event: false };
-    goal.reset_type()
+fn goal_of(targets: &[usize], chosen: &[Option<&'static str>], event: bool) -> Goal {
+    Goal { targets: targets.to_vec(), grades: chosen.iter().flatten().copied().collect(), event }
 }
 
 // --- The board ---------------------------------------------------------------------------
@@ -168,10 +181,7 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
         print_lines(board_box(session, &partial, "현재 잠금"));
 
         let line = lines[picks.len()];
-        let mut options = vec![("잠그지 않음".to_string(), None)];
-        for t in session.fitting(line, |t| !picks.contains(&Some(t))) {
-            options.push((target_label(session, t), Some(t)));
-        }
+        let options = target_options(session, "잠그지 않음", session.fitting(line, |t| !picks.contains(&Some(t))));
         let earlier = current.and_then(|s| s.on_line(line));
         let default = options.iter().position(|(_, t)| *t == earlier).unwrap_or(0);
         match prompt::select(&format!("{line}번 줄에 잠근 옵션은?"), &options, default, true, true)? {
@@ -184,8 +194,13 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
     }
 }
 
-fn target_label(session: &Session, t: usize) -> String {
-    format!("{} · {}", session.names[t], minimum_text(session.goal.minimums[t]))
+/// `none` first, then each target as `name · grade` with the dots aligned.
+fn target_options(session: &Session, none: &str, targets: Vec<usize>) -> Vec<(String, Option<usize>)> {
+    let rows: Vec<(String, Option<String>)> =
+        targets.iter().map(|&t| (session.names[t].clone(), Some(grade_text(session.goal.grades[t])))).collect();
+    let mut options = vec![(none.to_string(), None)];
+    options.extend(dotted(&rows).into_iter().zip(targets.into_iter().map(Some)));
+    options
 }
 
 fn report(session: &Session, s: &State) -> io::Result<()> {
@@ -193,6 +208,9 @@ fn report(session: &Session, s: &State) -> io::Result<()> {
     print_lines(board_box(session, s, "현재 잠금"));
     print_lines(summary(session, s));
     println!();
+    if let Some(text) = display::release_notice(session, s) {
+        println!("{}", paint(&text, Style::bold(PEACH)));
+    }
     print_lines(single_hit_table(session, s));
     let multi = session.multi_hit_mass(s);
     if multi > 0.0 {
@@ -225,10 +243,8 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             redraw(&view, &None)?;
             print_lines(board_box(session, &shown, "이번 결과"));
             let line = free[picks.len()];
-            let mut options = vec![("목표 옵션이 아님 (또는 등급 미달)".to_string(), None)];
-            for t in session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t))) {
-                options.push((target_label(session, t), Some(t)));
-            }
+            let fitting = session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t)));
+            let options = target_options(session, "목표 옵션이 아님 (또는 등급이 다름)", fitting);
             match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, 0, true, true)? {
                 Answer::Value(t) => picks.push(t),
                 Answer::Back if picks.is_empty() => return Ok(Step::Back),
@@ -238,8 +254,8 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             }
             continue;
         }
-        if shown == *s {
-            return Ok(Step::NoHit);
+        if shown.is_empty() {
+            return Ok(Step::NoHit); // nothing locked, nothing shown: nothing to choose
         }
         if session.problem.terminal(&shown) {
             return Ok(Step::Complete);
@@ -260,8 +276,10 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Next {
+    /// Drop the locks the policy drops even when nothing new shows.
+    Release(State),
     Step,
     State,
     Setup,
@@ -281,17 +299,23 @@ fn session_loop() -> io::Result<()> {
         };
         loop {
             report(&session, &s)?;
-            let menu = vec![
+            let release = session.no_hit(&s).map(|(_, best)| best).filter(|best| *best != s);
+            let mut menu = Vec::new();
+            if let Some(best) = &release {
+                menu.push(("추천대로 잠금 풀기".to_string(), Next::Release(best.clone())));
+            }
+            menu.extend([
                 ("결과 입력".to_string(), Next::Step),
                 ("현재 잠금 다시 입력".to_string(), Next::State),
                 ("목표 다시 설정".to_string(), Next::Setup),
                 ("종료".to_string(), Next::Quit),
-            ];
+            ]);
             let Answer::Value(next) = prompt::select("다음", &menu, 0, true, false)? else {
                 continue; // h is disabled here
             };
             match next {
                 Next::Quit => return Ok(()),
+                Next::Release(best) => s = best,
                 Next::Step => match ask_outcome(&session, &s)? {
                     Step::Back | Step::NoHit => {}
                     Step::Lock(lock) => s = lock,

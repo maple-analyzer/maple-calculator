@@ -4,9 +4,9 @@
 /// The ability grade whose resets are priced (`ABILITY_GRADE`).
 pub const ABILITY_GRADE: &str = "legendary";
 
-/// Minimum grades a player can ask of one target, highest first (`MINIMUM_GRADES`).
-/// The lower one means "this grade or better".
-pub const MINIMUM_GRADES: [&str; 2] = ["legendary", "unique"];
+/// Grades a player can ask of one target, top grade first (`TARGET_GRADES`). A target counts
+/// only at exactly its grade.
+pub const TARGET_GRADES: [&str; 2] = ["legendary", "unique"];
 
 /// `NORMAL_MAX_TOP_TARGETS`: see `per_target_reset_type`.
 pub const NORMAL_MAX_TOP_TARGETS: usize = 1;
