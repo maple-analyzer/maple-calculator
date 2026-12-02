@@ -22,10 +22,20 @@ Follow `../jh` (the scroll-trace calculator):
 
 - Answered questions need not stay on screen: clear and redraw each step, with a small box
   at the top summarising the setup (targets, grades, reset type, event).
-- Setup: pick 3 target options, then a grade per target (레전드리 or 유니크, exact; asked only
-  when the option rolls both, otherwise shown at once), then the event. The reset
-  type follows from the grades ([strategy.md § per-target](strategy.md#per-target-reset-type-a-hardcoded-exception)).
-- Current state box: one row per line, `1  <option>`; an empty line is a dim `·`. Remaining
+- Setup: pick 3 target options from `TARGET_OPTIONS` (`src/config.rs`: the 11 options from
+  보공 to 일몹뎀, user decision 2026-12-02; stats, HP/MP and the rest are left out), then a
+  grade per target (레전드리 or 유니크, exact; asked only when the option rolls both,
+  otherwise shown at once), then the event. The reset type follows from the grades
+  ([strategy.md § per-target](strategy.md#per-target-reset-type-a-hardcoded-exception)).
+  When that reset charges two currencies (`advanced`), the exchange rate the ranking uses is
+  asked last: "명성치 1만을 몇 만 메소로" (default 500, `MESO_VALUE`), shown in the goal box
+  as 추천 기준 환산.
+- Current state box: one row per line, `1  <option>`; an empty line is a dim `·`. While
+  locks or a reset's result are entered line by line, the asked line is `▸ n ?` in the
+  cursor colour, answered empty lines read 잠그지 않음 / 목표 옵션이 아님, and the box updates
+  with every answer. Unchosen goal-box names are white (yellow is unique).
+- Amounts carry their currency name in the summary (`423.1만 명성치`); table headers name
+  the currencies instead. Remaining
   expected spend per currency, std, expected resets.
 - "이번에 뜨면" table: the no-hit outcome, then each single new hit (target × free line): the policy's advice
   (lock or pass, plus any lock it releases) and the remaining cost after following it. Outcomes
@@ -34,8 +44,7 @@ Follow `../jh` (the scroll-trace calculator):
   choice boxed as one 3-line bundle.
 - When the no-hit outcome releases a lock, a notice says the state is not worth holding and
   the menu offers "추천대로 잠금 풀기".
-- `name · grade` lists align their dots; the 반값 이벤트 rate note reads
-  `명성치 10,000 = 500만 메소` (one display unit of the currency).
+- `name · grade` lists align their dots.
 - No Markdown export.
 
 ## Code

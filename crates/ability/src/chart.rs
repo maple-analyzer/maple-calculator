@@ -126,8 +126,19 @@ impl Chart {
         (0..counts).map(|k| self.cost.iter().zip(&factor).map(|((_, p), f)| p[k] * f).collect()).collect()
     }
 
-    /// Meso value of one unit of each currency, in `cost` order.
-    pub fn meso_values(&self) -> Vec<f64> {
-        self.cost.iter().map(|(c, _)| config::lookup(&MESO_VALUE, c)).collect()
+    /// Meso value of one unit of each currency, in `cost` order: `rates` where given, else
+    /// `MESO_VALUE`.
+    pub fn meso_values(&self, rates: &[(&str, f64)]) -> Vec<f64> {
+        self.cost
+            .iter()
+            .map(|(c, _)| {
+                rates.iter().find(|(r, _)| r == c).map_or_else(|| config::lookup(&MESO_VALUE, c), |(_, v)| *v)
+            })
+            .collect()
+    }
+
+    /// The currency every value is ranked in (meso value 1).
+    pub fn base_currency() -> &'static str {
+        MESO_VALUE.iter().find(|(_, v)| *v == 1.0).map(|(c, _)| *c).expect("a base currency")
     }
 }

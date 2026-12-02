@@ -38,6 +38,7 @@ fn matches_python() {
             targets: case.keys.iter().map(|k| chart.index_of(k)).collect(),
             grades: case.grades.to_vec(),
             event: case.event,
+            rates: Vec::new(),
         };
         let label = format!("{:?} {:?} event={}", case.keys, case.grades, case.event);
         assert_eq!(goal.reset_type(), case.reset_type, "{label}: reset type");

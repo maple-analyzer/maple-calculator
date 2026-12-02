@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crate::chart::Chart;
-use crate::config::{ABILITY_GRADE, TARGET_GRADES, per_target_reset_type};
+use crate::config::{ABILITY_GRADE, MESO_VALUE, TARGET_GRADES, TARGET_OPTIONS, config_rate, per_target_reset_type};
 use crate::strategy::{self, Hit, Problem, Solution, State};
 
 /// What the player set up: target options, each one's grade, and the event.
@@ -14,6 +14,8 @@ pub struct Goal {
     pub targets: Vec<usize>,
     pub grades: Vec<&'static str>,
     pub event: bool,
+    /// Meso value of one unit of a currency, where the player changed it from `MESO_VALUE`.
+    pub rates: Vec<(&'static str, f64)>,
 }
 
 impl Goal {
@@ -34,9 +36,24 @@ pub fn grade_choices(chart: &Chart, option: usize) -> Vec<&'static str> {
     TARGET_GRADES.into_iter().filter(|g| chart.option[option][chart.grade_index(g)] > 0.0).collect()
 }
 
-/// Options that can be targets: any with a grade choice, in CSV order.
+/// Options offered as targets: `TARGET_OPTIONS` that have a grade choice, in that order.
 pub fn target_choices(chart: &Chart) -> Vec<usize> {
-    (0..chart.keys.len()).filter(|&o| !grade_choices(chart, o).is_empty()).collect()
+    TARGET_OPTIONS.iter().map(|k| chart.index_of(k)).filter(|&o| !grade_choices(chart, o).is_empty()).collect()
+}
+
+/// When a reset type charges several currencies, the ones besides the base whose exchange
+/// rate decides the ranking, each with its default meso value; empty otherwise.
+pub fn rate_currencies(reset_type: &str) -> Vec<(&'static str, f64)> {
+    let chart = Chart::load(ABILITY_GRADE, reset_type);
+    if chart.currencies().len() < 2 {
+        return Vec::new(); // one currency: nothing to weigh against another
+    }
+    let base = Chart::base_currency();
+    MESO_VALUE
+        .iter()
+        .filter(|(c, _)| *c != base && chart.currencies().contains(c))
+        .map(|(c, _)| (*c, config_rate(c)))
+        .collect()
 }
 
 /// One lock set the player could keep after an outcome.
@@ -70,11 +87,18 @@ impl Session {
         let chart = Chart::load(ABILITY_GRADE, goal.reset_type());
         let accept = strategy::exact_grades(&chart, &goal.grades);
         let prices = chart.prices(goal.event);
-        let meso = chart.meso_values();
+        let meso = chart.meso_values(&goal.rates);
         let names = goal.targets.iter().map(|&o| chart.names[o].clone()).collect();
         let problem = Problem::build(chart, accept, goal.targets.clone());
         let solution = strategy::solve(&problem, &prices, &meso)?;
         Some(Self { goal, problem, solution, names })
+    }
+
+    /// Meso value of one unit of `currency` in this session.
+    pub fn meso_value(&self, currency: &str) -> f64 {
+        let chart = self.chart();
+        let values = chart.meso_values(&self.goal.rates);
+        chart.currencies().iter().position(|c| *c == currency).map_or_else(|| config_rate(currency), |i| values[i])
     }
 
     pub fn chart(&self) -> &Chart {

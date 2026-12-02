@@ -1,5 +1,5 @@
-//! Inline prompts drawn with crossterm, as in `../jh`: a list question, a pick-several list,
-//! and a list of boxed multi-line choices.
+//! Inline prompts drawn with crossterm, as in `../jh`: a list question, a typed number, a
+//! pick-several list, and a list of boxed multi-line choices.
 //!
 //! Each prompt redraws its own lines in place (no alternate screen). Raw mode is held only
 //! while a prompt is open. Long lists scroll so the prompt never outgrows the terminal,
@@ -9,6 +9,7 @@
 //!     lists:   j/k or arrows move, Enter or l answers, h goes back (when allowed);
 //!              Esc and Left also go back, so it works with the Hangul IME on
 //!     several: Space toggles the pointed item
+//!     number:  digits and Backspace edit, Enter answers, Esc goes back
 //!     all:     Ctrl+C quits (raw mode swallows SIGINT, so it arrives as a key)
 
 use std::io::{self, Write};
@@ -323,6 +324,50 @@ pub fn select_blocks<T: Clone>(message: &str, blocks: &[(Vec<String>, T)], defau
                 return Ok(Answer::Value(blocks[pointed].1.clone()));
             }
             KeyCode::Char('h') | KeyCode::Left | KeyCode::Esc => {
+                block.finish(&mut out, None)?;
+                return Ok(Answer::Back);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// One typed integer in 0..=`max`, prefilled with `default`. Returns it, or `Back` on Esc.
+/// The answered line shows the number followed by `unit` (e.g. "장").
+/// Only digits can be typed, so Enter on an empty field simply does nothing. The first digit
+/// typed replaces the prefill, and the text is kept without leading zeros (0 then 5 gives 5).
+pub fn number(message: &str, default: usize, max: usize, unit: &str, erase: bool) -> io::Result<Answer<usize>> {
+    let mut out = io::stdout();
+    let _raw = RawMode::enter()?;
+    let mut text = default.to_string();
+    let mut prefilled = true;
+    let mut block = Block::new();
+    loop {
+        let hint = paint("(Enter 확인 · Esc 이전)", NOTE);
+        block.draw(&mut out, &[format!("{} {hint} {text}", question_line(message))])?;
+
+        match block.next_key(&mut out)?.code {
+            KeyCode::Char(ch) if ch.is_ascii_digit() => {
+                if prefilled {
+                    text.clear();
+                    prefilled = false;
+                }
+                match format!("{text}{ch}").parse::<usize>() {
+                    Ok(value) if value <= max => text = value.to_string(),
+                    _ => {}
+                }
+            }
+            KeyCode::Backspace => {
+                prefilled = false;
+                text.pop();
+            }
+            KeyCode::Enter => {
+                if let Ok(value) = text.parse() {
+                    block.finish(&mut out, (!erase).then(|| answered_line(message, &format!("{text}{unit}"))))?;
+                    return Ok(Answer::Value(value));
+                }
+            }
+            KeyCode::Esc => {
                 block.finish(&mut out, None)?;
                 return Ok(Answer::Back);
             }

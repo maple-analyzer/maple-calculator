@@ -22,7 +22,28 @@ pub fn per_target_reset_type(top_targets: usize) -> &'static str {
 pub const EVENT_MULTIPLIER: [(&str, &str, f64); 3] =
     [("normal", "fame", 0.5), ("advanced", "fame", 0.5), ("advanced", "meso", 1.0)];
 
+/// Options the TUI offers as targets, in list order (user decision, 2026-12-02: the stat,
+/// HP/MP and other options nobody aims for are left out). A display choice keyed by
+/// `option_key`; every key must exist in the CSVs.
+pub const TARGET_OPTIONS: [&str; 11] = [
+    "boss_damage",
+    "abnormal_status_damage",
+    "passive_skill_level",
+    "cooldown_skip",
+    "buff_duration",
+    "crit_rate",
+    "attack",
+    "magic_attack",
+    "item_drop_rate",
+    "meso_rate",
+    "normal_damage",
+];
+
+/// Largest exchange rate the TUI accepts (만 of the base currency per 1만 of another).
+pub const MAX_RATE: usize = 100_000;
+
 /// Meso value of one unit of each currency, used only to rank strategies (`MESO_VALUE`).
+/// The TUI asks for the rate (default: this table) when a reset charges several currencies.
 pub const MESO_VALUE: [(&str, f64); 2] = [("meso", 1.0), ("fame", 500.0)];
 
 // Display text only.
@@ -33,6 +54,11 @@ pub const CURRENCY_NAMES: [(&str, &str); 2] = [("fame", "명성치"), ("meso", "
 /// Per currency: unit, power of ten, decimals. Finer than the README's, since a remaining
 /// cost can be a few thousand fame.
 pub const UNITS: [(&str, &str, i32, usize); 2] = [("fame", "만", 4, 1), ("meso", "억", 8, 2)];
+
+/// The default meso value of one unit of `currency`.
+pub fn config_rate(currency: &str) -> f64 {
+    lookup(&MESO_VALUE, currency)
+}
 
 /// The value paired with `key` in one of the tables above.
 pub fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> T {
