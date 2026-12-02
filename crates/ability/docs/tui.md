@@ -21,8 +21,8 @@ When `tools/guide.py` and `../jh` (the scroll-trace calculator) disagree, follow
 
 - Answered questions need not stay on screen: clear and redraw each step, with a small box
   at the top summarising the setup (targets, grades, reset type, event).
-- Setup: pick 3 target options, then a grade per target (proposed, not yet specified — see
-  [todo.md](todo.md)), then the event.
+- Setup: pick 3 target options, then a minimum grade per target, then the event. The reset
+  type follows from the grades ([strategy.md § per-target](strategy.md#per-target-reset-type-a-hardcoded-exception)).
 - Current state box: one row per line, `1  <option>`; an empty line is a dim `·`. Remaining
   expected spend per currency, std, expected resets.
 - "이번에 뜨면" table: for each single new hit (target × free line), lock or pass. Outcomes

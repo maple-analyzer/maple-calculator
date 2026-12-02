@@ -42,7 +42,9 @@ def make_session(goal: str, event: bool, targets: tuple[int, ...]) -> Session | 
     """Solve the optimal policy for one choice of targets; `None` if they cannot fit."""
     chart = table_chart(goal)
     prices = price_table(chart, event)
-    problem = st.build(chart, chart.goal_masks(goal), targets)
+    problem = st.build(
+        chart, st.positional(chart.goal_masks(goal), len(targets)), targets
+    )
     sol = st.solve(problem, prices, MESO_VALUE)
     if sol is None:
         return None

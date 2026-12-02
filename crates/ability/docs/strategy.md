@@ -11,13 +11,35 @@ expected cost. Code: `ability/strategy.py`; CLI: `just combo`, `just guide`; REA
 | input | meaning |
 | --- | --- |
 | chart | one reset type's `Chart` (`load_chart`) |
-| goal | accepted grades per line, in line order (`GOALS` in `ability/config.py`) |
+| goal | which grades count, per (line, target) — positional or per-target, below |
 | targets | 1 to `|lines|` distinct `option_key`s |
 | prices | per locked-line count, per currency, after the cost mode's multiplier |
 | meso value | meso worth of one unit of each currency (`MESO_VALUE`) |
 
 The ability is complete when every target is **shown at once**, each on a distinct line at a
-grade that line accepts. Which target ends on which line is free.
+grade that counts for it there. Which target ends on which line is free.
+
+The goal is an acceptance table `accept[line][target][grade]` (`strategy.Accept`). Two ways
+to fill it:
+
+- **Positional** (`st.positional`): a goal in `GOALS` names accepted grades per line, and
+  every target is held to its line's grades. The README, `table.md` and `just combo` use it.
+- **Per-target** (`st.minimum_grades`): each target has a minimum grade from
+  `MINIMUM_GRADES`, the same on every line; `unique` means unique or better. Grades rank low
+  to high in CSV column order. The lock guide (TUI) uses it, so 패(레)/보(레)/상(유 이상) is
+  expressible. When every target asks the same grade it reduces to a table goal: all
+  `unique` under `normal` is 레/유/유, all `legendary` under `advanced` is 레/레/레.
+
+### Per-target reset type: a hardcoded exception
+
+A per-target goal also picks its reset type, and that choice is **hardcoded**, against the
+"never branch on a reset type" rule (user decision, 2026-12-02): at most
+`NORMAL_MAX_TOP_TARGETS` (1) targets at the top grade → `normal`, otherwise `advanced`.
+A goal with one legendary target is never cheaper with `advanced`. The rule lives in
+`per_target_reset_type` (`ability/config.py`) and its mirror in `src/config.rs`, nowhere else.
+
+A grade a target cannot roll at all is not offered as its minimum (e.g. `passive_skill_level`
+has no `unique` weight, so only `legendary`), so the count of top-grade targets is honest.
 
 ## Why a single number, not a range
 
@@ -31,7 +53,8 @@ expected value. The randomness of *which target shows first* is averaged inside 
   only reachable on lockable lines (default: all lines, see A5).
 - **One reset from `s`** costs `price(|s|)` and re-draws every free line by the usual rules
   ([domain.md §3](domain.md#3-option-type-mechanics)). It shows a set of **hits**: free
-  lines holding a not-yet-locked target at an accepted grade. `shown = s ∪ hits`.
+  lines holding a not-yet-locked target at a grade that counts for it on that line.
+  `shown = s ∪ hits`.
 - **Choice**: after seeing `shown`, the player picks the next lock set: any subset of
   `shown` on lockable lines. Releasing a lock is allowed (it is a subset too). If `shown`
   is complete, the game is over.
@@ -47,8 +70,8 @@ V(s) = c(s) + Σ_shown P(shown | s) · min_{s' ⊆ shown, lockable} V(s')
 ```
 
 `P(shown | s)` is computed exactly by walking the free lines in line order with the
-exclusion-aware draw, keeping per line only (option, accepted?) — vectorized as a tensor
-over the free lines' options.
+exclusion-aware draw, keeping per line only (option, counts?) — vectorized as a tensor
+over the free lines' options in Python, a plain recursive walk in Rust.
 
 ## Solving
 
@@ -109,9 +132,12 @@ cheapest of the orders next to the optimum.
 
 ## Checks
 
-`check.py` §5, under every chart: the roll distribution against a literal walk over every
+`tools/check.py` §5, under every chart, for positional and per-target goals: the roll
+distribution against a literal walk over every
 (grade, option) of every free line; outcomes summing to 1; a fixed-order plan equal to the
 stage-function sum (charts where lines 2/3 match and line 1 is certain); the optimum no
 dearer than any plan; the Bellman equation as literal loops; per-currency spend adding up
 to the scalar; `spread` against the moment recursions as literal loops, and (real charts)
-its reset count against survival-curve sums `Σ P(T > n)`, `Σ (2n+1) P(T > n)`.
+its reset count against survival-curve sums `Σ P(T > n)`, `Σ (2n+1) P(T > n)`. §5b: uniform
+per-target grades equal the positional table goals exactly. The Rust port is held to the
+Python numbers by `tests/parity.rs` (goldens from `tools/rust_goldens.py`).

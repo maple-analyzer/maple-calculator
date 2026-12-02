@@ -94,7 +94,9 @@ def main() -> None:
     names = [by_index[o] for o in targets]
     prices = price_table(chart, event=not args.list_price)
 
-    problem = st.build(chart, chart.goal_masks(args.goal), targets)
+    problem = st.build(
+        chart, st.positional(chart.goal_masks(args.goal), len(targets)), targets
+    )
     sol = st.solve(problem, prices, MESO_VALUE)
     mode = LIST_PRICE if args.list_price else EVENT
     print(f"{section_title(args.goal, reset)} · {mode}")

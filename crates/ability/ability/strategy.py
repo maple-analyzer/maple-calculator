@@ -22,21 +22,40 @@ from ability.chart import Chart, safe_div
 from ability.pricing import Prices, to_meso
 
 State = frozenset[tuple[int, int]]  # (line, index into `targets`)
+# line -> (target position, grade) acceptance; docs/strategy.md#inputs
+Accept = dict[int, np.ndarray]
 
 EMPTY: State = frozenset()
 TIE = 1e-12  # relative margin a new choice must beat to replace the current one
+
+
+# --- Which grades count ------------------------------------------------------------------
+
+
+def positional(masks: dict[int, np.ndarray], n_targets: int) -> Accept:
+    """A goal in `GOALS` (accepted grades per line) as per-target acceptance: every target
+    is held to its line's grades."""
+    return {line: np.tile(m, (n_targets, 1)) for line, m in masks.items()}
+
+
+def minimum_grades(chart: Chart, minimums: tuple[str, ...]) -> Accept:
+    """Per-target goals: target `t` counts at `minimums[t]` or any higher grade, on any line
+    (grades rank low to high in CSV column order)."""
+    rank = [chart.grades.index(g) for g in minimums]
+    rows = np.array([[g >= r for g in range(len(chart.grades))] for r in rank], float)
+    return {line: rows.copy() for line in chart.lines}
 
 
 # --- One reset ---------------------------------------------------------------------------
 
 
 def roll_outcomes(
-    chart: Chart, masks: dict[int, np.ndarray], targets: tuple[int, ...], state: State
+    chart: Chart, accept: Accept, targets: tuple[int, ...], state: State
 ) -> dict[State, float]:
     """P(the free lines show exactly these target hits) for one reset from `state`.
 
     A hit is (line, target position): a free line showing a not-yet-locked target at a grade
-    that line accepts. Free lines resolve in line order, each excluding the locked options
+    `accept` counts for that target on that line. Free lines resolve in line order, each excluding the locked options
     and every option an earlier free line drew (docs/domain.md §3), so the joint is built
     one free line at a time as an (o, accepted?) pair per line.
     """
@@ -51,11 +70,13 @@ def roll_outcomes(
     removed = np.zeros(n_grade)  # axes: o per earlier free line, then grade
     for i, line in enumerate(free):
         den = base - removed
-        w, m = chart.line_grade[line], masks[line]
+        # per option, the grades that count: its target's row; a non-target never counts
+        m = np.zeros_like(q)
+        for t, o in enumerate(targets):
+            m[o] = accept[line][t]
+        draw = safe_div(chart.line_grade[line], den)
         # axes: earlier o's, new o, accepted
-        cond = np.stack(
-            [safe_div(w * m, den) @ q.T, safe_div(w * (1 - m), den) @ q.T], axis=-1
-        )
+        cond = np.stack([draw @ (q * m).T, draw @ (q * (1 - m)).T], axis=-1)
         cond[..., excluded, :] = 0.0
         for j in range(i):  # the new line cannot repeat an earlier free line's option
             shape = [1] * (i + 1)
@@ -94,17 +115,15 @@ def roll_outcomes(
 # --- The decision problem ----------------------------------------------------------------
 
 
-def placeable(
-    chart: Chart, masks: dict[int, np.ndarray], line: int, option: int
-) -> bool:
-    """Whether `option` can show on `line` at a grade the line accepts."""
-    return bool((chart.line_grade[line] * masks[line] * chart.option[option]).sum() > 0)
+def placeable(chart: Chart, line: int, option: int, mask: np.ndarray) -> bool:
+    """Whether `option` can show on `line` at a grade in `mask`."""
+    return bool((chart.line_grade[line] * mask * chart.option[option]).sum() > 0)
 
 
 @dataclass(frozen=True)
 class Problem:
     chart: Chart
-    masks: dict[int, np.ndarray]
+    accept: Accept
     targets: tuple[int, ...]
     lockable_lines: tuple[int, ...]
     # every lock set the player could hold, terminal ones included
@@ -114,6 +133,10 @@ class Problem:
 
     def terminal(self, s: State) -> bool:
         return len(s) == len(self.targets)
+
+    def fits(self, line: int, t: int) -> bool:
+        """Whether target position `t` can show on `line` at a grade that counts."""
+        return placeable(self.chart, line, self.targets[t], self.accept[line][t])
 
     def options(self, shown: State) -> list[State]:
         """Next lock sets after seeing `shown`: any subset, keeping only lockable lines.
@@ -131,10 +154,7 @@ class Problem:
         left = [t for t in range(len(self.targets)) if t not in {t for _, t in s}]
         free = [line for line in self.chart.lines if line not in {ln for ln, _ in s}]
         return any(
-            all(
-                placeable(self.chart, self.masks, ln, self.targets[t])
-                for ln, t in zip(lines, left)
-            )
+            all(self.fits(ln, t) for ln, t in zip(lines, left))
             for lines in permutations(free, len(left))
         )
 
@@ -145,7 +165,7 @@ def _subsets(items):
 
 def build(
     chart: Chart,
-    masks: dict[int, np.ndarray],
+    accept: Accept,
     targets: tuple[int, ...],
     lockable_lines: tuple[int, ...] | None = None,
 ) -> Problem:
@@ -162,14 +182,14 @@ def build(
             terminal = len(s) == len(targets)
             if not terminal and any(ln not in lockable_lines for ln in lines):
                 continue
-            if all(placeable(chart, masks, ln, targets[t]) for ln, t in s):
+            if all(placeable(chart, ln, targets[t], accept[ln][t]) for ln, t in s):
                 states.append(s)
     shown = {}
     for s in states:
         if len(s) < len(targets):
-            dist = roll_outcomes(chart, masks, targets, s)
+            dist = roll_outcomes(chart, accept, targets, s)
             shown[s] = [(s | hits, p) for hits, p in dist.items()]
-    return Problem(chart, masks, targets, tuple(lockable_lines), tuple(states), shown)
+    return Problem(chart, accept, targets, tuple(lockable_lines), tuple(states), shown)
 
 
 # --- Solving -----------------------------------------------------------------------------
@@ -376,14 +396,10 @@ def plan_policy(
     be played under this goal.
     """
     *others, last = order
-    if not placeable(problem.chart, problem.masks, first_line, problem.targets[last]):
+    if not problem.fits(first_line, last):
         return None
     if any(
-        not any(
-            placeable(problem.chart, problem.masks, ln, problem.targets[t])
-            for ln in problem.chart.lines
-            if ln != first_line
-        )
+        not any(problem.fits(ln, t) for ln in problem.chart.lines if ln != first_line)
         for t in others
     ):
         return None

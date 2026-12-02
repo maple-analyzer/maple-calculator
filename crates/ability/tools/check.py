@@ -28,7 +28,16 @@ import numpy as np
 
 from ability import strategy as st
 from ability.chart import Chart, load_chart, reset_types
-from ability.config import ABILITY_GRADE, DATA, FIRST_LINE, GOALS, MESO_VALUE, ROOT
+from ability.config import (
+    ABILITY_GRADE,
+    DATA,
+    FIRST_LINE,
+    GOALS,
+    MESO_VALUE,
+    MINIMUM_GRADES,
+    ROOT,
+    TABLES,
+)
 from ability.pricing import price_table, to_meso
 from ability.stages import (
     stage_one,
@@ -147,9 +156,14 @@ COMBOS = (
     ("passive_skill_level", "boss_damage", "abnormal_status_damage"),
     ("boss_damage", "abnormal_status_damage", "attack"),
 )
+# Per-target goals (minimum grade per target position), beside the positional `GOALS`.
+PER_TARGET = (
+    ("legendary", "legendary", "unique"),
+    ("unique", "legendary", "unique"),
+)
 
 
-def brute_roll(chart: Chart, masks, targets, state) -> dict:
+def brute_roll(chart: Chart, accept, targets, state) -> dict:
     """P(hit set) for one reset, by walking every (grade, option) of every free line."""
     q, w = chart.option, chart.line_grade
     locked = {line: targets[t] for line, t in state}
@@ -174,7 +188,7 @@ def brute_roll(chart: Chart, masks, targets, state) -> dict:
                     continue
                 hit = (
                     [(line, targets.index(o))]
-                    if masks[line][g] and o in targets
+                    if o in targets and accept[line][targets.index(o)][g]
                     else []
                 )
                 walk(i + 1, excluded + [o], prob * w[line][g] * p, hits + hit)
@@ -437,19 +451,23 @@ def main() -> None:
         line_one_certain = chart.line_grade[FIRST_LINE].max() == 1.0
         sums, gaps, optimal_ok, bellman, mass = 0.0, 0.0, True, 0.0, 0.0
         roll_gap, moments, tail = 0.0, 0.0, 0.0
-        for goal, keys in product(GOALS, COMBOS):
-            masks = chart.goal_masks(goal)
+        for goal, keys in product([*GOALS, *PER_TARGET], COMBOS):
             targets = tuple(chart.index_of(keys))
-            problem = st.build(chart, masks, targets)
+            if goal in GOALS:
+                masks = chart.goal_masks(goal)
+                accept = st.positional(masks, len(targets))
+            else:
+                masks, accept = None, st.minimum_grades(chart, goal)
+            problem = st.build(chart, accept, targets)
             mass = max(
                 [mass] + [abs(sum(p for _, p in o) - 1) for o in problem.shown.values()]
             )
             for s in problem.shown:
                 if len(s) == 1 or (len(s) == 0 and label.startswith("real")):
-                    if len(s) == 0 and goal != next(iter(GOALS)):
-                        continue  # one start state per chart keeps the brute force fast
-                    want = brute_roll(chart, masks, targets, s)
-                    got = st.roll_outcomes(chart, masks, targets, s)
+                    if len(s) == 0 and goal not in (next(iter(GOALS)), PER_TARGET[0]):
+                        continue  # two start states per chart keep the brute force fast
+                    want = brute_roll(chart, accept, targets, s)
+                    got = st.roll_outcomes(chart, accept, targets, s)
                     roll_gap = max(
                         [roll_gap]
                         + [
@@ -479,7 +497,7 @@ def main() -> None:
                     continue
                 plan = st.evaluate(problem, policy, prices, MESO_VALUE).start
                 optimal_ok &= sol.start <= plan * (1 + TOLERANCE)
-                if rows_alike and line_one_certain:
+                if rows_alike and line_one_certain and masks is not None:
                     want = stage_sum(chart, masks, targets, order, prices)
                     gaps = max(gaps, abs(plan - want) / want)
         check(
@@ -516,6 +534,39 @@ def main() -> None:
                 tail < 1e-6,
                 f"max rel Δ = {tail:.2e}",
             )
+
+    # 5b. per-target goals reduce to the table goals when every target asks the same grade:
+    # all `unique`-or-better under normal is 레/유/유 (line 1 rolls only legendary, lines
+    # 2/3 never do), all legendary under advanced is 레/레/레.
+    print("\nper-target grades")
+    reduce_gap = 0.0
+    for goal, minimum in (
+        ("레/유/유", MINIMUM_GRADES[-1]),
+        ("레/레/레", MINIMUM_GRADES[0]),
+    ):
+        chart = load_chart(ABILITY_GRADE, TABLES[goal])
+        prices = price_table(chart, event=True)
+        for keys in COMBOS:
+            targets = tuple(chart.index_of(keys))
+            pos = st.solve(
+                st.build(chart, st.positional(chart.goal_masks(goal), 3), targets),
+                prices,
+                MESO_VALUE,
+            )
+            per = st.solve(
+                st.build(chart, st.minimum_grades(chart, (minimum,) * 3), targets),
+                prices,
+                MESO_VALUE,
+            )
+            if (pos is None) != (per is None):
+                reduce_gap = float("inf")
+            elif pos is not None:
+                reduce_gap = max(reduce_gap, abs(pos.start - per.start) / pos.start)
+    check(
+        "uniform per-target grades equal the positional table goals",
+        reduce_gap < 1e-12,
+        f"max rel Δ = {reduce_gap:.2e}",
+    )
 
     # 6. reset types: loader integrity and the cross-type identity
     print("\nreset types")

@@ -26,6 +26,21 @@ GOALS = {
 TABLES = {"레/유/유": "normal", "레/레/레": "advanced"}
 FIRST_LINE = 1  # the line the stage tables reroll and never lock
 
+# Per-target goals (the lock guide, docs/strategy.md#per-target-grades): the minimum grades
+# a player can ask of one target, "unique" meaning unique or better.
+MINIMUM_GRADES = ("legendary", "unique")
+# The reset type a per-target goal is rolled with. A deliberate hardcoded exception to
+# "never branch on a reset type" (user decision, 2026-12-02): with at most this many targets
+# wanting the top grade, `normal` (레/유/유 is never cheaper with `advanced`); otherwise
+# `advanced`. Mirrored in src/config.rs.
+NORMAL_MAX_TOP_TARGETS = 1
+
+
+def per_target_reset_type(top_targets: int) -> str:
+    """Reset type for a per-target goal with `top_targets` targets at the top grade."""
+    return "normal" if top_targets <= NORMAL_MAX_TOP_TARGETS else "advanced"
+
+
 # Cost multiplier per (reset type, currency) during the 반값 이벤트.
 LIST_PRICE = "정가"
 EVENT = "반값 이벤트"

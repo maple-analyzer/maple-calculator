@@ -125,7 +125,7 @@ def setup(prev: Session | None = None, step: int = GOAL_STEP) -> Session:
             items = [
                 (chart.names[o], o)
                 for o in range(len(chart.keys))
-                if any(st.placeable(chart, masks, ln, o) for ln in chart.lines)
+                if any(st.placeable(chart, ln, o, masks[ln]) for ln in chart.lines)
             ]
             count = len(chart.lines)
             picked = choose_many(Q_TARGETS.format(n=count), items, count, keep)
@@ -161,13 +161,13 @@ def grade_styles(chart: Chart, masks) -> dict[int, str]:
 
 
 def name_style(session: Session, line: int) -> str:
-    return grade_styles(session.chart, session.problem.masks)[line]
+    return grade_styles(session.chart, session.chart.goal_masks(session.goal))[line]
 
 
 def line_rows(session: Session, s: st.State, empty: str) -> Parts:
     """One `(style, text)` per line in line order: the locked option, or `empty`."""
     locked = dict(s)
-    styles = grade_styles(session.chart, session.problem.masks)
+    styles = grade_styles(session.chart, session.chart.goal_masks(session.goal))
     return [
         ("dim", empty)
         if locked.get(line) is None
@@ -282,8 +282,7 @@ def ask_state(
         items = [(LINE_EMPTY, NO_LOCK)] + [
             (names[t], t)
             for t in range(len(problem.targets))
-            if t not in picks
-            and st.placeable(problem.chart, problem.masks, line, problem.targets[t])
+            if t not in picks and problem.fits(line, t)
         ]
         earlier = keep[len(picks)] if len(picks) < len(keep) else UNSET
         picked = choose(Q_LINE.format(line=line), items, default=earlier)

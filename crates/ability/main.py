@@ -41,7 +41,9 @@ def combo_rows(selection) -> list[ComboRow]:
     for goal, keys in load_combinations():
         chart = table_chart(goal)
         targets = tuple(chart.index_of(keys))
-        problem = st.build(chart, chart.goal_masks(goal), targets)
+        problem = st.build(
+            chart, st.positional(chart.goal_masks(goal), len(targets)), targets
+        )
         prices = price_table(chart, event=True)
         sol = st.solve(problem, prices, MESO_VALUE)
         plan = st.best_plan(problem, prices, MESO_VALUE, FIRST_LINE)
