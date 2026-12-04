@@ -8,7 +8,7 @@ check:
 
 # Re-derive data/option_weight.csv from the published disclosure
 weights:
-    uv run python tools/derive_weights.py
+    uv run python -m tools.derive_weights
 
 # Lock guide TUI (the Rust release binary, built if needed)
 tui:
@@ -34,7 +34,7 @@ format:
 # sharp on HiDPI screens. Keep README's width= at half the GIF width.
 demo-gif:
     cargo build --release
-    /usr/bin/python3 scripts/record-demo.py target/release/ability-guide target/demo.cast
+    uv run python scripts/record-demo.py target/release/ability-guide target/demo.cast
     agg target/demo.cast docs/demo.gif \
         --font-dir assets/fonts --font-family D2Coding --font-size 32 \
         --theme 1e1e2e,cdd6f4,45475a,f38ba8,a6e3a1,f9e2af,89b4fa,f5c2e7,94e2d5,bac2de,585b70,f38ba8,a6e3a1,f9e2af,89b4fa,f5c2e7,94e2d5,a6adc8 \

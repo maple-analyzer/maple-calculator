@@ -6,7 +6,7 @@ Contracts: docs/output.md (`table.md`) and docs/readme-results.md (the README bl
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, Decimal
 
 import numpy as np
 
@@ -27,13 +27,26 @@ from ability.stages import Stage, lock_pool, target_candidates
 # --- Pieces ------------------------------------------------------------------------------
 
 
+def round_up(value: float, decimals: int) -> Decimal:
+    """`value` rounded up at `decimals`, the side that costs the player more, except that a
+    value within float noise of a shown step stays on it (5.0000000001 -> 5)."""
+    steps = Decimal(value).scaleb(decimals)
+    nearest = steps.to_integral_value()
+    shown = (
+        nearest
+        if abs(steps - nearest) < Decimal("1e-6")
+        else steps.to_integral_value(ROUND_CEILING)
+    )
+    return shown.scaleb(-decimals).quantize(Decimal(1).scaleb(-decimals))
+
+
 def format_amount(amount: float, currency: str, compact: bool) -> str:
-    """An amount as a full integer, or in the README's 만 / 억 units when `compact`."""
+    """An amount as a full integer, or in the README's 만 / 억 units when `compact`; both
+    rounded up."""
     if not compact:
-        return f"{round(amount):,}"
+        return f"{round_up(amount, 0):,}"
     unit, power, decimals = README_UNITS[currency]
-    scaled = Decimal(amount).scaleb(-power)
-    return f"{scaled.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP):,}{unit}"
+    return f"{round_up(amount / 10**power, decimals):,}{unit}"
 
 
 def format_spend(spend: dict[str, float], compact: bool = True, sign: str = "") -> str:

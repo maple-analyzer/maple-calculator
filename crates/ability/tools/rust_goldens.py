@@ -2,7 +2,7 @@
 
 Run with `just goldens` after a change to the strategy, the CSVs or the config the TUI
 mirrors (`MESO_VALUE`, `EVENT_MULTIPLIER`, the per-target reset rule). Every case is a
-per-target goal as the TUI builds it: three targets, a minimum grade each, the event flag.
+per-target goal as the TUI builds it: three targets, an exact grade each, the event flag.
 Per state it records the meso-equivalent value and the expected remaining spend (per
 currency, then the reset count) under the optimal policy, everywhere, as the TUI shows it.
 """

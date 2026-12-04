@@ -48,6 +48,7 @@ fn matches_python() {
         for (text, value, mean) in case.states {
             let (got_value, got_mean) = &table[&parse_state(text)];
             assert!(close(*got_value, *value), "{label} [{text}]: value {got_value} vs {value}");
+            assert_eq!(got_mean.len(), mean.len(), "{label} [{text}]: mean column count");
             for (column, (got, want)) in got_mean.iter().zip(*mean).enumerate() {
                 assert!(close(*got, *want), "{label} [{text}]: mean {column}: {got} vs {want}");
             }

@@ -57,7 +57,8 @@ Rules:
   per reset type, so the two reset types enumerate different sets.
 - `—` where the option cannot occur in that stage under that reset type (`p = 0`): never
   `inf`, never a division error.
-- Values are whole units of their currency, thousands-separated. (The README uses 만 / 억 —
+- Values are whole units of their currency, rounded up (the player's worse side),
+  thousands-separated. (The README uses 만 / 억 —
   [readme-results.md](readme-results.md).)
 - **No cross-section comparison** ([problem.md](problem.md#reset-type-and-currency)).
 - `TABLES` naming a reset type absent from the CSVs is an error.

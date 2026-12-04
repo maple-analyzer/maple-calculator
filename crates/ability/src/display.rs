@@ -64,8 +64,26 @@ fn amount(value: f64, currency: &str) -> String {
         .find(|(c, ..)| *c == currency)
         .map(|(_, u, p, d)| (*u, *p, *d))
         .unwrap_or_else(|| panic!("no display unit for {currency:?}"));
-    let scaled = value / 10f64.powi(power);
+    let scaled = round_up(value / 10f64.powi(power), decimals);
     format!("{}{unit}", grouped(&format!("{scaled:.decimals$}")))
+}
+
+/// Rounding goes to the player's worse side: costs and reset counts up, chances down.
+fn round_up(value: f64, decimals: usize) -> f64 {
+    round_with(value, decimals, f64::ceil)
+}
+
+fn round_down(value: f64, decimals: usize) -> f64 {
+    round_with(value, decimals, f64::floor)
+}
+
+/// `value` rounded at `decimals` by `direction`, except that a value within float noise of a
+/// shown step stays on it (5.0000000001 -> 5, not 5.1).
+fn round_with(value: f64, decimals: usize, direction: fn(f64) -> f64) -> f64 {
+    let scale = 10f64.powi(decimals as i32);
+    let steps = value * scale;
+    let nearest = steps.round();
+    (if (steps - nearest).abs() < 1e-6 { nearest } else { direction(steps) }) / scale
 }
 
 /// The currency columns of a remaining-spend row, joined as `fame/meso`; the trailing reset count is
@@ -100,7 +118,7 @@ pub fn currency_names(session: &Session) -> String {
 
 /// The reset-count column of a remaining-spend row.
 pub fn resets(values: &[f64]) -> String {
-    format!("{}회", grouped(&format!("{:.0}", values.last().copied().unwrap_or(0.0))))
+    format!("{}회", grouped(&format!("{:.0}", round_up(values.last().copied().unwrap_or(0.0), 0))))
 }
 
 /// A probability in percent with three significant digits (at least two decimals), so a
@@ -111,7 +129,7 @@ pub fn percent(p: f64) -> String {
         return "0%".into();
     }
     let decimals = (2 - pct.log10().floor() as i32).max(2) as usize;
-    format!("{pct:.decimals$}%")
+    format!("{:.decimals$}%", round_down(pct, decimals))
 }
 
 /// "명성치 1만 = 500만 메소": an exchange rate as the player types it, both sides in 만.

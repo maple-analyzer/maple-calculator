@@ -1,7 +1,7 @@
 """Record the lock guide for docs/demo.gif: run it in a pty, type a fixed key script, and
 write the output as an asciicast v2 file that `agg` turns into a GIF.
 
-Standard library only; run with the system python3 (see `just demo-gif`).
+Standard library only; `just demo-gif` runs it with `uv run python`.
 
     usage: record-demo.py BINARY OUT.cast [--screens]
 
@@ -59,14 +59,26 @@ def main() -> None:
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
 
     start = time.monotonic()
-    decoder = codecs.getincrementaldecoder("utf-8")("replace")  # a char may span two reads
+    # incremental: one character may span two reads
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
     events: list[list] = []
 
+    alive = True
+
     def pump(seconds: float) -> None:
+        nonlocal alive
         end = time.monotonic() + seconds
-        while (left := end - time.monotonic()) > 0:
+        while alive and (left := end - time.monotonic()) > 0:
             if select.select([fd], [], [], left)[0]:
-                text = decoder.decode(os.read(fd, 65536))
+                try:
+                    data = os.read(fd, 65536)
+                except OSError:  # EIO: the guide exited and closed the pty
+                    data = b""
+                if not data:
+                    alive = False
+                    print("the guide exited before the script ended", file=sys.stderr)
+                    break
+                text = decoder.decode(data)
                 if text:
                     events.append([round(time.monotonic() - start, 4), "o", text])
 
@@ -78,19 +90,26 @@ def main() -> None:
 
     pump(FIRST_WAIT)
     for keys, hold in SCRIPT:
+        if not alive:
+            break
         for key in keys:
             os.write(fd, key.encode())
             pump(0.12)
         pump(hold)
         if screens:
             show(keys)
-    os.kill(pid, 9)  # stop on the last screen; agg holds the last frame
+    if alive:
+        os.kill(pid, 9)  # stop on the last screen; agg holds the last frame
+    os.waitpid(pid, 0)
+    if not alive:
+        sys.exit(1)  # write no cast, so `just demo-gif` stops before agg
 
     if not screens:
         with open(out_path, "w", encoding="utf-8") as out:
             out.write(json.dumps({"version": 2, "width": COLS, "height": ROWS}) + "\n")
-            for event in events:
-                out.write(json.dumps(event, ensure_ascii=False) + "\n")
+            out.writelines(
+                json.dumps(event, ensure_ascii=False) + "\n" for event in events
+            )
 
 
 if __name__ == "__main__":

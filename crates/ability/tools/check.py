@@ -239,7 +239,7 @@ TOY_COMBOS = (
     ("boss_damage", "abnormal_status_damage", "cooldown_skip"),
 )
 TIE_CHECK = 1e-9  # relative slack when comparing two policies' values
-# Per-target goals (minimum grade per target position), beside the positional `GOALS`.
+# Per-target goals (exact grade per target position), beside the positional `GOALS`.
 PER_TARGET = (
     ("legendary", "legendary", "unique"),
     ("unique", "legendary", "unique"),
@@ -530,6 +530,8 @@ def main() -> None:
             boards = brute_boards(chart, locked, {FIRST_LINE: everything}, t)
             gap = max(gap, rel(chain_rolls(*boards), three[t]))
         for t in probes[1:3]:
+            if t == locked[0]:
+                continue
             counts = {FIRST_LINE: nothing, free: accepted}
             boards = brute_boards(chart, [locked[0]], counts, t)
             gap = max(gap, rel(chain_rolls(*boards), two[t]))
@@ -680,7 +682,9 @@ def main() -> None:
                 continue
             value = st.evaluate_everywhere(problem, sol.policy, prices, MESO_VALUE)
             scalar_price = st.scalar_prices(prices, MESO_VALUE)
-            bellman = max(bellman, lock_residual(problem, sol.policy, scalar_price, value))
+            bellman = max(
+                bellman, lock_residual(problem, sol.policy, scalar_price, value)
+            )
             greedy = max(greedy, greedy_gap(problem, sol.policy, value))
             left = st.remaining(problem, sol.policy, prices)
             for col in [*chart.cost, st.RESETS]:
