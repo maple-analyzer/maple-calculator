@@ -26,25 +26,29 @@ One table per `table.md` section — (goal, reset type) — in the same order, a
 Then `### 옵션 조합`: one row per entry of
 [option-selection.md § Combinations](option-selection.md#combinations), with the optimal
 strategy's expected spend and the cheapest fixed stage order's
-([strategy.md](strategy.md)), both at 반값 이벤트 prices.
+([strategy.md](strategy.md)), both at 반값 이벤트 prices. Columns: `목표`, `옵션`, `최적 전략`,
+`고정 순서`; what the last two mean is hand-written below the end marker (user decision,
+2026-12-04).
 
 ## Columns
 
 | column | value |
 | --- | --- |
 | 옵션 | the row label |
-| 1단계<br>(2·3번 줄 중 하나) | stage 1 |
-| 2단계<br>(2·3번 줄 완성) | stage 2 at its **최악** (dearest) lock choice |
-| 3단계<br>(1번 줄 레전드리) | stage 3 at its **최악** lock choice |
+| 1단계 | stage 1 |
+| 2단계 | stage 2 at its **최악** (dearest) lock choice |
+| 3단계 | stage 3 at its **최악** lock choice |
+
+Headers carry the stage name only (user decision, 2026-12-04); what each stage does is
+hand-written above the start marker. `table.md` keeps the line notes in its headers.
 
 Stages 2 and 3 are ranges ([model.md](model.md#the-locked-types-are-a-range-not-a-constant)),
 but the README shows only the dearest end — the expected cost under the lock choice least
 favourable to the player, so no lock choice has a higher expected cost (user decision,
-2026-12-02). It is still an expectation, not a bad-luck outcome; the README says so in
-those words. The hand-written text above the
-markers says so; the full range stays in `table.md`.
+2026-12-02). The hand-written text above the markers says it is the dearest lock choice;
+the full range stays in `table.md`.
 
-Line numbers in the headers come from the chart, as in `table.md`. Unreachable is `—`
+Unreachable is `—`
 (em dash). A reset that charges several currencies shows them as `fame/meso`, e.g.
 `3,993만/159.7억`.
 

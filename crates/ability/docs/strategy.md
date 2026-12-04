@@ -3,8 +3,8 @@
 The stage tables ([model.md](model.md)) price one option at a time. A player usually wants a
 **set** of options, e.g. 패시브 / 보공 / 상추뎀 on a 레/레/레 ability, and does not care which
 one shows first. This document specifies the cheapest way to complete such a set, and its
-expected cost. Code: `ability/strategy.py` (Rust port: `src/strategy.rs`); CLI: `just combo`, the
-lock guide TUI (`just tui`); README rows:
+expected cost. Code: `ability/strategy.py` (Rust port: `src/strategy.rs`); the lock guide
+TUI (`just tui`); README rows:
 [option-selection.md](option-selection.md#combinations).
 
 ## Inputs
@@ -24,7 +24,7 @@ The goal is an acceptance table `accept[line][target][grade]` (`strategy.Accept`
 to fill it:
 
 - **Positional** (`st.positional`): a goal in `GOALS` names accepted grades per line, and
-  every target is held to its line's grades. The README, `table.md` and `just combo` use it.
+  every target is held to its line's grades. The README's 옵션 조합 table uses it.
 - **Per-target** (`st.exact_grades`): each target has one grade from `TARGET_GRADES`, the
   same on every line, and counts **only at exactly that grade** (user decision, 2026-12-02:
   no "unique or better"). The lock guide (TUI) uses it, e.g. 패(레)/보(유)/상(유). All
@@ -148,9 +148,8 @@ Policy iteration:
    checks confirm the result is no dearer than the no-A2 optimum's policy and than any
    fixed-order plan, both evaluated with A2.
 
-The guide `just combo` prints is `V(s)` per visited state plus which single new hits the
-policy declines. Comparing `V(locked)` against `V(current)` is exactly the "lock it or
-start over" question.
+Comparing `V(locked)` against `V(current)` is exactly the "lock it or start over" question
+the lock guide answers per outcome.
 
 ## Remaining spend
 

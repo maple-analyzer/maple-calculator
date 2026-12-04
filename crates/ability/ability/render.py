@@ -108,7 +108,9 @@ def stage_table(section: Section, event: bool, compact: bool) -> list[str]:
     header = ["옵션"]
     for i, s in enumerate(stages):
         label, note = stage_heading(chart, i)
-        if s.ranged and not compact:
+        if compact:  # README: the stages are explained above the table
+            header.append(label)
+        elif s.ranged:
             header += [f"{label} 최선<br>({note})", f"{label} 최악"]
         else:
             header.append(f"{label}<br>({note})")
@@ -174,7 +176,7 @@ def render_table_md(sections: list[Section]) -> str:
 def combination_table(rows: list[ComboRow]) -> list[str]:
     """Optimal strategy vs the cheapest fixed stage order, at 반값 이벤트 prices."""
     lines = [
-        "| 목표 | 옵션 | 최적 전략 | 고정 순서 최선<br>(단계별 합) |",
+        "| 목표 | 옵션 | 최적 전략 | 고정 순서 |",
         "| --- | --- | ---: | ---: |",
     ]
     for row in rows:

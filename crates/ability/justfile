@@ -10,10 +10,6 @@ check:
 weights:
     uv run python tools/derive_weights.py
 
-# Cheapest strategy for a set of target options, e.g. `just combo --goal 레/레/레 boss_damage ...`
-combo *args:
-    uv run python -m tools.combo {{args}}
-
 # Lock guide TUI (the Rust release binary, built if needed)
 tui:
     cargo run --release

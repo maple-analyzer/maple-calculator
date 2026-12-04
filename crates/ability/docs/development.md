@@ -1,0 +1,43 @@
+# Development
+
+The README is for players who download the lock guide (user decision, 2026-12-04); everything
+for working on the code lives here and in [CLAUDE.md](../CLAUDE.md).
+
+## Commands
+
+```sh
+just main        # write table.md and the README results block
+just tui         # build and run the lock guide (Rust)
+just check       # correctness and patch-readiness checks (Python)
+just test        # the Rust port against the Python numbers
+just goldens     # regenerate the goldens `just test` uses
+just format      # ruff, rustfmt, clippy
+just weights     # re-derive data/option_weight.csv from the published percents
+```
+
+Python always runs through `uv run python`; the environment is managed with `uv`. The lock
+guide builds with `cargo`; its only dependencies are `crossterm` and `unicode-width`.
+Pushing a tag `v*` builds the Windows, macOS (Apple Silicon) and Linux binaries into a draft
+release (`.github/workflows/release.yml`).
+
+To add a row to the README's 옵션 조합 table, add a line to
+[option-selection.md § Combinations](option-selection.md#combinations) and run `just main`.
+
+## Documents
+
+Every number lives only in the CSVs under [`data/`](../data/).
+
+| document | contents |
+| --- | --- |
+| [domain.md](domain.md) | game rules: reset types, grades, locking, exclusion, currencies; the assumption index |
+| [problem.md](problem.md) | what the three stages are |
+| [model.md](model.md) | the probability model and the stage formulas |
+| [strategy.md](strategy.md) | the optimal strategy for a set of options, A2, how close it is to the full game |
+| [data.md](data.md) | CSV layout |
+| [rationalization.md](rationalization.md) | recovering exact weights from the rounded percents |
+| [output.md](output.md) | `table.md` format |
+| [readme-results.md](readme-results.md) | the README results block |
+| [option-selection.md](option-selection.md) | rows and combinations shown in the tables |
+| [patch-readiness.md](patch-readiness.md) | absorbing a game patch through the CSVs alone |
+| [tui.md](tui.md) | the Rust lock guide |
+| [todo.md](todo.md) | open work |

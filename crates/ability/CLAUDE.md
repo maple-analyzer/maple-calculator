@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Expected-value calculator for MapleStory ability resets. Start at [README.md](README.md);
+Expected-value calculator for MapleStory ability resets. The README is for players who
+download the lock guide; start at [docs/development.md](docs/development.md);
 the model is specified in [docs/model.md](docs/model.md).
 
 ## Hard rules
@@ -66,10 +67,10 @@ currency in one cell (`fame/meso`), at list price and at 반값 이벤트 price 
 the 옵션 조합 table). Contracts:
 [docs/output.md](docs/output.md), [docs/readme-results.md](docs/readme-results.md).
 
-`just combo [--goal 레/레/레] <option_key>...` prints the cheapest strategy for a set of
-targets ([docs/strategy.md](docs/strategy.md)). One `advanced` reset charges fame **and**
-meso; strategies are ranked by meso-equivalent cost via `MESO_VALUE`. The lock guide is the Rust TUI
-(`just tui`, below).
+The cheapest strategy for a set of targets ([docs/strategy.md](docs/strategy.md)) is shown
+by the lock guide, the Rust TUI (`just tui`, below); `just combo` was removed (user decision,
+2026-12-04). One `advanced` reset charges fame **and** meso; strategies are ranked by
+meso-equivalent cost via `MESO_VALUE`.
 
 Reset types differ only in data (line grade rows, prices); every reset type goes through the
 same `load_chart` → stage functions → renderer path. Never branch on a reset type. (The
@@ -78,7 +79,7 @@ per-target reset rule above is the one exception.)
 ## Layout
 
 `just` runs thin entry points: `main.py` at the root, the rest under `tools/` (`check.py`,
-`combo.py`, `rust_goldens.py`, `derive_weights.py`), started as `python -m tools.<name>` so the root
+`rust_goldens.py`, `derive_weights.py`), started as `python -m tools.<name>` so the root
 is on `sys.path`. The work lives in the `ability/` package, imported by absolute path:
 
 | module | role |
