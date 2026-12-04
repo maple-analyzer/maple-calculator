@@ -26,9 +26,10 @@ One table per `table.md` section — (goal, reset type) — in the same order, a
 Then `### 옵션 조합`: one row per entry of
 [option-selection.md § Combinations](option-selection.md#combinations), with the optimal
 strategy's expected spend and the cheapest fixed stage order's
-([strategy.md](strategy.md)), both at 반값 이벤트 prices. Columns: `목표`, `옵션`, `최적 전략`,
-`고정 순서`; what the last two mean is hand-written below the end marker (user decision,
-2026-12-04).
+([strategy.md](strategy.md)), both at 반값 이벤트 prices. Columns: `목표 등급` (one line per
+ability line, joined with `<br>` like `옵션`; no reset type, which the goal implies), `옵션`,
+`최적 전략`, `고정 순서`; what the last two mean is hand-written below the end marker (user
+decision, 2026-12-04).
 
 ## Columns
 

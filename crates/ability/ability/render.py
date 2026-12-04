@@ -176,7 +176,7 @@ def render_table_md(sections: list[Section]) -> str:
 def combination_table(rows: list[ComboRow]) -> list[str]:
     """Optimal strategy vs the cheapest fixed stage order, at 반값 이벤트 prices."""
     lines = [
-        "| 목표 | 옵션 | 최적 전략 | 고정 순서 |",
+        "| 목표 등급 | 옵션 | 최적 전략 | 고정 순서 |",
         "| --- | --- | ---: | ---: |",
     ]
     for row in rows:
@@ -185,7 +185,7 @@ def combination_table(rows: list[ComboRow]) -> list[str]:
             for spend in (row.optimal, row.fixed_order)
         ]
         lines.append(
-            f"| {section_title(row.goal, row.reset_type)} | {'<br>'.join(row.names)} "
+            f"| {goal_name(row.goal).replace(' / ', '<br>')} | {'<br>'.join(row.names)} "
             f"| {cells[0]} | {cells[1]} |"
         )
     return lines
