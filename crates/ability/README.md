@@ -6,6 +6,8 @@
 
 원하는 옵션 3개와 등급을 고르면, 재설정할 때마다 무엇을 잠글지 알려 주는 프로그램이에요.
 
+<img src="docs/demo.gif" width="944" alt="목표 옵션을 고르고, 재설정 결과를 넣으면 무엇을 잠글지 알려 주는 모습">
+
 - 지금 잠가 둔 옵션을 입력하면 남은 평균 비용과 남은 재설정 횟수를 보여 줘요.
 - 다음 결과마다 잠글지 넘길지 미리 알려 줘요. 원하는 옵션이 떠도 넘기는 게 더 쌀 때가 있어요.
 - 잠가 둔 옵션을 푸는 게 나을 때도 알려 줘요.
@@ -21,14 +23,14 @@
 `ability-guide-windows.exe`를 더블클릭하면 바로 실행돼요. 처음에 SmartScreen 경고가 뜰 수 있어요.
 그럴 땐 `추가 정보` → `실행`을 눌러 주세요.
 
-**macOS (Apple Silicon) / Linux**
+**macOS (Apple Silicon)**
 
 받은 뒤 처음 한 번만 터미널에서 아래 명령을 실행해 주세요. Intel 맥은 지원하지 않아요.
 
 ```bash
 cd ~/Downloads
-chmod +x ability-guide-macos                         # Linux는 ability-guide-linux
-xattr -d com.apple.quarantine ability-guide-macos    # macOS만
+chmod +x ability-guide-macos
+xattr -d com.apple.quarantine ability-guide-macos
 ./ability-guide-macos
 ```
 

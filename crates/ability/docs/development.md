@@ -13,11 +13,12 @@ just test        # the Rust port against the Python numbers
 just goldens     # regenerate the goldens `just test` uses
 just format      # ruff, rustfmt, clippy
 just weights     # re-derive data/option_weight.csv from the published percents
+just demo-gif    # re-record docs/demo.gif (needs agg and assets/fonts/D2Coding*.ttf, local only)
 ```
 
 Python always runs through `uv run python`; the environment is managed with `uv`. The lock
 guide builds with `cargo`; its only dependencies are `crossterm` and `unicode-width`.
-Pushing a tag `v*` builds the Windows, macOS (Apple Silicon) and Linux binaries into a draft
+Pushing a tag `v*` builds the Windows and macOS (Apple Silicon) binaries into a draft
 release (`.github/workflows/release.yml`).
 
 To add a row to the README's 옵션 조합 table, add a line to

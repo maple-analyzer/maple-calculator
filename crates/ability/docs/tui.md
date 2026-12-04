@@ -73,6 +73,6 @@ A2 the way the Python strategy does: every lock state entered on an empty board
 ([strategy.md](strategy.md#the-identical-result-reroll-a2)).
 
 Release, as in jh: pushing a `v*` tag runs `.github/workflows/release.yml`, which tests and
-builds on Windows, macOS (Apple Silicon) and Linux (x86_64) and attaches
-`ability-guide-windows.exe`, `ability-guide-macos`, `ability-guide-linux` to a draft GitHub
+builds on Windows and macOS (Apple Silicon) and attaches
+`ability-guide-windows.exe` and `ability-guide-macos` to a draft GitHub
 release; notes are written and published by hand.
