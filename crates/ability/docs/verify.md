@@ -7,12 +7,18 @@ checks the guide against that real game, apart from the shipped program and from
 
 | command | what | time |
 | --- | --- | --- |
-| `just verify` | exact solve of the real game + Bellman check + a second solver on a toy chart | seconds |
-| `just verify-sim` | the guide's policy played in the real game on the GPU (JAX) | a few minutes |
+| `just verify` | every lock-guide goal (1,020): exact solve of the real game + Bellman check; a second solver on a toy chart | ~30 s (16 processes) |
+| `just verify-sim` | two goals: the guide's policy played in the real game on the GPU (JAX) | a few minutes |
 
-The goals are listed in `verify/cases.py` (lock-guide goals: three options at exact
-grades, the per-target reset type, 반값 이벤트 prices, meso-equivalent cost). Add a `Case` to
-check another.
+Goals come from `verify/cases.py`: three of `TARGET_OPTIONS` at exact grades, the
+per-target reset type, 반값 이벤트 prices, meso-equivalent cost. `all_cases()` is every goal
+the lock guide offers (1,140 rollable, 1,020 completable); `CASES` names the two the
+simulation plays.
+
+Measured 2026-12-04 by `just verify`: the guide's estimate is 0.001–0.009% above the real
+value of its policy (median 0.005%); the policy costs the same as the optimum in 989 goals
+and at most 0.26% more (normal; `buff_duration` at legendary with two unique targets);
+Bellman residuals stay below $10^{-13}$.
 
 ## The exact game
 
@@ -60,9 +66,8 @@ ignores the board, so the same choice applies on every tuple.
 
 ## What a pass means
 
-For the two default goals the guide's estimate is 0.003% / 0.002% above its real value and
-its policy costs exactly the optimum. The simulation's 95% interval is about ±0.13%, so it
-cannot resolve gaps that small: it confirms the game mechanics the exact solver assumes
+The simulation's 95% interval is about ±0.13% and its two goals lose nothing to the
+optimum, so it cannot resolve gaps that small: it confirms the game mechanics the exact solver assumes
 (exclusion, A2, the kept board, prices), not the 0.26% bound in
 [strategy.md](strategy.md#the-identical-result-reroll-a2). The exact solver and the
 Bellman check are what confirm the optimum.

@@ -29,9 +29,10 @@ format:
     cargo fmt
     cargo clippy --all-targets
 
-# The lock guide in the real, board-remembering game: exact solve + Bellman check (seconds)
+# The lock guide in the real, board-remembering game, every goal it offers: exact solve +
+# Bellman check (~30 s; goals run in parallel, one BLAS thread each)
 verify:
-    uv run python -m verify.exact
+    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m verify.exact
 
 # The same goals simulated on the GPU with JAX (a few minutes); pinned to CUDA so a
 # missing GPU fails instead of silently running on CPU

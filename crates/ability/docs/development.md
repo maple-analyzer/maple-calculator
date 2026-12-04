@@ -14,7 +14,7 @@ just goldens     # regenerate the goldens `just test` uses
 just format      # ruff, rustfmt, clippy
 just weights     # re-derive data/option_weight.csv from the published percents
 just demo-gif    # re-record docs/demo.gif (needs agg and assets/fonts/D2Coding*.ttf, local only)
-just verify      # the guide in the real game, solved exactly (seconds)
+just verify      # every goal of the guide in the real game, solved exactly (~30 s)
 just verify-sim  # the same, simulated on the GPU with JAX (minutes)
 ```
 

@@ -1,32 +1,43 @@
 """Exact check of the lock guide in the real, board-remembering game (`just verify`).
 
-Per goal in `verify.cases`: the guide's own estimate (fresh-board model), the exact value
-of its policy in the real game, and the real game's optimum, plus the Bellman residuals
-of both solves. Then, on a toy chart, `verify.game` against the independent explicit
-chain of `verify.chain`. Exits non-zero when a check fails.
+For every goal the lock guide offers (`verify.cases.all_cases`): the guide's own estimate
+(fresh-board model), the exact value of its policy in the real game, and the real game's
+optimum, plus the Bellman residuals of both solves. Then, on a toy chart, `verify.game`
+against the independent explicit chain of `verify.chain`. Exits non-zero when a check
+fails.
 
     uv run python -m verify.exact
 """
 
 from __future__ import annotations
 
+import statistics
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 
 from ability import strategy as st
 from ability.chart import load_chart
-from ability.config import ABILITY_GRADE, MESO_VALUE
+from ability.config import (
+    ABILITY_GRADE,
+    MESO_VALUE,
+    per_target_reset_type,
+)
 from ability.pricing import price_table
 from verify.bellman import residual
-from verify.cases import CASES
+from verify.cases import Case, all_cases
 from verify.chain import chain_value, toy_chart
 from verify.game import Game
 
 BELLMAN_TOL = 1e-9  # relative
 CHAIN_TOL = 1e-9  # relative, game vs chain on the toy chart
+NO_LOSS = 1e-6  # a policy within this of the optimum, relatively, loses nothing
+WORKERS = 16  # goals solved in parallel; each is single-threaded (see `just verify`)
+SHOWN = 5  # goals listed with the largest loss
 
-# Toy chart: the real advanced chart cut to six options, every grade served by at least
-# three of them so no line runs out of options.
+# Toy chart: the real chart cut to six options, every grade served by at least three of
+# them so no line runs out of options.
 TOY_KEYS = (
     "boss_damage",
     "crit_rate",
@@ -43,6 +54,48 @@ TOY_GOALS = (
     (("boss_damage", "crit_rate", "meso_rate"), ("legendary", "legendary", "unique")),
 )
 
+
+@dataclass(frozen=True)
+class Row:
+    """One goal's exact values (meso-equivalent, 반값 이벤트) and Bellman residuals."""
+
+    case: Case
+    estimate: float  # what the guide shows: its fresh-board model
+    policy: float  # the guide's policy played in the real game
+    optimum: float  # the real game's best
+    optimality: float  # optimum: max(equation residual, better option)
+    evaluation: float  # guide policy: evaluation equation residual
+
+    @property
+    def loss(self) -> float:
+        return self.policy / self.optimum - 1
+
+    @property
+    def estimate_gap(self) -> float:
+        return self.estimate / self.policy - 1
+
+
+def solve_goal(case: Case) -> Row | None:
+    """The exact values of one goal; `None` when its targets cannot all show at once."""
+    sol = st.solve(case.problem, case.prices, MESO_VALUE)
+    if sol is None:
+        return None
+    optimum_game = Game(case.problem, case.price)
+    optimum = optimum_game.solve()
+    policy_game = Game(case.problem, case.price)
+    policy = policy_game.solve(fixed=sol.policy)
+    best = residual(optimum_game)
+    ours = residual(policy_game, fixed=sol.policy)
+    return Row(
+        case,
+        sol.start,
+        policy,
+        optimum,
+        max(best.equation, best.improvement),
+        ours.equation,
+    )
+
+
 failures: list[str] = []
 
 
@@ -53,46 +106,55 @@ def check(label: str, ok: bool, detail: str) -> None:
 
 
 def real_goals() -> None:
-    for case in CASES:
-        start = time.monotonic()
-        sol = case.solution
-        optimum_game = Game(case.problem, case.price)
-        optimum = optimum_game.solve()
-        policy_game = Game(case.problem, case.price)
-        policy = policy_game.solve(fixed=sol.policy)
-        print(f"\n{case.name} ({case.chart.reset_type}, 반값 이벤트, 메소 환산)")
-        print(f"  guide's estimate (fresh-board model)  {sol.start:>18,.0f}")
-        print(
-            f"  guide's policy, real game (exact)     {policy:>18,.0f}"
-            f"   {policy / optimum - 1:+.5%} vs optimum"
-        )
-        print(f"  optimum, real game (exact)            {optimum:>18,.0f}")
-        print(
-            f"  estimate vs its real value            {sol.start / policy - 1:+.5%}"
-            f"   ({time.monotonic() - start:.1f}s)"
-        )
-        best = residual(optimum_game)
-        check(
-            "Bellman optimality equation (optimum)",
-            best.equation < BELLMAN_TOL and best.improvement < BELLMAN_TOL,
-            f"residual {best.equation:.1e}, better option {best.improvement:.1e}",
-        )
-        ours = residual(policy_game, fixed=sol.policy)
-        check(
-            "Bellman evaluation equation (guide policy)",
-            ours.equation < BELLMAN_TOL,
-            f"residual {ours.equation:.1e}",
-        )
-        check(
-            "the optimum is no worse than the policy",
-            optimum <= policy * (1 + BELLMAN_TOL),
-            f"{optimum / policy - 1:+.2e}",
-        )
+    start = time.monotonic()
+    with ProcessPoolExecutor(WORKERS) as pool:
+        rows = [
+            r for r in pool.map(solve_goal, all_cases(), chunksize=4) if r is not None
+        ]
+    by_type: dict[str, int] = {}
+    for r in rows:
+        by_type[r.case.chart.reset_type] = by_type.get(r.case.chart.reset_type, 0) + 1
+    print(
+        f"{len(rows):,} lock-guide goals ({', '.join(f'{t} {n}' for t, n in by_type.items())}),"
+        f" 반값 이벤트, 메소 환산   ({time.monotonic() - start:.0f}s)"
+    )
+    gaps = [r.estimate_gap for r in rows]
+    losses = [r.loss for r in rows]
+    print(
+        f"  guide's estimate vs its real value     min {min(gaps):+.4%}"
+        f"  median {statistics.median(gaps):+.4%}  max {max(gaps):+.4%}"
+    )
+    print(
+        f"  guide's policy vs the optimum          max {max(losses):+.4%},"
+        f" no loss in {sum(x < NO_LOSS for x in losses):,} goals"
+    )
+    worst = max(r.optimality for r in rows)
+    check(
+        "Bellman optimality equation (optimum)",
+        worst < BELLMAN_TOL,
+        f"worst {worst:.1e}",
+    )
+    worst = max(r.evaluation for r in rows)
+    check(
+        "Bellman evaluation equation (guide policy)",
+        worst < BELLMAN_TOL,
+        f"worst {worst:.1e}",
+    )
+    worst = min(losses)
+    check(
+        "the optimum is no worse than the policy",
+        worst > -BELLMAN_TOL,
+        f"min {worst:+.1e}",
+    )
+    print("  largest losses:")
+    for r in sorted(rows, key=lambda r: -r.loss)[:SHOWN]:
+        print(f"    {r.loss:+.4%}  {r.case.chart.reset_type:8} {r.case.label}")
 
 
 def toy_goals() -> None:
     print("\nToy chart: verify.game against the explicit chain (verify.chain)")
-    chart = toy_chart(load_chart(ABILITY_GRADE, "advanced"), TOY_KEYS)
+    # the chart of a goal with every target at the top grade
+    chart = toy_chart(load_chart(ABILITY_GRADE, per_target_reset_type(3)), TOY_KEYS)
     price = st.scalar_prices(price_table(chart, event=True), MESO_VALUE)
     for keys, grades in TOY_GOALS:
         problem = st.build(

@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import combinations, product
 
 from ability import strategy as st
 from ability.chart import Chart, load_chart
 from ability.config import (
     ABILITY_GRADE,
+    GRADE_NAMES,
     MESO_VALUE,
     TARGET_GRADES,
+    TARGET_OPTIONS,
     per_target_reset_type,
 )
 from ability.pricing import Prices, price_table
@@ -23,6 +26,24 @@ class Case:
     name: str
     keys: tuple[str, ...]
     grades: tuple[str, ...]
+
+    @cached_property
+    def label(self) -> str:
+        """`<option>(<grade>)` per target, e.g. `크리티컬 확률 % 증가(레전드리)`."""
+        names = self.chart.names
+        return ", ".join(
+            f"{names[o]}({GRADE_NAMES[g]})"
+            for o, g in zip(self.chart.index_of(self.keys), self.grades)
+        )
+
+    @cached_property
+    def feasible(self) -> bool:
+        """Every target can roll at its grade (the lock guide offers no other)."""
+        chart = self.chart
+        return all(
+            chart.option[o, chart.grades.index(g)] > 0
+            for o, g in zip(chart.index_of(self.keys), self.grades)
+        )
 
     @cached_property
     def chart(self) -> Chart:
@@ -53,6 +74,18 @@ class Case:
         return sol
 
 
+def all_cases() -> list[Case]:
+    """Every goal the lock guide offers: three of `TARGET_OPTIONS`, each at one of
+    `TARGET_GRADES`, each target able to roll at its grade."""
+    cases = (
+        Case("", keys, grades)
+        for keys in combinations(TARGET_OPTIONS, 3)
+        for grades in product(TARGET_GRADES, repeat=3)
+    )
+    return [c for c in cases if c.feasible]
+
+
+# a few named goals, for the simulation (verify.simulate)
 CASES = (
     Case(
         "레/유/유 크리·보공·상추뎀",

@@ -119,7 +119,7 @@ cannot see a target left at an uncounted grade on the only free line (cheaper).
 
 Measured 2026-12-04 against the **full board-remembering game** (node = lock set and every
 free line's option; choices may look at the board), not in `check.py`; the solver now
-lives in `verify/` ([verify.md](verify.md), `just verify` for a few goals). Its optimum is
+lives in `verify/` ([verify.md](verify.md); `just verify` reruns all of it). Its optimum is
 computable on the real charts because a roll from board $x$ is the fresh distribution with
 $x$ removed: the value of an outcome does not depend on $x$, so per lock set one number
 $T_L$ plus a per-board correction $W(L, x) =
