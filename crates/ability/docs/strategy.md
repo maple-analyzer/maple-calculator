@@ -13,7 +13,7 @@ lock guide TUI (`just tui`); README rows:
 | --- | --- |
 | chart | one reset type's `Chart` (`load_chart`) |
 | goal | which grades count, per (line, target) — positional or per-target, below |
-| targets | 1 to `|lines|` distinct `option_key`s |
+| targets | 1 to (number of lines) distinct `option_key`s |
 | prices | per locked-line count, per currency, after the cost mode's multiplier |
 | meso value | meso worth of one unit of each currency (`MESO_VALUE`) |
 

@@ -58,7 +58,7 @@ Follow `../jh` (the scroll-trace calculator):
 | module | role |
 | --- | --- |
 | `data.rs` | the embedded CSVs, a quote-aware splitter |
-| `config.rs` | mirror of `ability/config.py`: `MESO_VALUE`, `EVENT_MULTIPLIER`, `TARGET_GRADES`, the per-target reset rule, display names and units |
+| `config.rs` | mirror of `ability/config.py`: `MESO_VALUE`, `EVENT_MULTIPLIER`, `TARGET_GRADES`, `TARGET_OPTIONS` (checked by `just check`), the per-target reset rule, display names and units |
 | `chart.rs` | `Chart::load`, prices per lock count |
 | `strategy.rs` | `ability/strategy.py` for per-target goals: the roll as a recursive walk, policy iteration, spread |
 | `guide.rs` | `Goal` → `Session`; target and grade choices, single-hit outcomes, ranked lock choices |

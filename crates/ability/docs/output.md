@@ -78,4 +78,4 @@ currency the CSV prices but `EVENT_MULTIPLIER` does not mention is an error, nev
 | (goal, reset type) | `TABLES`: 레/유/유 · `normal`, 레/레/레 · `advanced` | [problem.md](problem.md#reset-type-and-currency) |
 | currencies | every non-blank `*_cost` column of the reset type, together | [domain.md §4](domain.md#4-cost) |
 | goals (accepted grades per line) | `GOALS` | [problem.md](problem.md#target-grade-set) |
-| locked option types (stages 2, 3) | every admissible choice, reduced to min/max | [model.md](model.md#the-locked-types-are-a-range-not-a-constant) |
+| locked option types (stages 2, 3) | every admissible choice among `TARGET_OPTIONS`, reduced to min/max | [model.md](model.md#the-locked-types-are-a-range-not-a-constant) |

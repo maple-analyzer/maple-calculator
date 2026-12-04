@@ -102,7 +102,8 @@ Hardcoding any of the following is a bug:
 4. the reset costs — read `reset_cost.csv`;
 5. the option list or its probabilities — read `option_weight.csv`;
 6. which option types can be locked on a given line — derive it from the line's grade
-   distribution and the goal's accepted grades there;
+   distribution and the goal's accepted grades there (the stage tables then narrow it to
+   `TARGET_OPTIONS`, a display decision, not a game number);
 7. that lines 2 and 3 are interchangeable — they share a row today, not by definition;
 8. the set of reset types — read the `reset_type` values from the CSVs;
 9. which currencies a reset type charges — a blank cell in `reset_cost.csv` means not

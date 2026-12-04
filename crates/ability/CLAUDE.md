@@ -33,6 +33,8 @@ the model is specified in [docs/model.md](docs/model.md).
 - Blank CSV cell = option unavailable at that grade = `0.0`.
 - Which lines exist, which options can sit on them, and which can be locked there are all
   **derived from the chart**, never listed. See [docs/patch-readiness.md](docs/patch-readiness.md).
+  The one list on top: the stage tables' lock choices and rows are narrowed to
+  `TARGET_OPTIONS` (the lock guide's 11 options, user decision 2026-12-04), a display choice.
 - Open work lives in [docs/todo.md](docs/todo.md), open items only, with absolute dates.
   Add an item when it is raised; delete it in the change that finishes it.
 - Vectorize with `numpy`; the stage one sum is `O(|G|²·|O|²)` and should be matrix

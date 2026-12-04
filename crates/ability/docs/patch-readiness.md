@@ -19,7 +19,10 @@ rejects duplicate keys.
 | whether locking line 2 differs from locking line 3 | no, the rows are identical | no, the rows are identical | `stage_two_range` enumerates both |
 
 The legendary-only types are never named in code; `Chart.lockable` recomputes them from the
-chart and the goal's accepted grades each run. Every stage function takes a `Chart` and nothing else about the game.
+chart and the goal's accepted grades each run. The stage tables then keep only the
+`TARGET_OPTIONS` among them (`lock_pool`: 10 on `normal`, 11 on `advanced`), a display
+decision about what players lock, not game data
+([model.md](model.md#the-locked-types-are-a-range-not-a-constant)). Every stage function takes a `Chart` and nothing else about the game.
 
 ## How `check.py` proves it
 

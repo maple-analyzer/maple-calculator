@@ -5,6 +5,21 @@ Source of truth for all numbers: the official probability disclosure
 [`../data/`](../data/). The `advanced` reset numbers were supplied by the user on 2026-09-17. This document explains
 *what the numbers mean*; it deliberately does not repeat them (see [data.md](data.md)).
 
+## Assumptions
+
+Numbered in the order they were made, and kept stable because code, commits and notes refer
+to them; each is stated where its subject is explained.
+
+| id | assumption | where |
+| --- | --- | --- |
+| A1 | an excluded option subtracts its 표기확률 at the grade of the line being drawn | [§3.2](#32-renormalization) |
+| A2 | the identical-result reroll compares the free lines' option types as a tuple | [§3.3](#33-identical-result-reroll) |
+| A3 | *retired*: columns were renormalized after loading | [§5](#5-rounding) |
+| A4 | an `advanced` reset follows the same option-type mechanics as a `normal` one | [§1](#1-structure-of-an-ability) |
+| A5 | every line can be locked, line 1 included | [strategy.md](strategy.md#assumptions) |
+| A6 | only targets are locked | [strategy.md](strategy.md#assumptions) |
+| A7 | the exchange rate `MESO_VALUE` is the user's valuation | [strategy.md](strategy.md#assumptions) |
+
 ## 1. Structure of an ability
 
 An ability has:
@@ -101,8 +116,11 @@ the free lines are compared. The odds of the next roll therefore depend on the *
 the option types the free lines show now (their grades do not matter).
 
 It mostly helps the player: a failed board cannot come straight back. It can also hurt:
-a free line showing a target at a grade that does not count (e.g. `abnormal_status_damage` at
-`epic` when `unique` is wanted) cannot show that target at any grade on the next roll.
+a board that shows a target at a grade that does not count (e.g. `abnormal_status_damage` at
+`epic` when `unique` is wanted) cannot come back at the counting grade either. Only the whole
+tuple is blocked, and only for the next roll: with several free lines the target can still
+show beside a different option, but when that line is the only free line, the next roll
+cannot show the target at all.
 Measured on the stage tables (normal and advanced, 2026-12-02):
 
 | lines rerolled | P(board repeats) | effect on the expected cost |

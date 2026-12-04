@@ -1,6 +1,6 @@
 # Probability model
 
-Read [domain.md](domain.md) (mechanics, assumptions A1–A4) and [problem.md](problem.md)
+Read [domain.md](domain.md) (mechanics; the assumption index A1–A7) and [problem.md](problem.md)
 (the three stages) first.
 
 ## Notation
