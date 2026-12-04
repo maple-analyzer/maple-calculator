@@ -99,6 +99,9 @@ The Rust lock guide (`src/`, `just tui`) is the downloadable TUI for per-target 
 dependencies are added by the user with `cargo add`, never by an agent. After changing the
 strategy, a CSV or a value `src/config.rs` mirrors, run `just goldens` and `just test`.
 
+`verify/` (`just verify`, `just verify-sim`) checks the lock guide in the real,
+board-remembering game, outside the shipped program: [docs/verify.md](docs/verify.md).
+
 ## Checks
 
 `just check` runs `tools/check.py`: every stage against a literal transcription of

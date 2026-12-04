@@ -14,6 +14,8 @@ just goldens     # regenerate the goldens `just test` uses
 just format      # ruff, rustfmt, clippy
 just weights     # re-derive data/option_weight.csv from the published percents
 just demo-gif    # re-record docs/demo.gif (needs agg and assets/fonts/D2Coding*.ttf, local only)
+just verify      # the guide in the real game, solved exactly (seconds)
+just verify-sim  # the same, simulated on the GPU with JAX (minutes)
 ```
 
 Python always runs through `uv run python`; the environment is managed with `uv`. The lock
@@ -41,4 +43,5 @@ Every number lives only in the CSVs under [`data/`](../data/).
 | [option-selection.md](option-selection.md) | rows and combinations shown in the tables |
 | [patch-readiness.md](patch-readiness.md) | absorbing a game patch through the CSVs alone |
 | [tui.md](tui.md) | the Rust lock guide |
+| [verify.md](verify.md) | checking the guide in the real game: exact solve, Bellman check, JAX simulation |
 | [todo.md](todo.md) | open work |

@@ -29,6 +29,15 @@ format:
     cargo fmt
     cargo clippy --all-targets
 
+# The lock guide in the real, board-remembering game: exact solve + Bellman check (seconds)
+verify:
+    uv run python -m verify.exact
+
+# The same goals simulated on the GPU with JAX (a few minutes); pinned to CUDA so a
+# missing GPU fails instead of silently running on CPU
+verify-sim *args:
+    JAX_PLATFORMS=cuda uv run python -m verify.simulate {{args}}
+
 # Re-record docs/demo.gif (needs agg and assets/fonts/D2Coding*.ttf, both local only)
 # Rendered at 2x (32px) and shown at half width in README, so it reads as 16px but stays
 # sharp on HiDPI screens. Keep README's width= at half the GIF width.

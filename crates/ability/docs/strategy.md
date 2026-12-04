@@ -118,10 +118,11 @@ so the model misses a little A2 benefit on the first roll of each lock state (de
 cannot see a target left at an uncounted grade on the only free line (cheaper).
 
 Measured 2026-12-04 against the **full board-remembering game** (node = lock set and every
-free line's option; choices may look at the board) with a one-off script, not in
-`check.py`. Its optimum is computable on the real charts because a roll from board $x$ is
-the fresh distribution with $x$ removed: the value of an outcome does not depend on $x$, so
-per lock set one number $T_L$ plus a per-board correction $W(L, x) =
+free line's option; choices may look at the board), not in `check.py`; the solver now
+lives in `verify/` ([verify.md](verify.md), `just verify` for a few goals). Its optimum is
+computable on the real charts because a roll from board $x$ is the fresh distribution with
+$x$ removed: the value of an outcome does not depend on $x$, so per lock set one number
+$T_L$ plus a per-board correction $W(L, x) =
 [c(1 - P(x)) + T_L - \text{Lv}(x)] / (1 - \text{leave}(x))$ is solved by sweeps (about 50,
 under a second per goal); it matched the dense solve of the same game on 4- and 6-option
 charts to $10^{-13}$. Over all 1,020 lock-guide goals (`TARGET_OPTIONS` triples ×
