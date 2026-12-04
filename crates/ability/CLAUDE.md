@@ -87,7 +87,7 @@ is on `sys.path`. The work lives in the `ability/` package, imported by absolute
 | `chart.py` | `data/*.csv` → `Chart` (`load_chart`, `table_chart`) |
 | `stages.py` | the three stage probabilities of docs/model.md |
 | `pricing.py` | price per reset (`price_table(chart, event)`), meso-equivalent |
-| `strategy.py` | the optimal locking policy and its spread (docs/strategy.md) |
+| `strategy.py` | the optimal locking policy and its expected remaining spend (docs/strategy.md) |
 | `selection.py` | docs/option-selection.md rows, target sets, display labels |
 | `render.py` | Markdown text: cost formatting, titles, `table.md` and the README block |
 

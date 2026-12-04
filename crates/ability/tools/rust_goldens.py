@@ -3,8 +3,8 @@
 Run with `just goldens` after a change to the strategy, the CSVs or the config the TUI
 mirrors (`MESO_VALUE`, `EVENT_MULTIPLIER`, the per-target reset rule). Every case is a
 per-target goal as the TUI builds it: three targets, a minimum grade each, the event flag.
-Per state it records the meso-equivalent value and the spread (mean, std per currency,
-then the reset count) under the optimal policy, everywhere, as the TUI shows it.
+Per state it records the meso-equivalent value and the expected remaining spend (per
+currency, then the reset count) under the optimal policy, everywhere, as the TUI shows it.
 """
 
 from __future__ import annotations
@@ -56,11 +56,11 @@ def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | N
     if sol is None:
         return None
     value = st.evaluate_everywhere(problem, sol.policy, prices, MESO_VALUE)
-    sp = st.spread(problem, sol.policy, prices)
+    left = st.remaining(problem, sol.policy, prices)
     columns = [*chart.cost, st.RESETS]
     rows = "\n".join(
         f'            ("{state_text(s)}", {value[s]!r}, '
-        f"&{floats(sp.mean[s][c] for c in columns)}, &{floats(sp.std[s][c] for c in columns)}),"
+        f"&{floats(left[s][c] for c in columns)}),"
         for s in sorted(problem.states, key=lambda s: (len(s), sorted(s)))
     )
     return f"""    Golden {{

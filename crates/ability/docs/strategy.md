@@ -93,26 +93,22 @@ The guide `just combo` prints is `V(s)` per visited state plus which single new 
 policy declines. Comparing `V(locked)` against `V(current)` is exactly the "lock it or
 start over" question.
 
-## Spread
+## Remaining spend
 
-`spread` reports, for every state under a fixed policy, the remaining spend's mean and
-standard deviation per currency, and the same for the number of resets. With `c(s)` one
-reset's price in state `s` (1 for the reset count) and `P` the policy's transitions:
+`remaining` reports, for every state under a fixed policy, the expected remaining spend per
+currency and the expected number of resets. With $c(s)$ one reset's price in state $s$
+(1 for the reset count) and $P$ the policy's transitions, each column solves
 
-```
-mean           (I − P) V = c
-second moment  (I − P) M = 2·c·V − c²
-std            sqrt(M − V²)
-```
+$$(I - P)\,V = c.$$
 
-The second line follows from `C(s) = c + C(next)`: squaring gives
-`c² + 2c·C(next) + C(next)²`, and `E[C(next)] = V(s) − c`. Putting `c²` alone on the right
-would drop the cross term. The policy stays the cost-optimal one; the reset count is only
-evaluated under it, never optimized.
+The policy stays the cost-optimal one; the reset count is only evaluated under it, never
+optimized. No standard deviation is reported (user decision, 2026-12-04): each phase is
+near-geometric with a small success chance, so the deviation is close to the mean itself
+and tells the player little.
 
 The lock guide (TUI, [tui.md](tui.md)) shows, per state, the policy's pick after the
 no-hit outcome and after every single new hit, with the remaining mean per currency; and
-every choice after a multi-hit outcome with its std and reset count. When even the no-hit
+every choice after a multi-hit outcome with its remaining mean and reset count. When even the no-hit
 outcome releases a lock, the state is not worth holding and the TUI says so.
 
 ## Fixed-order plans
@@ -147,7 +143,7 @@ distribution against a literal walk over every
 (grade, option) of every free line; outcomes summing to 1; a fixed-order plan equal to the
 stage-function sum (charts where lines 2/3 match and line 1 is certain); the optimum no
 dearer than any plan; the Bellman equation as literal loops; per-currency spend adding up
-to the scalar; `spread` against the moment recursions as literal loops, and (real charts)
-its reset count against survival-curve sums `Σ P(T > n)`, `Σ (2n+1) P(T > n)`. §5b: uniform
+to the scalar; `remaining` against its recursion as literal loops, and (real charts) its
+reset count against the survival-curve sum $\sum_n P(T > n)$. §5b: uniform
 per-target grades equal the positional table goals exactly. The Rust port is held to the
 Python numbers by `tests/parity.rs` (goldens from `tools/rust_goldens.py`).

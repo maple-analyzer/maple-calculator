@@ -341,15 +341,9 @@ fn initial_policy(problem: &Problem) -> Policy {
     policy
 }
 
-/// Mean and standard deviation of what is left to pay, per column: each currency in
-/// `Chart::cost` order, then the reset count.
-pub struct Spread {
-    pub mean: HashMap<State, Vec<f64>>,
-    pub std: HashMap<State, Vec<f64>>,
-}
-
-/// `V = c + P V`, `M = (2 c V − c²) + P M`, `std = sqrt(M − V²)` (docs/strategy.md#spread).
-pub fn spread(problem: &Problem, policy: &Policy, prices: &[Vec<f64>]) -> Spread {
+/// Expected remaining spend from every state, per column: each currency in `Chart::cost`
+/// order, then the reset count. `V = c + P V` (docs/strategy.md#remaining-spend).
+pub fn remaining(problem: &Problem, policy: &Policy, prices: &[Vec<f64>]) -> HashMap<State, Vec<f64>> {
     let step: HashMap<State, Vec<f64>> = problem
         .shown
         .keys()
@@ -359,24 +353,15 @@ pub fn spread(problem: &Problem, policy: &Policy, prices: &[Vec<f64>]) -> Spread
             (s.clone(), c)
         })
         .collect();
-    let mean = solve_linear(problem, policy, &step);
-    let second_rhs = step
-        .iter()
-        .map(|(s, c)| (s.clone(), c.iter().zip(&mean[s]).map(|(c, v)| 2.0 * c * v - c * c).collect()))
-        .collect();
-    let second = solve_linear(problem, policy, &second_rhs);
-    let std = mean
-        .iter()
-        .map(|(s, v)| (s.clone(), v.iter().zip(&second[s]).map(|(v, m)| (m - v * v).max(0.0).sqrt()).collect()))
-        .collect();
-    Spread { mean, std }
+    solve_linear(problem, policy, &step)
 }
 
 pub struct Solution {
     pub policy: Policy,
     /// Meso-equivalent remaining cost of every state.
     pub value: HashMap<State, f64>,
-    pub spread: Spread,
+    /// Expected remaining spend per column, as `remaining` returns it.
+    pub remaining: HashMap<State, Vec<f64>>,
 }
 
 /// The cheapest policy by policy iteration; `None` if the targets cannot all be placed.
@@ -404,8 +389,8 @@ pub fn solve(problem: &Problem, prices: &[Vec<f64>], meso_values: &[f64]) -> Opt
             }
         }
         if !changed {
-            let spread = spread(problem, &policy, prices);
-            return Some(Solution { policy, value, spread });
+            let remaining = remaining(problem, &policy, prices);
+            return Some(Solution { policy, value, remaining });
         }
     }
 }

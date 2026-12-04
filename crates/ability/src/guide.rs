@@ -176,11 +176,7 @@ impl Session {
     }
 
     pub fn mean(&self, s: &State) -> &[f64] {
-        &self.solution.spread.mean[s]
-    }
-
-    pub fn std(&self, s: &State) -> &[f64] {
-        &self.solution.spread.std[s]
+        &self.solution.remaining[s]
     }
 
     /// Target positions that can show on `line` at a grade that counts, among `allowed`.
@@ -194,12 +190,7 @@ impl Session {
     }
 }
 
-/// Per-state values, for the parity test: state -> (value, mean, std).
-pub fn state_table(session: &Session) -> HashMap<State, (f64, Vec<f64>, Vec<f64>)> {
-    session
-        .problem
-        .states
-        .iter()
-        .map(|s| (s.clone(), (session.solution.value[s], session.mean(s).to_vec(), session.std(s).to_vec())))
-        .collect()
+/// Per-state values, for the parity test: state -> (value, mean).
+pub fn state_table(session: &Session) -> HashMap<State, (f64, Vec<f64>)> {
+    session.problem.states.iter().map(|s| (s.clone(), (session.solution.value[s], session.mean(s).to_vec()))).collect()
 }
