@@ -6,6 +6,9 @@
 //! lock set from those. The best policy solves a Bellman equation over the few dozen states,
 //! found by policy iteration: evaluate a policy with one linear solve, improve it greedily,
 //! repeat.
+//!
+//! The identical-result reroll (A2) is modelled with every lock state entered on an empty
+//! board (docs/strategy.md#the-identical-result-reroll-a2).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -80,71 +83,94 @@ pub fn placeable(chart: &Chart, line: usize, option: usize, mask: &[f64]) -> boo
     chart.line_grade[&line].iter().zip(mask).zip(&chart.option[option]).map(|((w, m), q)| w * m * q).sum::<f64>() > 0.0
 }
 
-/// P(the free lines show exactly these target hits) for one reset from `state`.
+/// One reset from a state, cell by cell: entry `k` is board `board[k]` (numbered from 0; a
+/// board is the free lines' option types as a tuple) showing outcome `outcome[k]` (an index
+/// into the state's `Problem::shown` row) with probability `mass[k]`.
+pub struct Boards {
+    pub board: Vec<usize>,
+    pub outcome: Vec<usize>,
+    pub mass: Vec<f64>,
+}
+
+/// P(board, hit set) for one reset from `state`.
 ///
 /// Free lines resolve in line order, each excluding the locked options and every option an
 /// earlier free line drew, renormalised at the drawing line's grade (docs/domain.md §3).
-pub fn roll_outcomes(chart: &Chart, accept: &Accept, targets: &[usize], state: &State) -> Vec<(State, f64)> {
+pub fn roll_cells(chart: &Chart, accept: &Accept, targets: &[usize], state: &State) -> Vec<((Vec<usize>, State), f64)> {
     let locked: Vec<usize> = state.hits().iter().map(|&(_, t)| targets[t]).collect();
     let free: Vec<usize> = chart.lines().into_iter().filter(|l| state.on_line(*l).is_none()).collect();
-    let mut out: HashMap<State, f64> = HashMap::new();
+    let mut out: HashMap<(Vec<usize>, State), f64> = HashMap::new();
+    let n_locked = locked.len();
     let mut excluded = locked;
     let mut hits = Vec::new();
-    walk(chart, accept, targets, &free, &mut excluded, 1.0, &mut hits, &mut out);
-    let mut out: Vec<(State, f64)> = out.into_iter().collect();
+    let mut walker = Walk { chart, accept, targets, n_locked, out: &mut out };
+    walker.walk(&free, &mut excluded, 1.0, &mut hits);
+    let mut out: Vec<((Vec<usize>, State), f64)> = out.into_iter().collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
 
-#[allow(clippy::too_many_arguments)]
-fn walk(
-    chart: &Chart,
-    accept: &Accept,
-    targets: &[usize],
-    free: &[usize],
-    excluded: &mut Vec<usize>,
-    prob: f64,
-    hits: &mut Vec<Hit>,
-    out: &mut HashMap<State, f64>,
-) {
-    let Some((&line, rest)) = free.split_first() else {
-        *out.entry(State::new(hits.iter().copied())).or_default() += prob;
-        return;
-    };
-    let n_grade = chart.grades.len();
-    let grade = &chart.line_grade[&line];
-    // what is left to draw from at each grade once the excluded options are gone
-    let den: Vec<f64> = (0..n_grade).map(|g| 1.0 - excluded.iter().map(|&e| chart.option[e][g]).sum::<f64>()).collect();
-    for o in 0..chart.keys.len() {
-        if excluded.contains(&o) {
-            continue;
-        }
-        let target = targets.iter().position(|&x| x == o);
-        let (mut hit, mut miss) = (0.0, 0.0);
-        for g in 0..n_grade {
-            if den[g] <= 0.0 {
+/// P(the free lines show exactly these target hits) for one reset from `state`.
+pub fn roll_outcomes(chart: &Chart, accept: &Accept, targets: &[usize], state: &State) -> Vec<(State, f64)> {
+    let mut out: BTreeMap<State, f64> = BTreeMap::new();
+    for ((_, hits), p) in roll_cells(chart, accept, targets, state) {
+        *out.entry(hits).or_default() += p;
+    }
+    out.into_iter().collect()
+}
+
+struct Walk<'a> {
+    chart: &'a Chart,
+    accept: &'a Accept,
+    targets: &'a [usize],
+    n_locked: usize,
+    out: &'a mut HashMap<(Vec<usize>, State), f64>,
+}
+
+impl Walk<'_> {
+    fn walk(&mut self, free: &[usize], excluded: &mut Vec<usize>, prob: f64, hits: &mut Vec<Hit>) {
+        let chart = self.chart;
+        let Some((&line, rest)) = free.split_first() else {
+            let key = (excluded[self.n_locked..].to_vec(), State::new(hits.iter().copied()));
+            *self.out.entry(key).or_default() += prob;
+            return;
+        };
+        let n_grade = chart.grades.len();
+        let grade = &chart.line_grade[&line];
+        // what is left to draw from at each grade once the excluded options are gone
+        let den: Vec<f64> =
+            (0..n_grade).map(|g| 1.0 - excluded.iter().map(|&e| chart.option[e][g]).sum::<f64>()).collect();
+        for (o, weights) in chart.option.iter().enumerate() {
+            if excluded.contains(&o) {
                 continue;
             }
-            let p = grade[g] * chart.option[o][g] / den[g];
-            match target {
-                Some(t) => {
-                    let counts = accept[&line][t][g];
-                    hit += p * counts;
-                    miss += p * (1.0 - counts);
+            let target = self.targets.iter().position(|&x| x == o);
+            let (mut hit, mut miss) = (0.0, 0.0);
+            for g in 0..n_grade {
+                if den[g] <= 0.0 {
+                    continue;
                 }
-                None => miss += p,
+                let p = grade[g] * weights[g] / den[g];
+                match target {
+                    Some(t) => {
+                        let counts = self.accept[&line][t][g];
+                        hit += p * counts;
+                        miss += p * (1.0 - counts);
+                    }
+                    None => miss += p,
+                }
             }
+            excluded.push(o);
+            if hit > 0.0 {
+                hits.push((line, target.expect("only a target can hit")));
+                self.walk(rest, excluded, prob * hit, hits);
+                hits.pop();
+            }
+            if miss > 0.0 {
+                self.walk(rest, excluded, prob * miss, hits);
+            }
+            excluded.pop();
         }
-        excluded.push(o);
-        if hit > 0.0 {
-            hits.push((line, target.expect("only a target can hit")));
-            walk(chart, accept, targets, rest, excluded, prob * hit, hits, out);
-            hits.pop();
-        }
-        if miss > 0.0 {
-            walk(chart, accept, targets, rest, excluded, prob * miss, hits, out);
-        }
-        excluded.pop();
     }
 }
 
@@ -194,6 +220,8 @@ pub struct Problem {
     pub states: Vec<State>,
     /// Non-terminal state -> (locks ∪ hits, P).
     pub shown: HashMap<State, Vec<(State, f64)>>,
+    /// Non-terminal state -> its reset cell by cell, for A2.
+    pub boards: HashMap<State, Boards>,
 }
 
 impl Problem {
@@ -215,13 +243,30 @@ impl Problem {
             }
         }
         let mut shown = HashMap::new();
+        let mut boards = HashMap::new();
         for s in &states {
             if s.len() < targets.len() {
-                let dist = roll_outcomes(&chart, &accept, &targets, s);
-                shown.insert(s.clone(), dist.into_iter().map(|(hits, p)| (s.union(&hits), p)).collect());
+                let cells = roll_cells(&chart, &accept, &targets, s);
+                let mut board_ids: HashMap<&[usize], usize> = HashMap::new();
+                let mut outcome_ids: HashMap<&State, usize> = HashMap::new();
+                let mut row: Vec<(State, f64)> = Vec::new();
+                let mut entry = Boards { board: Vec::new(), outcome: Vec::new(), mass: Vec::new() };
+                for ((board, hits), p) in &cells {
+                    let next_board = board_ids.len();
+                    entry.board.push(*board_ids.entry(board.as_slice()).or_insert(next_board));
+                    let j = *outcome_ids.entry(hits).or_insert_with(|| {
+                        row.push((s.union(hits), 0.0));
+                        row.len() - 1
+                    });
+                    row[j].1 += p;
+                    entry.outcome.push(j);
+                    entry.mass.push(*p);
+                }
+                shown.insert(s.clone(), row);
+                boards.insert(s.clone(), entry);
             }
         }
-        Self { chart, accept, targets, lockable_lines, states, shown }
+        Self { chart, accept, targets, lockable_lines, states, shown, boards }
     }
 
     pub fn terminal(&self, s: &State) -> bool {
@@ -262,6 +307,9 @@ pub type Policy = HashMap<State, HashMap<State, State>>;
 /// Relative margin a new choice must beat to replace the current one.
 const TIE: f64 = 1e-12;
 
+/// Policy iteration settles in a handful of rounds; more means it cycles.
+const MAX_ROUNDS: usize = 100;
+
 /// Solve `A X = B` by Gaussian elimination with partial pivoting; `B` has one row per unknown.
 fn solve_dense(mut a: Vec<Vec<f64>>, mut b: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
     let n = a.len();
@@ -292,22 +340,66 @@ fn solve_dense(mut a: Vec<Vec<f64>>, mut b: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
     b
 }
 
-/// `V = c + P V` over every non-terminal state; terminal states cost nothing.
+fn ratio(num: f64, den: f64) -> f64 {
+    if den == 0.0 { 0.0 } else { num / den }
+}
+
+/// Resets spent in `s` before the lock set changes, and P(each next lock set), with `s`
+/// entered on an empty board (`_lock_chain` in `ability/strategy.py`).
+fn lock_chain(problem: &Problem, policy: &Policy, s: &State) -> (f64, Vec<(State, f64)>) {
+    let outcomes = &problem.shown[s];
+    let next: Vec<&State> = outcomes.iter().map(|(shown, _)| &policy[s][shown]).collect();
+    let stays: Vec<bool> = next.iter().map(|n| *n == s).collect();
+    let cells = &problem.boards[s];
+    let n_board = cells.board.iter().max().map_or(0, |b| b + 1);
+    let (mut total, mut stay) = (vec![0.0; n_board], vec![0.0; n_board]);
+    for ((&b, &j), &m) in cells.board.iter().zip(&cells.outcome).zip(&cells.mass) {
+        total[b] += m;
+        if stays[j] {
+            stay[b] += m;
+        }
+    }
+    let (mut rate, mut held) = (0.0, 0.0);
+    for b in 0..n_board {
+        let leave = total[b] - stay[b];
+        rate += ratio(leave * (1.0 - total[b]), 1.0 - leave);
+        held += ratio(stay[b] * (1.0 - total[b]), 1.0 - leave);
+    }
+    assert!(rate > 0.0, "the policy never leaves {s:?}");
+    let mut weight = vec![0.0; outcomes.len()];
+    for ((&b, &j), &m) in cells.board.iter().zip(&cells.outcome).zip(&cells.mass) {
+        if !stays[j] {
+            weight[j] += ratio(1.0 - total[b], 1.0 - (total[b] - stay[b])) * m / rate;
+        }
+    }
+    let moves = next
+        .iter()
+        .zip(&weight)
+        .zip(&stays)
+        .filter(|(_, stay)| !**stay)
+        .map(|((n, w), _)| ((*n).clone(), *w))
+        .collect();
+    (1.0 + held / rate, moves)
+}
+
+/// `V = n c + Q V` over every non-terminal state, with `n` and `Q` from `lock_chain`;
+/// terminal states cost nothing.
 fn solve_linear(problem: &Problem, policy: &Policy, costs: &HashMap<State, Vec<f64>>) -> HashMap<State, Vec<f64>> {
     let live: Vec<&State> = problem.states.iter().filter(|s| !problem.terminal(s)).collect();
     let index: HashMap<&State, usize> = live.iter().enumerate().map(|(i, s)| (*s, i)).collect();
     let n = live.len();
     let mut step = vec![vec![0.0; n]; n];
+    let mut rhs = Vec::with_capacity(n);
     for (i, s) in live.iter().enumerate() {
         step[i][i] = 1.0;
-        for (shown, p) in &problem.shown[*s] {
-            let next = &policy[*s][shown];
+        let (rolls, moves) = lock_chain(problem, policy, s);
+        for (next, p) in &moves {
             if let Some(&j) = index.get(next) {
                 step[i][j] -= p;
             }
         }
+        rhs.push(costs[*s].iter().map(|c| rolls * c).collect());
     }
-    let rhs = live.iter().map(|s| costs[*s].clone()).collect();
     let solved = solve_dense(step, rhs);
     let width = solved.first().map_or(0, Vec::len);
     let mut out: HashMap<State, Vec<f64>> =
@@ -342,7 +434,7 @@ fn initial_policy(problem: &Problem) -> Policy {
 }
 
 /// Expected remaining spend from every state, per column: each currency in `Chart::cost`
-/// order, then the reset count. `V = c + P V` (docs/strategy.md#remaining-spend).
+/// order, then the reset count, under A2 (docs/strategy.md#remaining-spend).
 pub fn remaining(problem: &Problem, policy: &Policy, prices: &[Vec<f64>]) -> HashMap<State, Vec<f64>> {
     let step: HashMap<State, Vec<f64>> = problem
         .shown
@@ -371,7 +463,7 @@ pub fn solve(problem: &Problem, prices: &[Vec<f64>], meso_values: &[f64]) -> Opt
     }
     let scalar: Vec<f64> = prices.iter().map(|row| row.iter().zip(meso_values).map(|(p, m)| p * m).sum()).collect();
     let mut policy = initial_policy(problem);
-    loop {
+    for _ in 0..MAX_ROUNDS {
         let value = evaluate(problem, &policy, &scalar);
         let mut changed = false;
         for (s, outcomes) in &problem.shown {
@@ -393,4 +485,5 @@ pub fn solve(problem: &Problem, prices: &[Vec<f64>], meso_values: &[f64]) -> Opt
             return Some(Solution { policy, value, remaining });
         }
     }
+    panic!("policy iteration did not settle in {MAX_ROUNDS} rounds");
 }

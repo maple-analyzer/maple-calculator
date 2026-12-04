@@ -424,9 +424,9 @@ def remaining(
 ) -> dict[State, dict[str, float]]:
     """Expected remaining spend from every state, per currency, plus `RESETS` resets.
 
-    With `c` one reset's price in a state (1 for the reset count), the mean solves
-    `V = c + P V` (docs/strategy.md#remaining-spend). The policy must be proper
-    everywhere, as `solve`'s is.
+    With `c` one reset's price in a state (1 for the reset count), each column solves the
+    same lock chain as the value (docs/strategy.md#remaining-spend). The policy must be
+    proper everywhere, as `solve`'s is.
     """
     columns = [*next(iter(prices.values())), RESETS]
     step = {
