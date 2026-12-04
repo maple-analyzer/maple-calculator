@@ -20,7 +20,7 @@ use crossterm::terminal::{self, Clear, ClearType};
 use crossterm::{execute, queue};
 
 use crate::table::width;
-use crate::theme::{LABEL, MAUVE, NOTE, ROSEWATER, SUBTEXT0, Style, TEXT, VALUE, paint};
+use crate::theme::{MAUVE, NOTE, ROSEWATER, SUBTEXT0, Style, TEXT, VALUE, paint};
 
 const QMARK: &str = "›";
 const POINTER: &str = "»";
@@ -153,10 +153,6 @@ fn question_line(message: &str) -> String {
     format!("{} {}", paint(QMARK, Style::bold(MAUVE)), paint(message, Style::bold(TEXT)))
 }
 
-fn answered_line(message: &str, answer: &str) -> String {
-    format!("{} {} {}", paint(QMARK, Style::bold(MAUVE)), paint(message, LABEL), paint(answer, VALUE))
-}
-
 /// Terminal rows a prompt may use for its items.
 fn room() -> usize {
     let rows = terminal::size().map(|(_, rows)| rows as usize).unwrap_or(24);
@@ -185,21 +181,24 @@ fn scroll_marks(offset: usize, visible: usize, total: usize) -> (Option<String>,
     (above, below)
 }
 
+/// The pointer after j/k (or the arrows), wrapping around `len` items; `None` for other keys.
+fn moved(code: KeyCode, pointed: usize, len: usize) -> Option<usize> {
+    match code {
+        KeyCode::Char('j') | KeyCode::Down => Some((pointed + 1) % len),
+        KeyCode::Char('k') | KeyCode::Up => Some((pointed + len - 1) % len),
+        _ => None,
+    }
+}
+
 fn back_hint(back: bool) -> &'static str {
     if back { " · h 이전" } else { "" }
 }
 
 /// One list question. Returns the chosen value, or `Back` on h when `back` is allowed.
 ///
-/// `default` preselects that index. `erase` leaves no answered line behind.
+/// `default` preselects that index. The block leaves no answered line behind.
 /// l also answers (the forward twin of h) but only Enter is advertised.
-pub fn select<T: Clone>(
-    message: &str,
-    options: &[(String, T)],
-    default: usize,
-    erase: bool,
-    back: bool,
-) -> io::Result<Answer<T>> {
+pub fn select<T: Clone>(message: &str, options: &[(String, T)], default: usize, back: bool) -> io::Result<Answer<T>> {
     let mut out = io::stdout();
     let _raw = RawMode::enter()?;
     queue!(out, Hide)?;
@@ -223,14 +222,15 @@ pub fn select<T: Clone>(
         lines.extend(below);
         block.draw(&mut out, &lines)?;
 
-        match block.next_key(&mut out)?.code {
-            KeyCode::Char('j') | KeyCode::Down => pointed = (pointed + 1) % options.len(),
-            KeyCode::Char('k') | KeyCode::Up => {
-                pointed = (pointed + options.len() - 1) % options.len();
-            }
+        let code = block.next_key(&mut out)?.code;
+        if let Some(next) = moved(code, pointed, options.len()) {
+            pointed = next;
+            continue;
+        }
+        match code {
             KeyCode::Enter | KeyCode::Char('l') => {
-                let (label, value) = &options[pointed];
-                block.finish(&mut out, (!erase).then(|| answered_line(message, label)))?;
+                let (_, value) = &options[pointed];
+                block.finish(&mut out, None)?;
                 return Ok(Answer::Value(value.clone()));
             }
             KeyCode::Char('h') | KeyCode::Left | KeyCode::Esc if back => {
@@ -283,11 +283,12 @@ pub fn multi_select<T: Clone>(
         }
         block.draw(&mut out, &lines)?;
 
-        match block.next_key(&mut out)?.code {
-            KeyCode::Char('j') | KeyCode::Down => pointed = (pointed + 1) % options.len(),
-            KeyCode::Char('k') | KeyCode::Up => {
-                pointed = (pointed + options.len() - 1) % options.len();
-            }
+        let code = block.next_key(&mut out)?.code;
+        if let Some(next) = moved(code, pointed, options.len()) {
+            pointed = next;
+            continue;
+        }
+        match code {
             KeyCode::Char(' ') => {
                 if let Some(at) = picked.iter().position(|&i| i == pointed) {
                     picked.remove(at);
@@ -345,11 +346,12 @@ pub fn select_blocks<T: Clone>(message: &str, blocks: &[(Vec<String>, T)], defau
         lines.extend(below);
         block.draw(&mut out, &lines)?;
 
-        match block.next_key(&mut out)?.code {
-            KeyCode::Char('j') | KeyCode::Down => pointed = (pointed + 1) % blocks.len(),
-            KeyCode::Char('k') | KeyCode::Up => {
-                pointed = (pointed + blocks.len() - 1) % blocks.len();
-            }
+        let code = block.next_key(&mut out)?.code;
+        if let Some(next) = moved(code, pointed, blocks.len()) {
+            pointed = next;
+            continue;
+        }
+        match code {
             KeyCode::Enter | KeyCode::Char('l') => {
                 block.finish(&mut out, None)?;
                 return Ok(Answer::Value(blocks[pointed].1.clone()));
@@ -364,10 +366,9 @@ pub fn select_blocks<T: Clone>(message: &str, blocks: &[(Vec<String>, T)], defau
 }
 
 /// One typed integer in 0..=`max`, prefilled with `default`. Returns it, or `Back` on Esc.
-/// The answered line shows the number followed by `unit` (e.g. "장").
 /// Only digits can be typed, so Enter on an empty field simply does nothing. The first digit
 /// typed replaces the prefill, and the text is kept without leading zeros (0 then 5 gives 5).
-pub fn number(message: &str, default: usize, max: usize, unit: &str, erase: bool) -> io::Result<Answer<usize>> {
+pub fn number(message: &str, default: usize, max: usize) -> io::Result<Answer<usize>> {
     let mut out = io::stdout();
     let _raw = RawMode::enter()?;
     let mut text = default.to_string();
@@ -394,7 +395,7 @@ pub fn number(message: &str, default: usize, max: usize, unit: &str, erase: bool
             }
             KeyCode::Enter => {
                 if let Ok(value) = text.parse() {
-                    block.finish(&mut out, (!erase).then(|| answered_line(message, &format!("{text}{unit}"))))?;
+                    block.finish(&mut out, None)?;
                     return Ok(Answer::Value(value));
                 }
             }

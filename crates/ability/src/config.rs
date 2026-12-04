@@ -56,11 +56,6 @@ pub const CURRENCY_NAMES: [(&str, &str); 2] = [("fame", "명성치"), ("meso", "
 /// cost can be a few thousand fame.
 pub const UNITS: [(&str, &str, i32, usize); 2] = [("fame", "만", 4, 1), ("meso", "억", 8, 2)];
 
-/// The default meso value of one unit of `currency`.
-pub fn config_rate(currency: &str) -> f64 {
-    lookup(&MESO_VALUE, currency)
-}
-
 /// The value paired with `key` in one of the tables above.
 pub fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> T {
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v).unwrap_or_else(|| panic!("no entry for {key:?}"))

@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from ability import strategy as st
-from ability.chart import Chart, load_chart, reset_types
+from ability.chart import Chart, load_chart, reset_types, table_chart
 from ability.config import (
     ABILITY_GRADE,
     DATA,
@@ -35,7 +35,6 @@ from ability.config import (
     GOALS,
     MESO_VALUE,
     ROOT,
-    TABLES,
     TARGET_OPTIONS,
 )
 from ability.pricing import price_table, to_meso
@@ -508,7 +507,7 @@ def main() -> None:
         for t in probes:
             p_a, p_b, p_c = brute(chart, t, accepted)
             worst = max(worst, abs(p_a(locked) - va[t]), abs(p_b() - vb[t]))
-            for lk, free in permutations(chart.other_lines, 2):
+            for free in chart.other_lines:
                 vc = stage_two(chart, [locked[0]], free, accepted=accepted)
                 worst = max(worst, abs(p_c([locked[0]], free) - vc[t]))
         check(
@@ -693,9 +692,7 @@ def main() -> None:
                 recursion = max(
                     recursion, lock_residual(problem, sol.policy, price, column)
                 )
-            plain = st.solve(
-                st.build(chart, accept, targets, reroll=False), prices, MESO_VALUE
-            )
+            plain = st.solve(replace(problem, boards=None), prices, MESO_VALUE)
             again = st.evaluate(problem, plain.policy, prices, MESO_VALUE).start
             beats_plain &= sol.start <= again * (1 + TIE_CHECK)
             scalar = to_meso(sol.spend[st.EMPTY], MESO_VALUE)
@@ -801,7 +798,7 @@ def main() -> None:
         if len(sets) != 1 or len(next(iter(sets))) != 1:
             continue  # lines differ, or accept several grades: no per-target twin
         grade = next(iter(sets))[0]
-        chart = load_chart(ABILITY_GRADE, TABLES[goal])
+        chart = table_chart(goal)
         prices = price_table(chart, event=True)
         for keys in COMBOS:
             targets = tuple(chart.index_of(keys))

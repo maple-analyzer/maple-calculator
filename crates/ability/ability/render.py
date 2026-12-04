@@ -49,9 +49,9 @@ def format_amount(amount: float, currency: str, compact: bool) -> str:
     return f"{round_up(amount / 10**power, decimals):,}{unit}"
 
 
-def format_spend(spend: dict[str, float], compact: bool = True, sign: str = "") -> str:
+def format_spend(spend: dict[str, float], compact: bool = True) -> str:
     """Every currency of one amount, joined as `fame/meso`."""
-    return "/".join(sign + format_amount(v, cur, compact) for cur, v in spend.items())
+    return "/".join(format_amount(v, cur, compact) for cur, v in spend.items())
 
 
 def expected(prices: dict[str, float], rolls: float, compact: bool) -> str:
@@ -72,13 +72,6 @@ def section_title(goal: str, reset_type: str) -> str:
     return f"{goal_name(goal)} · {RESET_TYPE_NAMES[reset_type]}"
 
 
-def lock_text(state, names: list[str], empty: str) -> str:
-    """A lock set as `2번 줄 보공, 3번 줄 …`, in line order."""
-    if not state:
-        return empty
-    return ", ".join(f"{line}번 줄 {names[t]}" for line, t in sorted(state))
-
-
 # --- table.md and the README block -------------------------------------------------------
 
 
@@ -97,7 +90,6 @@ class ComboRow:
     """One README 옵션 조합 row: the optimum vs the cheapest fixed order, or `None`."""
 
     goal: str
-    reset_type: str
     names: list[str]
     optimal: dict[str, float] | None
     fixed_order: dict[str, float] | None

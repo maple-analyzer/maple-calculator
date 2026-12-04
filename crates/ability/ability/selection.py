@@ -58,10 +58,10 @@ def load_combinations(path: Path = SELECTION) -> Selection:
     return rows
 
 
-def labels(chart: Chart, selection: Selection | None = None) -> dict[int, str]:
+def labels(chart: Chart, selection: Selection) -> dict[int, str]:
     """Display label per option index: the curated label if selected, else `option_ko`."""
     out = dict(enumerate(chart.names))
-    for label, keys in load_selection() if selection is None else selection:
+    for label, keys in selection:
         for i in chart.index_of(keys):
             out[i] = label
     return out

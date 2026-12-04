@@ -70,7 +70,6 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
     };
     let mut forward = true; // which way a skipped grade question moves
     let mut message: Option<String> = None;
-    let mut session: Option<Session> = None;
     loop {
         if step >= EVENT_STEP {
             // every grade known: put the goal in its final order (Goal::ordered), so the box
@@ -133,7 +132,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             let options: Vec<(String, &'static str)> = offered.iter().map(|g| (grade_text(g), *g)).collect();
             let default = chosen[i].and_then(|m| offered.iter().position(|g| *g == m)).unwrap_or(0);
             let question = format!("{}: 등급은?", chart.names[targets[i]]);
-            match prompt::select(&question, &options, default, true, true)? {
+            match prompt::select(&question, &options, default, true)? {
                 Answer::Value(grade) => {
                     chosen[i] = Some(grade);
                     step = next_step(step, count);
@@ -153,7 +152,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             ]);
             let options: Vec<(String, bool)> = labels.into_iter().zip([true, false]).collect();
             let default = usize::from(event == Some(false));
-            match prompt::select("반값 이벤트 기간인가요?", &options, default, true, true)? {
+            match prompt::select("반값 이벤트 기간인가요?", &options, default, true)? {
                 Answer::Back => {
                     step = count;
                     forward = false;
@@ -162,9 +161,9 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                     event = Some(on);
                     if guide::rate_currencies(goal_of(&targets, &chosen, on, &[]).reset_type()).is_empty() {
                         rates.clear();
-                        step = finish(chart, &targets, &chosen, on, &rates, &mut message, &mut session);
-                        if step == DONE {
-                            break;
+                        match finish(chart, &targets, &chosen, on, &rates) {
+                            Ok(session) => return Ok(session),
+                            Err(back) => (step, message) = (back, Some(UNSOLVABLE.into())),
                         }
                     } else {
                         step = RATE_STEP;
@@ -185,7 +184,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                     config::lookup(&CURRENCY_NAMES, currency),
                     config::lookup(&CURRENCY_NAMES, Chart::base_currency())
                 );
-                match prompt::number(&question, current.round() as usize, MAX_RATE, "만", true)? {
+                match prompt::number(&question, current.round() as usize, MAX_RATE)? {
                     Answer::Value(value) => answers.push((currency, value as f64)),
                     Answer::Back => {
                         backed = true;
@@ -198,35 +197,27 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                 continue;
             }
             rates = answers;
-            step = finish(chart, &targets, &chosen, on, &rates, &mut message, &mut session);
-            if step == DONE {
-                break;
+            match finish(chart, &targets, &chosen, on, &rates) {
+                Ok(session) => return Ok(session),
+                Err(back) => (step, message) = (back, Some(UNSOLVABLE.into())),
             }
         }
     }
-    Ok(session.expect("set by finish"))
 }
 
-/// `step` value meaning the goal is solvable and setup is over.
-const DONE: usize = usize::MAX - 2;
+const UNSOLVABLE: &str = "이 등급 조합으로는 세 옵션을 한 어빌리티에 모두 띄울 수 없어요. 다시 골라 주세요.";
 
-/// Solve the goal: `DONE` with the session stored, or, if it cannot be completed, the step
-/// to go back to with a notice.
+/// Solve the goal (already in its final order, see the top of `setup`'s loop), or, if it
+/// cannot be completed, the step to go back to.
 fn finish(
     chart: &Chart,
     targets: &[usize],
     chosen: &[Option<&'static str>],
     event: bool,
     rates: &[(&'static str, f64)],
-    message: &mut Option<String>,
-    session: &mut Option<Session>,
-) -> usize {
-    *session = Session::new(goal_of(targets, chosen, event, rates).ordered(chart));
-    if session.is_some() {
-        return DONE;
-    }
-    *message = Some("이 등급 조합으로는 세 옵션을 한 어빌리티에 모두 띄울 수 없어요. 다시 골라 주세요.".into());
-    usize::from(targets.iter().any(|&o| guide::grade_choices(chart, o).len() > 1))
+) -> Result<Session, usize> {
+    Session::new(goal_of(targets, chosen, event, rates))
+        .ok_or_else(|| usize::from(targets.iter().any(|&o| guide::grade_choices(chart, o).len() > 1)))
 }
 
 fn next_step(step: usize, count: usize) -> usize {
@@ -267,7 +258,7 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
         let options = target_options(session, NOT_LOCKED, session.fitting(line, |t| !picks.contains(&Some(t))));
         let earlier = current.and_then(|s| s.on_line(line));
         let default = options.iter().position(|(_, t)| *t == earlier).unwrap_or(0);
-        match prompt::select(&format!("{line}번 줄에 잠근 옵션은?"), &options, default, true, true)? {
+        match prompt::select(&format!("{line}번 줄에 잠근 옵션은?"), &options, default, true)? {
             Answer::Value(t) => picks.push(t),
             Answer::Back if picks.is_empty() => return Ok(None),
             Answer::Back => {
@@ -305,7 +296,7 @@ fn report(session: &Session, s: &State) -> io::Result<()> {
     print_lines(summary(session, s));
     println!();
     if let Some(text) = display::release_notice(session, s) {
-        println!("{}", paint(&text, Style::bold(PEACH)));
+        notice(&Some(text));
         println!();
     }
     print_lines(single_hit_table(session, s));
@@ -354,7 +345,7 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             let line = free[picks.len()];
             let fitting = session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t)));
             let options = target_options(session, "목표 옵션이 아님 (또는 등급이 다름)", fitting);
-            match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, 0, true, true)? {
+            match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, 0, true)? {
                 Answer::Value(t) => picks.push(t),
                 Answer::Back if picks.is_empty() => return Ok(Step::Back),
                 Answer::Back => {
@@ -417,7 +408,7 @@ fn session_loop() -> io::Result<()> {
                 ("목표 다시 설정".to_string(), Next::Setup),
                 ("종료".to_string(), Next::Quit),
             ]);
-            let Answer::Value(next) = prompt::select("다음", &menu, 0, true, false)? else {
+            let Answer::Value(next) = prompt::select("다음", &menu, 0, false)? else {
                 continue; // h is disabled here
             };
             match next {

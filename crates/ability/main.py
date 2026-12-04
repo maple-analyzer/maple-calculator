@@ -51,7 +51,6 @@ def combo_rows(selection) -> list[ComboRow]:
         rows.append(
             ComboRow(
                 goal,
-                chart.reset_type,
                 [names[o] for o in targets],
                 None if sol is None else sol.spend[st.EMPTY],
                 None if plan is None else plan[1].spend[st.EMPTY],

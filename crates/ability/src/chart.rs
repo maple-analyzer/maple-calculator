@@ -65,12 +65,11 @@ impl Chart {
         assert!(!line_grade.is_empty(), "no line_grade_probability rows for {reset_type:?}, {ability_grade:?}");
 
         let (cost_header, cost_rows) = data::read("reset_cost.csv");
-        let rows: Vec<_> = cost_rows
+        let mut by_count: Vec<_> = cost_rows
             .iter()
             .filter(|r| field(r, "reset_type") == reset_type && field(r, "ability_grade") == ability_grade)
             .collect();
-        assert!(!rows.is_empty(), "no reset_cost rows for {reset_type:?}, {ability_grade:?}");
-        let mut by_count = rows.clone();
+        assert!(!by_count.is_empty(), "no reset_cost rows for {reset_type:?}, {ability_grade:?}");
         by_count.sort_by_key(|r| field(r, "locked_count").parse::<usize>().expect("locked_count"));
         for (i, row) in by_count.iter().enumerate() {
             assert_eq!(field(row, "locked_count").parse::<usize>().ok(), Some(i), "locked counts must run 0, 1, ...");

@@ -4,8 +4,7 @@
 //! goals as the TUI builds them, with every state's meso-equivalent value and expected
 //! remaining spend (per currency, then the reset count) under the optimal policy.
 
-use ability::chart::Chart;
-use ability::guide::{Goal, Session, state_table};
+use ability::guide::{Goal, Session, option_chart, state_table};
 use ability::strategy::State;
 
 struct Golden {
@@ -32,7 +31,7 @@ fn parse_state(text: &str) -> State {
 
 #[test]
 fn matches_python() {
-    let chart = Chart::load("legendary", "normal");
+    let chart = option_chart();
     for case in CASES {
         let goal = Goal {
             targets: case.keys.iter().map(|k| chart.index_of(k)).collect(),

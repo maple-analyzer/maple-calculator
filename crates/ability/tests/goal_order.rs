@@ -20,7 +20,7 @@ fn ordered_goal_reads_top_grade_first_and_keeps_its_value() {
     let names: Vec<&str> = ordered.targets[1..].iter().map(|&o| chart.names[o].as_str()).collect();
     assert!(names.windows(2).all(|w| w[0] <= w[1]), "same grade sorts by name: {names:?}");
 
-    let start = State::new(std::iter::empty());
+    let start = State::empty();
     let before = Session::new(goal).expect("solvable").solution.value[&start];
     let after = Session::new(ordered).expect("solvable").solution.value[&start];
     assert!((before - after).abs() <= 1e-9 * before, "{before} vs {after}");

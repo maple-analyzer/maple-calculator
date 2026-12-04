@@ -88,25 +88,18 @@ fn round_with(value: f64, decimals: usize, direction: fn(f64) -> f64) -> f64 {
 
 /// The currency columns of a remaining-spend row, joined as `fame/meso`; the trailing reset count is
 /// left out.
-pub fn money(session: &Session, values: &[f64], sign: &str) -> String {
-    session
-        .chart()
-        .currencies()
-        .iter()
-        .zip(values)
-        .map(|(c, v)| format!("{sign}{}", amount(*v, c)))
-        .collect::<Vec<_>>()
-        .join("/")
+pub fn money(session: &Session, values: &[f64]) -> String {
+    session.chart().currencies().iter().zip(values).map(|(c, v)| amount(*v, c)).collect::<Vec<_>>().join("/")
 }
 
 /// Like `money`, each amount followed by its currency's name: "3,177.4만 명성치 / 123.91억 메소".
-pub fn money_named(session: &Session, values: &[f64], sign: &str) -> String {
+pub fn money_named(session: &Session, values: &[f64]) -> String {
     session
         .chart()
         .currencies()
         .iter()
         .zip(values)
-        .map(|(c, v)| format!("{sign}{} {}", amount(*v, c), config::lookup(&CURRENCY_NAMES, c)))
+        .map(|(c, v)| format!("{} {}", amount(*v, c), config::lookup(&CURRENCY_NAMES, c)))
         .collect::<Vec<_>>()
         .join(" / ")
 }
@@ -187,9 +180,14 @@ pub fn session_view(session: &Session) -> SetupView {
 }
 
 /// One cell per line: the locked target in its grade colour, or a dim dot.
+/// A target's name in its grade colour.
+fn target_cell(session: &Session, t: usize) -> Cell {
+    Cell::new(session.names[t].clone(), grade_style(session.goal.grades[t]))
+}
+
 fn board_cell(session: &Session, s: &State, line: usize) -> Cell {
     match s.on_line(line) {
-        Some(t) => Cell::new(session.names[t].clone(), grade_style(session.goal.grades[t])),
+        Some(t) => target_cell(session, t),
         None => Cell::new(EMPTY_LINE, NOTE),
     }
 }
@@ -218,7 +216,7 @@ pub fn progress_box(session: &Session, marks: &[(usize, Mark)], title: &str) -> 
                 _ => Cell::new(line.to_string(), LABEL),
             };
             let value = match mark {
-                Mark::Target(t) => Cell::new(session.names[t].clone(), grade_style(session.goal.grades[t])),
+                Mark::Target(t) => target_cell(session, t),
                 Mark::Nothing(text) => Cell::new(text, Style::plain(SUBTEXT0)),
                 Mark::Asking => Cell::new("?", Style::bold(MAUVE)),
                 Mark::Pending => Cell::new(EMPTY_LINE, NOTE),
@@ -301,8 +299,8 @@ pub fn release_notice(session: &Session, s: &State) -> Option<String> {
     let what = released(s, &best)?;
     Some(format!(
         "지금 상태는 잠가 두는 것보다 풀어 두는 게 나아요. 추천: {what} → 남은 비용 {} (그대로 두면 {})",
-        money_named(session, session.mean(&best), ""),
-        money_named(session, session.mean(s), ""),
+        money_named(session, session.mean(&best)),
+        money_named(session, session.mean(s)),
     ))
 }
 
@@ -321,15 +319,15 @@ pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
             Cell::new("목표 옵션 안 뜸", NOTE),
             Cell::new(percent(p), NUMBER),
             advice,
-            Cell::new(money(session, session.mean(&best), ""), NUMBER),
+            Cell::new(money(session, session.mean(&best)), NUMBER),
         ]);
     }
     rows.extend(session.single_hits(s).into_iter().map(|hit| {
         let (line, t) = hit.hit;
-        let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best), "") };
+        let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best)) };
         vec![
             Cell::new(format!("{line}번 줄"), LABEL),
-            Cell::new(session.names[t].clone(), grade_style(session.goal.grades[t])),
+            target_cell(session, t),
             Cell::new(percent(hit.p), NUMBER),
             advice(s, &hit),
             Cell::new(cost, NUMBER),

@@ -110,15 +110,6 @@ pub fn roll_cells(chart: &Chart, accept: &Accept, targets: &[usize], state: &Sta
     out
 }
 
-/// P(the free lines show exactly these target hits) for one reset from `state`.
-pub fn roll_outcomes(chart: &Chart, accept: &Accept, targets: &[usize], state: &State) -> Vec<(State, f64)> {
-    let mut out: BTreeMap<State, f64> = BTreeMap::new();
-    for ((_, hits), p) in roll_cells(chart, accept, targets, state) {
-        *out.entry(hits).or_default() += p;
-    }
-    out.into_iter().collect()
-}
-
 struct Walk<'a> {
     chart: &'a Chart,
     accept: &'a Accept,

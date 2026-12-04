@@ -13,29 +13,21 @@ const TITLE: Style = Style::bold(MAUVE);
 pub enum Justify {
     Left,
     Right,
-    Center,
 }
 
 #[derive(Debug, Clone)]
 pub struct Cell {
     pub text: String,
-    pub style: Option<Style>,
+    pub style: Style,
 }
 
 impl Cell {
     pub fn new(text: impl Into<String>, style: Style) -> Self {
-        Self { text: text.into(), style: Some(style) }
-    }
-
-    pub fn bare(text: impl Into<String>) -> Self {
-        Self { text: text.into(), style: None }
+        Self { text: text.into(), style }
     }
 
     fn painted(&self) -> String {
-        match self.style {
-            Some(style) => paint(&self.text, style),
-            None => self.text.clone(),
-        }
+        paint(&self.text, self.style)
     }
 }
 
@@ -48,7 +40,6 @@ fn pad(cell: &Cell, target: usize, justify: Justify) -> String {
     let (left, right) = match justify {
         Justify::Left => (0, gap),
         Justify::Right => (gap, 0),
-        Justify::Center => (gap / 2, gap - gap / 2),
     };
     format!("{}{}{}", " ".repeat(left), cell.painted(), " ".repeat(right))
 }

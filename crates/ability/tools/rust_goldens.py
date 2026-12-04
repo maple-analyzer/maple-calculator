@@ -9,6 +9,7 @@ currency, then the reset count) under the optimal policy, everywhere, as the TUI
 
 from __future__ import annotations
 
+from functools import cache
 from itertools import product
 
 from ability import strategy as st
@@ -43,15 +44,29 @@ def rust_list(items: tuple[str, ...]) -> str:
     return "[" + ", ".join(f'"{x}"' for x in items) + "]"
 
 
-def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | None:
+@cache
+def chart_of(reset_type: str):
+    return load_chart(ABILITY_GRADE, reset_type)
+
+
+@cache
+def problem_of(keys: tuple[str, ...], grades: tuple[str, ...]) -> st.Problem | None:
+    """The goal's problem, shared by both event flags (only the prices differ)."""
     top = sum(m == TARGET_GRADES[0] for m in grades)
-    chart = load_chart(ABILITY_GRADE, per_target_reset_type(top))
+    chart = chart_of(per_target_reset_type(top))
     targets = tuple(chart.index_of(keys))
     for o, m in zip(targets, grades):
         if chart.option[o, chart.grades.index(m)] == 0:
             return None  # the TUI never offers a grade the option cannot roll
+    return st.build(chart, st.exact_grades(chart, grades), targets)
+
+
+def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | None:
+    problem = problem_of(keys, grades)
+    if problem is None:
+        return None
+    chart = problem.chart
     prices = price_table(chart, event)
-    problem = st.build(chart, st.exact_grades(chart, grades), targets)
     sol = st.solve(problem, prices, MESO_VALUE)
     if sol is None:
         return None

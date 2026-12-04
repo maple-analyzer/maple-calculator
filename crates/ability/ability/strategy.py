@@ -45,7 +45,7 @@ def positional(masks: dict[int, np.ndarray], n_targets: int) -> Accept:
 
 def exact_grades(chart: Chart, grades: tuple[str, ...]) -> Accept:
     """Per-target goals: target `t` counts only at `grades[t]`, on any line."""
-    rows = np.array([[g == want for g in chart.grades] for want in grades], float)
+    rows = np.array([chart.grade_mask((want,)) for want in grades])
     return {line: rows.copy() for line in chart.lines}
 
 
@@ -253,7 +253,6 @@ Policy = dict[State, dict[State, State]]  # state -> shown -> next lock set
 class Solution:
     """Remaining expected cost per state under one policy, scalar and per currency."""
 
-    problem: Problem
     policy: Policy
     value: dict[State, float]  # meso-equivalent
     spend: dict[State, dict[str, float]]
@@ -381,7 +380,6 @@ def evaluate(
     )
     currencies = list(next(iter(prices.values())))
     return Solution(
-        problem,
         policy,
         {s: float(v[0]) for s, v in solved.items()},
         {s: dict(zip(currencies, map(float, v[1:]))) for s, v in solved.items()},

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crate::chart::Chart;
-use crate::config::{ABILITY_GRADE, MESO_VALUE, TARGET_GRADES, TARGET_OPTIONS, config_rate, per_target_reset_type};
+use crate::config::{ABILITY_GRADE, MESO_VALUE, TARGET_GRADES, TARGET_OPTIONS, per_target_reset_type};
 use crate::strategy::{self, Hit, Problem, Solution, State};
 
 /// What the player set up: target options, each one's grade, and the event.
@@ -60,11 +60,7 @@ pub fn rate_currencies(reset_type: &str) -> Vec<(&'static str, f64)> {
         return Vec::new(); // one currency: nothing to weigh against another
     }
     let base = Chart::base_currency();
-    MESO_VALUE
-        .iter()
-        .filter(|(c, _)| *c != base && chart.currencies().contains(c))
-        .map(|(c, _)| (*c, config_rate(c)))
-        .collect()
+    MESO_VALUE.iter().filter(|(c, _)| *c != base && chart.currencies().contains(c)).map(|(c, v)| (*c, *v)).collect()
 }
 
 /// One lock set the player could keep after an outcome.
@@ -103,13 +99,6 @@ impl Session {
         let problem = Problem::build(chart, accept, goal.targets.clone());
         let solution = strategy::solve(&problem, &prices, &meso)?;
         Some(Self { goal, problem, solution, names })
-    }
-
-    /// Meso value of one unit of `currency` in this session.
-    pub fn meso_value(&self, currency: &str) -> f64 {
-        let chart = self.chart();
-        let values = chart.meso_values(&self.goal.rates);
-        chart.currencies().iter().position(|c| *c == currency).map_or_else(|| config_rate(currency), |i| values[i])
     }
 
     pub fn chart(&self) -> &Chart {
@@ -182,11 +171,6 @@ impl Session {
     /// Target positions that can show on `line` at a grade that counts, among `allowed`.
     pub fn fitting(&self, line: usize, allowed: impl Fn(usize) -> bool) -> Vec<usize> {
         (0..self.goal.targets.len()).filter(|&t| allowed(t) && self.problem.fits(line, t)).collect()
-    }
-
-    /// Whether `s` is a state the solver knows (every lock fits its line).
-    pub fn known(&self, s: &State) -> bool {
-        self.solution.value.contains_key(s)
     }
 }
 
