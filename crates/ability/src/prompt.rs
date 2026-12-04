@@ -19,6 +19,7 @@ use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifier
 use crossterm::terminal::{self, Clear, ClearType};
 use crossterm::{execute, queue};
 
+use crate::table::width;
 use crate::theme::{LABEL, MAUVE, NOTE, ROSEWATER, SUBTEXT0, Style, TEXT, VALUE, paint};
 
 const QMARK: &str = "›";
@@ -77,9 +78,33 @@ fn next_key() -> io::Result<KeyEvent> {
     }
 }
 
+/// Terminal rows `line` takes once a line wider than the terminal wraps; 1 whenever it fits,
+/// so on a wide enough terminal every count below equals the number of lines.
+fn rows_of(line: &str, cols: usize) -> usize {
+    let mut plain = String::new();
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            // skip a CSI colour sequence: ESC [ parameters final-letter
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            plain.push(c);
+        }
+    }
+    width(&plain).div_ceil(cols.max(1)).max(1)
+}
+
+fn columns() -> usize {
+    terminal::size().map(|(cols, _)| cols as usize).unwrap_or(80)
+}
+
 /// Draws a block of lines in place, replacing whatever it drew last time.
 struct Block {
-    drawn: usize,
+    drawn: usize, // terminal rows, counting wrapped lines
 }
 
 impl Block {
@@ -100,7 +125,8 @@ impl Block {
         self.clear(out)?;
         // Raw mode does not turn '\n' into a carriage return, hence "\r\n".
         write!(out, "{}", lines.join("\r\n"))?;
-        self.drawn = lines.len();
+        let cols = columns();
+        self.drawn = lines.iter().map(|line| rows_of(line, cols)).sum();
         out.flush()
     }
 
@@ -290,11 +316,16 @@ pub fn select_blocks<T: Clone>(message: &str, blocks: &[(Vec<String>, T)], defau
     let _raw = RawMode::enter()?;
     queue!(out, Hide)?;
     let hint = "(j/k 이동 · Enter 선택 · h 이전)";
-    let height = blocks.iter().map(|(lines, _)| lines.len()).max().unwrap_or(1);
     let mut pointed = default.min(blocks.len().saturating_sub(1));
     let mut offset = 0;
     let mut block = Block::new();
     loop {
+        let cols = columns();
+        let height = blocks
+            .iter()
+            .map(|(lines, _)| lines.iter().map(|row| rows_of(&format!("   {row}"), cols)).sum::<usize>())
+            .max()
+            .unwrap_or(1);
         let visible = (room().saturating_sub(2) / height).clamp(1, blocks.len());
         offset = scroll(offset, pointed, visible);
         let (above, below) = scroll_marks(offset, visible, blocks.len());
