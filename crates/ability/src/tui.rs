@@ -99,10 +99,17 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             else {
                 continue;
             };
-            if new != targets {
-                chosen = vec![None; count];
-                targets = new;
-            }
+            // the same set in another order (a sorted goal coming back): keep its grades
+            let kept: Vec<Option<&'static str>> = new
+                .iter()
+                .map(|o| targets.iter().position(|t| t == o).and_then(|i| chosen.get(i).copied().flatten()))
+                .collect();
+            chosen = if new.len() == targets.len() && new.iter().all(|o| targets.contains(o)) {
+                kept
+            } else {
+                vec![None; count]
+            };
+            targets = new;
             chosen.resize(count, None);
             for (i, &o) in targets.iter().enumerate() {
                 if let [only] = guide::grade_choices(chart, o)[..] {
@@ -194,7 +201,8 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             }
         }
     }
-    Ok(Session::new(goal_of(&targets, &chosen, event.expect("asked"), &rates)).expect("checked by finish"))
+    let goal = goal_of(&targets, &chosen, event.expect("asked"), &rates).ordered(chart);
+    Ok(Session::new(goal).expect("checked by finish"))
 }
 
 /// `step` value meaning the goal is solvable and setup is over.

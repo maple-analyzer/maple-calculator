@@ -23,6 +23,17 @@ impl Goal {
     pub fn reset_type(&self) -> &'static str {
         per_target_reset_type(self.grades.iter().filter(|m| **m == TARGET_GRADES[0]).count())
     }
+
+    /// Targets in display order: top grade first (`TARGET_GRADES` order), then by name. The
+    /// value does not depend on target order; this only makes 유/레/유 read 레/유/유.
+    pub fn ordered(mut self, chart: &Chart) -> Self {
+        let rank = |g: &str| TARGET_GRADES.iter().position(|t| *t == g).unwrap_or(TARGET_GRADES.len());
+        let mut pairs: Vec<(usize, &'static str)> =
+            self.targets.iter().copied().zip(self.grades.iter().copied()).collect();
+        pairs.sort_by(|a, b| rank(a.1).cmp(&rank(b.1)).then_with(|| chart.names[a.0].cmp(&chart.names[b.0])));
+        (self.targets, self.grades) = pairs.into_iter().unzip();
+        self
+    }
 }
 
 /// The option chart, which every reset type shares; for listing targets before the reset

@@ -28,6 +28,9 @@ Follow `../jh` (the scroll-trace calculator):
   grade per target (레전드리 or 유니크, exact; asked only when the option rolls both,
   otherwise shown at once), then the event. The reset type follows from the grades
   ([strategy.md § per-target](strategy.md#per-target-reset-type-a-hardcoded-exception)).
+  Once setup is done the goal is reordered top grade first, then by option name
+  (`Goal::ordered`; 유/레/유 reads 레/유/유, user decision 2026-12-04); the value does not
+  depend on target order.
   When that reset charges two currencies (`advanced`), the exchange rate the ranking uses is
   asked last: "명성치 1만을 몇 만 메소로" (default 500, `MESO_VALUE`), shown in the goal box
   as 추천 기준 환산.
