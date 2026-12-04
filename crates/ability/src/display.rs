@@ -6,7 +6,7 @@ use crate::config::{self, CURRENCY_NAMES, GRADE_NAMES, RESET_TYPE_NAMES, UNITS};
 use crate::guide::{Choice, Session, SingleHit};
 use crate::strategy::State;
 use crate::table::{Cell, Justify, Table, grid, width};
-use crate::theme::{EMPHASIS, GREEN, LABEL, MAUVE, NOTE, PEACH, RED, SKY, SUBTEXT0, Style, TEXT, VALUE, YELLOW};
+use crate::theme::{EMPHASIS, GREEN, LABEL, MAUVE, NOTE, RED, SKY, SUBTEXT0, Style, TEXT, VALUE, YELLOW};
 
 /// An unlocked line on a board.
 pub const EMPTY_LINE: &str = "·";
@@ -90,18 +90,6 @@ fn round_with(value: f64, decimals: usize, direction: fn(f64) -> f64) -> f64 {
 /// left out.
 pub fn money(session: &Session, values: &[f64]) -> String {
     session.chart().currencies().iter().zip(values).map(|(c, v)| amount(*v, c)).collect::<Vec<_>>().join("/")
-}
-
-/// Like `money`, each amount followed by its currency's name: "3,177.4만 명성치 / 123.91억 메소".
-pub fn money_named(session: &Session, values: &[f64]) -> String {
-    session
-        .chart()
-        .currencies()
-        .iter()
-        .zip(values)
-        .map(|(c, v)| format!("{} {}", amount(*v, c), config::lookup(&CURRENCY_NAMES, c)))
-        .collect::<Vec<_>>()
-        .join(" / ")
 }
 
 /// The currency names in `money` order, for a column header: "명성치/메소".
@@ -293,46 +281,45 @@ fn released(s: &State, best: &State) -> Option<String> {
 }
 
 /// When even a reset that shows nothing new should release a lock, the state on display is
-/// not worth keeping: say so, with what is left after releasing and after keeping it.
-pub fn release_notice(session: &Session, s: &State) -> Option<String> {
+/// not worth keeping: the notice, the advice, and how the remaining spend and resets change
+/// (kept -> released), one line each.
+pub fn release_notice(session: &Session, s: &State) -> Option<[String; 3]> {
     let (_, best) = session.no_hit(s)?;
     let what = released(s, &best)?;
-    Some(format!(
-        "지금 상태는 잠가 두는 것보다 풀어 두는 게 나아요. 추천: {what} → 남은 비용 {} (그대로 두면 {})",
-        money_named(session, session.mean(&best)),
-        money_named(session, session.mean(s)),
-    ))
+    let (kept, freed) = (session.mean(s), session.mean(&best));
+    let spend = session
+        .chart()
+        .currencies()
+        .iter()
+        .zip(kept.iter().zip(freed))
+        .map(|(c, (k, f))| format!("{} → {} {}", amount(*k, c), amount(*f, c), config::lookup(&CURRENCY_NAMES, c)))
+        .collect::<Vec<_>>()
+        .join(" / ");
+    Some([
+        "지금 잠금은 그대로 두는 것보다 풀어 두는 게 나아요.".into(),
+        format!("추천: {what}"),
+        format!("풀면 남은 비용 {spend}, 남은 재설정 {} → {}", resets(kept), resets(freed)),
+    ])
 }
 
 /// For the outcome with no new target, then every outcome that shows one: its odds, what the
 /// optimal policy does, and what is left to pay after doing it (which may release a lock).
 pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
-    let mut rows: Vec<Vec<Cell>> = Vec::new();
-    if let Some((p, best)) = session.no_hit(s) {
-        let offered: Vec<usize> = s.hits().iter().map(|(line, _)| *line).collect();
-        let advice = match released(s, &best) {
-            Some(_) => Cell::new(lock_text(&offered, &best, true), Style::bold(PEACH)),
-            None => Cell::new("그대로", Style::plain(TEXT)),
-        };
-        rows.push(vec![
-            Cell::new("—", LABEL),
-            Cell::new("목표 옵션 안 뜸", NOTE),
-            Cell::new(percent(p), NUMBER),
-            advice,
-            Cell::new(money(session, session.mean(&best)), NUMBER),
-        ]);
-    }
-    rows.extend(session.single_hits(s).into_iter().map(|hit| {
-        let (line, t) = hit.hit;
-        let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best)) };
-        vec![
-            Cell::new(format!("{line}번 줄"), LABEL),
-            target_cell(session, t),
-            Cell::new(percent(hit.p), NUMBER),
-            advice(s, &hit),
-            Cell::new(cost, NUMBER),
-        ]
-    }));
+    let rows: Vec<Vec<Cell>> = session
+        .single_hits(s)
+        .into_iter()
+        .map(|hit| {
+            let (line, t) = hit.hit;
+            let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best)) };
+            vec![
+                Cell::new(format!("{line}번 줄"), LABEL),
+                target_cell(session, t),
+                Cell::new(percent(hit.p), NUMBER),
+                advice(s, &hit),
+                Cell::new(cost, NUMBER),
+            ]
+        })
+        .collect();
     Table {
         title: "이번에 뜨면".into(),
         headers: Some(vec![

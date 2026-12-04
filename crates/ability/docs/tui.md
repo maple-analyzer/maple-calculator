@@ -42,14 +42,19 @@ Follow `../jh` (the scroll-trace calculator):
   right-aligned (`3,001.8만 명성치`); table headers name the currencies instead. Remaining
   expected spend per currency, expected resets; no standard deviation (user decision
   2026-12-04, [strategy.md](strategy.md#remaining-spend)).
-- "이번에 뜨면" table: the no-hit outcome, then each single new hit (target × free line): the policy's advice
+- "이번에 뜨면" table: each single new hit (target × free line); the no-hit outcome is left out, since the
+  game's auto-reset skips it (user decision 2026-12-04). Per row the policy's advice
   as the lines left locked ("2·3번 잠금", "3번만 잠금", "모두 풀기"; user decision 2026-12-04) and the remaining cost after following it. Outcomes
   with two or more new hits are rare; they are shown only after "결과 입력", where the
   player says what showed on each line and sees that one outcome's lock choices, each
   choice boxed as one 3-line bundle; the cost and reset numbers beside the boxes are
   right-aligned per column (each currency, the reset count) across all boxes.
-- When the no-hit outcome releases a lock, a notice says the state is not worth holding and
-  the menu offers "추천대로 잠금 풀기".
+- When the no-hit outcome releases a lock, a three-line notice says so: that the state is not
+  worth holding, the advice ("추천: 1번 줄 해제"), and how the remaining spend and resets change
+  (kept → released; the kept values are already in the summary above). The menu offers
+  "추천대로 잠금 풀기".
+- Lock and result questions remember each line's answer, so h back to a line points at what
+  was chosen there.
 - `name · grade` lists align their dots.
 - No Markdown export.
 

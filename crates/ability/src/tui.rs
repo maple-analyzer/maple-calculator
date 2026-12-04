@@ -15,7 +15,7 @@ use crate::display::{
 use crate::guide::{self, Goal, Session};
 use crate::prompt::{self, Answer};
 use crate::strategy::State;
-use crate::theme::{NOTE, PEACH, Style, paint};
+use crate::theme::{NOTE, PEACH, Style, TEXT, paint};
 
 fn print_lines(lines: impl IntoIterator<Item = String>) {
     for line in lines {
@@ -236,6 +236,7 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
     let lines = session.lines();
     let view = display::session_view(session);
     let mut picks: Vec<Option<usize>> = Vec::new();
+    let mut memory: Vec<Option<Option<usize>>> = vec![None; lines.len()]; // last answer per line, kept across h
     loop {
         if picks.len() == lines.len() {
             let s = State::new(lines.iter().zip(&picks).filter_map(|(&l, t)| t.map(|t| (l, t))));
@@ -256,10 +257,13 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
 
         let line = lines[picks.len()];
         let options = target_options(session, NOT_LOCKED, session.fitting(line, |t| !picks.contains(&Some(t))));
-        let earlier = current.and_then(|s| s.on_line(line));
+        let earlier = memory[picks.len()].unwrap_or_else(|| current.and_then(|s| s.on_line(line)));
         let default = options.iter().position(|(_, t)| *t == earlier).unwrap_or(0);
         match prompt::select(&format!("{line}번 줄에 잠근 옵션은?"), &options, default, true)? {
-            Answer::Value(t) => picks.push(t),
+            Answer::Value(t) => {
+                memory[picks.len()] = Some(t);
+                picks.push(t);
+            }
             Answer::Back if picks.is_empty() => return Ok(None),
             Answer::Back => {
                 picks.pop();
@@ -295,8 +299,10 @@ fn report(session: &Session, s: &State) -> io::Result<()> {
     print_lines(board_box(session, s, "현재 잠금"));
     print_lines(summary(session, s));
     println!();
-    if let Some(text) = display::release_notice(session, s) {
-        notice(&Some(text));
+    if let Some([why, advice, change]) = display::release_notice(session, s) {
+        println!("{}", paint(&why, Style::bold(PEACH)));
+        println!("{}", paint(&advice, Style::bold(PEACH)));
+        println!("{}", paint(&change, Style::plain(TEXT)));
         println!();
     }
     print_lines(single_hit_table(session, s));
@@ -325,6 +331,7 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
     let free: Vec<usize> = session.lines().into_iter().filter(|l| s.on_line(*l).is_none()).collect();
     let view = display::session_view(session);
     let mut picks: Vec<Option<usize>> = Vec::new();
+    let mut memory: Vec<Option<Option<usize>>> = vec![None; free.len()]; // last answer per line, kept across h
     loop {
         let shown = s.union(&State::new(free.iter().zip(&picks).filter_map(|(&l, t)| t.map(|t| (l, t)))));
         // locked lines show their lock; free lines their answer so far, the asked one marked
@@ -345,8 +352,12 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             let line = free[picks.len()];
             let fitting = session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t)));
             let options = target_options(session, "목표 옵션이 아님 (또는 등급이 다름)", fitting);
-            match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, 0, true)? {
-                Answer::Value(t) => picks.push(t),
+            let default = memory[picks.len()].and_then(|m| options.iter().position(|(_, t)| *t == m)).unwrap_or(0);
+            match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, default, true)? {
+                Answer::Value(t) => {
+                    memory[picks.len()] = Some(t);
+                    picks.push(t);
+                }
                 Answer::Back if picks.is_empty() => return Ok(Step::Back),
                 Answer::Back => {
                     picks.pop();
