@@ -75,6 +75,10 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
         let view = SetupView {
             targets: if step == 0 {
                 Vec::new()
+            } else if step >= EVENT_STEP {
+                // every grade known: show the goal in its final order (Goal::ordered)
+                let goal = goal_of(&targets, &chosen, false, &[]).ordered(chart);
+                goal.targets.iter().zip(&goal.grades).map(|(&o, &g)| (chart.names[o].clone(), Some(g))).collect()
             } else {
                 targets
                     .iter()
