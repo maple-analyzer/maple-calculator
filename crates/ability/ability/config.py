@@ -24,6 +24,23 @@ GOALS = {
 # The reset type each goal is rolled with. A display decision, not a derivation.
 TABLES = {"레/유/유": "normal", "레/레/레": "advanced"}
 FIRST_LINE = 1  # the line the stage tables reroll and never lock
+# Options players actually aim for; the rest are 꽝 nobody keeps. The lock guide offers
+# these as targets (user decision, 2026-12-02), and the stage tables' lock choices range
+# over them only (user decision, 2026-12-04: nobody locks a 꽝). Keyed by `option_key`;
+# mirrored in src/config.rs.
+TARGET_OPTIONS = (
+    "boss_damage",
+    "abnormal_status_damage",
+    "passive_skill_level",
+    "cooldown_skip",
+    "buff_duration",
+    "crit_rate",
+    "attack",
+    "magic_attack",
+    "item_drop_rate",
+    "meso_rate",
+    "normal_damage",
+)
 
 # Per-target goals (the lock guide, docs/strategy.md#inputs): the grades a player can ask of
 # one target, top grade first. A target counts only at exactly its grade.

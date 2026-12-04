@@ -148,15 +148,19 @@ With `K = ∅` and no reroll this collapses to `c(2) / q[T][legendary]`.
 
 `K` is an input, and a table cannot know a particular player's, so stages 2 and 3 are
 reported as the **min and max over every lock choice** the player could have made: every
-option that can sit on the locked line(s) **at a grade the goal accepts there**
-(`Chart.lockable(line, G⁺)`), and for stage 2 both choices of which non-first line is locked.
+option of `TARGET_OPTIONS` (`ability/config.py`, the lock guide's target list) that can sit
+on the locked line(s) **at a grade the goal accepts there** (`lock_pool`: `TARGET_OPTIONS`
+∩ `Chart.lockable(line, G⁺)`), and for stage 2 both choices of which non-first line is
+locked. The rest of the 41 options are 꽝 nobody locks, so a lock set holding one is not a
+lock choice either (user decision, 2026-12-04). The target itself need not be in the list.
 
 A lock holds a hit, and a hit is the goal's grade: the player locks a line because it shows
 an option they want at the grade they want. An option the line can only roll at an
 unaccepted grade (e.g. an `epic`-only option under 레전드리 / 유니크 / 유니크) is never locked,
 so it is not a lock choice (user decision, 2026-12-02). If some locked line has no lock
 choice at all (e.g. a `legendary`-only `G⁺` on lines 2/3 under `normal`), the goal is out of
-reach and stages 2 and 3 are reported as unreachable (`—`). 최선 is the cheapest, 최악 the dearest. Both endpoints
+reach and stages 2 and 3 are reported as unreachable (`—`); likewise if no option of the
+list fits there. 최선 is the cheapest, 최악 the dearest. Both endpoints
 are real lock choices; values in between are not continuous.
 
 The choices are enumerated rather than derived, because stage 2 is not monotone in any

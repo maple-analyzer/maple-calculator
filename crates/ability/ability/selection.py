@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from ability.chart import Chart
-from ability.config import SELECTION, TABLES
+from ability.config import SELECTION, TABLES, TARGET_OPTIONS
 from ability.stages import Stage
 
 Selection = list[tuple[str, tuple[str, ...]]]  # (label or goal, option_keys)
@@ -34,11 +34,16 @@ def _keys(cell: str) -> tuple[str, ...]:
 
 
 def load_selection(path: Path = SELECTION) -> Selection:
-    """The curated rows: (label, option_keys)."""
-    return [
+    """The curated rows: (label, option_keys); their keys are exactly `TARGET_OPTIONS`."""
+    rows = [
         (label, _keys(keys))
         for label, keys in _doc_table(path, "Rows", ["label", "option_key"])
     ]
+    keys = [k for _, ks in rows for k in ks]
+    if sorted(keys) != sorted(TARGET_OPTIONS):
+        diff = set(keys) ^ set(TARGET_OPTIONS)
+        raise ValueError(f"option-selection rows differ from TARGET_OPTIONS: {diff}")
+    return rows
 
 
 def load_combinations(path: Path = SELECTION) -> Selection:

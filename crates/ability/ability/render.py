@@ -22,7 +22,7 @@ from ability.config import (
     RESET_TYPE_NAMES,
 )
 from ability.pricing import price_table
-from ability.stages import Stage
+from ability.stages import Stage, lock_pool, target_candidates
 
 # --- Pieces ------------------------------------------------------------------------------
 
@@ -140,7 +140,8 @@ def render_table_md(sections: list[Section]) -> str:
         "",
         (
             "**2·3단계는 범위입니다.** 어떤 옵션을 잠그느냐에 따라 확률이 달라지므로, 잠금 "
-            "조합을 전수 탐색해 최선(가장 싼)과 최악(가장 비싼)을 적었습니다 — "
+            "조합을 전수 탐색해 최선(가장 싼)과 최악(가장 비싼)을 적었습니다. 잠금 후보는 "
+            "잠금 도우미의 목표 옵션 11개뿐입니다(꽝은 잠그지 않음) — "
             "[docs/model.md](docs/model.md#the-locked-types-are-a-range-not-a-constant). 옵션 목록은 "
             "[docs/option-selection.md](docs/option-selection.md)를 따릅니다."
         ),
@@ -150,7 +151,7 @@ def render_table_md(sections: list[Section]) -> str:
         chart = section.chart
         accepted = chart.grade_mask(chart.stage_grades(section.goal))
         lockable = ", ".join(
-            f"{ln}번 줄 {len(chart.lockable(ln, accepted))}개"
+            f"{ln}번 줄 {len(lock_pool(chart, ln, accepted, target_candidates(chart)))}개"
             for ln in chart.other_lines
         )
         out += [

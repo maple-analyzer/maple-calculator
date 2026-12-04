@@ -23,8 +23,9 @@ pub const EVENT_MULTIPLIER: [(&str, &str, f64); 3] =
     [("normal", "fame", 0.5), ("advanced", "fame", 0.5), ("advanced", "meso", 1.0)];
 
 /// Options the TUI offers as targets, in list order (user decision, 2026-12-02: the stat,
-/// HP/MP and other options nobody aims for are left out). A display choice keyed by
-/// `option_key`; every key must exist in the CSVs.
+/// HP/MP and other options nobody aims for are left out). Keyed by `option_key`; every key
+/// must exist in the CSVs. Mirrors `TARGET_OPTIONS` in `ability/config.py`, which also
+/// limits the stage tables' lock choices.
 pub const TARGET_OPTIONS: [&str; 11] = [
     "boss_damage",
     "abnormal_status_damage",

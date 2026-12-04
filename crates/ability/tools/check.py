@@ -36,6 +36,7 @@ from ability.config import (
     MESO_VALUE,
     ROOT,
     TABLES,
+    TARGET_OPTIONS,
 )
 from ability.pricing import price_table, to_meso
 from ability.stages import (
@@ -47,6 +48,7 @@ from ability.stages import (
     stage_three_range,
     stage_two,
     stage_two_range,
+    target_candidates,
 )
 
 PROBES = (
@@ -414,6 +416,9 @@ def main() -> None:
     for (label, chart), (goal, grades) in product(charts.items(), ACCEPTED.items()):
         print(f"\n{label} — {goal}")
         accepted = chart.grade_mask(grades)
+        every = np.arange(
+            len(chart.keys)
+        )  # structural checks: every option a lock choice
 
         # 0. a goal no lock choice can serve is out of reach in stages 2 and 3
         pools = [chart.lockable(line, accepted) for line in chart.other_lines]
@@ -421,8 +426,8 @@ def main() -> None:
             vb = stage_one(chart, accepted)
             gap = max(abs(brute(chart, t, accepted)[1]() - vb[t]) for t in probes)
             ranges = [
-                *stage_two_range(chart, accepted),
-                *stage_three_range(chart, accepted),
+                *stage_two_range(chart, accepted, every),
+                *stage_three_range(chart, accepted, every),
             ]
             check(
                 "no lockable hit -> stages 2 and 3 unreachable, stage 1 matches the model",
@@ -508,8 +513,8 @@ def main() -> None:
         )
 
         # 3. ranges are well formed and their endpoints are real choices
-        a_lo, a_hi = stage_three_range(chart, accepted)
-        c_lo, c_hi = stage_two_range(chart, accepted)
+        a_lo, a_hi = stage_three_range(chart, accepted, every)
+        c_lo, c_hi = stage_two_range(chart, accepted, every)
         check(
             "range endpoints ordered and finite",
             bool(np.all(a_lo <= a_hi + TOLERANCE) and np.all(c_lo <= c_hi + TOLERANCE)),
@@ -518,6 +523,40 @@ def main() -> None:
         check(
             "locking always helps stage three (no-lock value is an unreachable bound)",
             bool(np.all(no_lock >= a_hi * (1 - TOLERANCE))),
+        )
+
+        # 3b. the tables' lock choices are TARGET_OPTIONS only: inside the full range, and
+        #     stage three's endpoints are the extremes over those pairs, taken one by one
+        listed = target_candidates(chart)
+        r_lo, r_hi = stage_three_range(chart, accepted, listed)
+        s_lo, s_hi = stage_two_range(chart, accepted, listed)
+        inside = all(
+            np.all(
+                np.isinf(hi)
+                | ((lo >= f_lo * (1 - TOLERANCE)) & (hi <= f_hi * (1 + TOLERANCE)))
+            )
+            for lo, hi, f_lo, f_hi in (
+                (r_lo, r_hi, a_lo, a_hi),
+                (s_lo, s_hi, c_lo, c_hi),
+            )
+        )
+        pools = [
+            [o for o in chart.lockable(line, accepted).tolist() if o in listed]
+            for line in chart.other_lines
+        ]
+        ends = 0.0
+        for t in probes:
+            vals = [
+                rolls_three(chart, np.array([[k2, k3]]))[0][t]
+                for k2, k3 in product(*pools)
+                if k2 != k3 and t not in (k2, k3)
+            ]
+            if vals:
+                ends = max(ends, rel(min(vals), r_lo[t]), rel(max(vals), r_hi[t]))
+        check(
+            "lock choices limited to TARGET_OPTIONS: within the full range, endpoints real",
+            inside and ends < 1e-12,
+            f"max rel Δ = {ends:.2e}",
         )
 
         # 4. both lock/roll assignments are enumerated — load-bearing when lines differ
@@ -706,6 +745,15 @@ def main() -> None:
     check(
         "a reset type in only one CSV is rejected",
         loader_rejects(append_row("reset_cost.csv", "phantom,legendary,0,1,")),
+    )
+
+    rust = (ROOT / "src" / "config.rs").read_text()
+    block = rust[rust.index("TARGET_OPTIONS:") :]
+    mirrored = tuple(re.findall(r'"([a-z_]+)"', block[: block.index("];")]))
+    check(
+        "src/config.rs TARGET_OPTIONS mirrors ability/config.py",
+        mirrored == TARGET_OPTIONS,
+        f"{len(mirrored)} keys",
     )
 
     # 7. exact weights make renormalization unnecessary — checked in exact arithmetic,

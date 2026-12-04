@@ -22,7 +22,8 @@ Follow `../jh` (the scroll-trace calculator):
 
 - Answered questions need not stay on screen: clear and redraw each step, with a small box
   at the top summarising the setup (targets, grades, reset type, event).
-- Setup: pick 3 target options from `TARGET_OPTIONS` (`src/config.rs`: the 11 options from
+- Setup: pick 3 target options from `TARGET_OPTIONS` (`src/config.rs`, mirrored from
+  `ability/config.py`, where it also limits the stage tables' lock choices: the 11 options from
   보공 to 일몹뎀, user decision 2026-12-02; stats, HP/MP and the rest are left out), then a
   grade per target (레전드리 or 유니크, exact; asked only when the option rolls both,
   otherwise shown at once), then the event. The reset type follows from the grades

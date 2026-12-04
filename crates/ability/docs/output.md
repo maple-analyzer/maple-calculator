@@ -26,7 +26,7 @@ order. Each section holds one table per cost mode:
 
 ## 레전드리 / 유니크 / 유니크 · 재설정
 
-잠글 수 있는 옵션 수: 2번 줄 <n>개, 3번 줄 <n>개
+잠글 수 있는 옵션 수: 2번 줄 <n>개, 3번 줄 <n>개   (lock choices: `lock_pool`, per line)
 
 ### 정가
 

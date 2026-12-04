@@ -20,7 +20,7 @@ from itertools import permutations, product
 import numpy as np
 
 from ability.chart import Chart, safe_div
-from ability.config import FIRST_LINE
+from ability.config import FIRST_LINE, TARGET_OPTIONS
 
 # --- The exclusion-aware draw ------------------------------------------------------------
 
@@ -59,6 +59,18 @@ def expected_rolls(
     rolls = safe_div(1.0 - repeat - cut, (1.0 - p) * rate)
     rolls = np.where(p >= 1.0, 1.0, rolls)  # every board succeeds: one roll
     return np.where(p > 0, rolls, np.inf)
+
+
+def lock_pool(
+    chart: Chart, line: int, accepted: np.ndarray, candidates: np.ndarray
+) -> np.ndarray:
+    """Lock choices on `line`: `candidates` the line shows at an accepted grade."""
+    return np.intersect1d(chart.lockable(line, accepted), candidates)
+
+
+def target_candidates(chart: Chart) -> np.ndarray:
+    """`TARGET_OPTIONS` as option indices: what a player would ever lock."""
+    return np.array(chart.index_of(list(TARGET_OPTIONS)), dtype=int)
 
 
 # --- Stages ------------------------------------------------------------------------------
@@ -113,10 +125,10 @@ def stage_two(
 
 
 def stage_two_range(
-    chart: Chart, accepted: np.ndarray
+    chart: Chart, accepted: np.ndarray, candidates: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
     """Stage two's expected rolls (min, max) over every choice of which line to lock, what
-    to lock there, in both directions.
+    to lock there (among `candidates`), in both directions.
 
     The player decides which of the non-first lines to keep, so both role assignments are
     available and both belong in the range. They coincide while lines 2 and 3 share a grade
@@ -124,7 +136,7 @@ def stage_two_range(
     """
     rows = []
     for locked_line, free_line in permutations(chart.other_lines, 2):
-        for k in chart.lockable(locked_line, accepted).tolist():
+        for k in lock_pool(chart, locked_line, accepted, candidates).tolist():
             n = rolls_two(chart, [k], free_line, accepted)
             n[k] = np.nan  # the target being the locked option is not this stage
             rows.append(n)
@@ -140,16 +152,19 @@ def stage_three(chart: Chart, locked: list[int]) -> np.ndarray:
 
 
 def stage_three_range(
-    chart: Chart, accepted: np.ndarray
+    chart: Chart, accepted: np.ndarray, candidates: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Stage three's expected rolls (min, max) over every admissible set of locked options,
-    one per non-first line.
+    """Stage three's expected rolls (min, max) over every admissible set of locked options
+    from `candidates`, one per non-first line.
 
     The player picks what sits on the locked lines, and that choice moves p₃, so the
     honest answer is the range it can take. Lock sets are enumerated per line, so lines
     with different grade distributions get different candidate pools.
     """
-    pools = [chart.lockable(line, accepted).tolist() for line in chart.other_lines]
+    pools = [
+        lock_pool(chart, line, accepted, candidates).tolist()
+        for line in chart.other_lines
+    ]
     locks = np.array([c for c in product(*pools) if len(set(c)) == len(c)], dtype=int)
     if locks.size == 0:  # some locked line can never hold a hit: out of reach
         unreachable = np.full(len(chart.keys), np.inf)
@@ -249,9 +264,10 @@ class Stage:
 
 def evaluate_stages(chart: Chart, accepted_grades: tuple[str, ...]) -> list[Stage]:
     accepted = chart.grade_mask(accepted_grades)
+    candidates = target_candidates(chart)
     one = rolls_one(chart, accepted)
-    two_min, two_max = stage_two_range(chart, accepted)
-    three_min, three_max = stage_three_range(chart, accepted)
+    two_min, two_max = stage_two_range(chart, accepted, candidates)
+    three_min, three_max = stage_three_range(chart, accepted, candidates)
     return [
         Stage(0, one, one, ranged=False),
         Stage(1, two_min, two_max, ranged=True),
