@@ -117,7 +117,7 @@ Rule 1 forgets what the free lines showed when the lock set changes. The real ga
 so the model misses a little A2 benefit on the first roll of each lock state (dearer) and
 cannot see a target left at an uncounted grade on the only free line (cheaper). Measured
 against the full board-carrying game on 8-option charts (where A2 is far stronger than on
-the real 41-option charts; measured 2026-12-04 with a one-off script, not in `check.py`), the model's value is 0.12–0.87% above the full game's optimum, while its board-blind policy played in the full game costs the same as that optimum (relative gap under $10^{-6}$); A2 itself is worth 3.8–8.1% there, against 0.2–1.9% on the real charts. Six goal/target cases were measured; five more were dropped because the full game's policy iteration in that script did not settle.
+the real 41-option charts; measured 2026-12-04 with a one-off script, not in `check.py`, ten goal/target cases), the model's value is 0.12–1.42% above the full game's optimum, and its board-blind policy played in the full game costs 0–1.10% more than that optimum (no gap in six of the ten); A2 itself is worth 3.8–8.1% there, against 0.2–1.9% on the real charts. On 5- and 6-option charts the model is up to 2.4% dear and the policy up to 0.8%; 4-option charts (where every grade still has enough options) reach 12% and 9%.
 
 ## Solving
 
