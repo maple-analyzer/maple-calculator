@@ -221,6 +221,24 @@ COMBOS = (
     ("passive_skill_level", "boss_damage", "abnormal_status_damage"),
     ("boss_damage", "abnormal_status_damage", "attack"),
 )
+# A small hypothetical chart for the (lock set, board) chain: three targets each, junk
+# with two identical weight rows (item_drop_rate / meso_rate, str / dex), every grade
+# covered so no draw runs out of options.
+TOY_KEYS = (
+    "boss_damage",
+    "abnormal_status_damage",
+    "passive_skill_level",
+    "cooldown_skip",
+    "item_drop_rate",
+    "meso_rate",
+    "str",
+    "dex",
+)
+TOY_COMBOS = (
+    ("passive_skill_level", "boss_damage", "abnormal_status_damage"),
+    ("boss_damage", "abnormal_status_damage", "cooldown_skip"),
+)
+TIE_CHECK = 1e-9  # relative slack when comparing two policies' values
 # Per-target goals (minimum grade per target position), beside the positional `GOALS`.
 PER_TARGET = (
     ("legendary", "legendary", "unique"),
@@ -228,19 +246,17 @@ PER_TARGET = (
 )
 
 
-def brute_roll(chart: Chart, accept, targets, state) -> dict:
-    """P(hit set) for one reset, by walking every (grade, option) of every free line."""
+def brute_cells(chart: Chart, accept, targets, state) -> dict:
+    """P(board, hit set) for one reset, by walking every (grade, option) of every free
+    line; the board is the free lines' option tuple."""
     q, w = chart.option, chart.line_grade
     locked = {line: targets[t] for line, t in state}
     free = [line for line in chart.lines if line not in locked]
     out: dict = {}
 
-    def d(o, g, excluded):
-        return brute_draw(q, o, g, excluded)
-
-    def walk(i, excluded, prob, hits):
+    def walk(i, excluded, prob, board, hits):
         if i == len(free):
-            key = frozenset(hits)
+            key = (board, frozenset(hits))
             out[key] = out.get(key, 0.0) + prob
             return
         line = free[i]
@@ -248,7 +264,7 @@ def brute_roll(chart: Chart, accept, targets, state) -> dict:
             if w[line][g] == 0:
                 continue
             for o in range(len(chart.keys)):
-                p = d(o, g, excluded)
+                p = brute_draw(q, o, g, excluded)
                 if p == 0:
                     continue
                 hit = (
@@ -256,90 +272,146 @@ def brute_roll(chart: Chart, accept, targets, state) -> dict:
                     if o in targets and accept[line][targets.index(o)][g]
                     else []
                 )
-                walk(i + 1, excluded + [o], prob * w[line][g] * p, hits + hit)
+                step = prob * w[line][g] * p
+                walk(i + 1, excluded + [o], step, board + (o,), hits + hit)
 
-    walk(0, list(locked.values()), 1.0, [])
+    walk(0, list(locked.values()), 1.0, (), [])
     return out
 
 
-def bellman_residual(sol: st.Solution, prices, meso_value) -> float:
-    """max |V(s) - (c(s) + Σ P(shown) · min over next lock sets V)| over every state."""
-    problem = sol.problem
-    full = st.evaluate_everywhere(problem, sol.policy, prices, meso_value)
+def brute_roll(chart: Chart, accept, targets, state) -> dict:
+    """P(hit set) for one reset: `brute_cells` with the board summed out."""
+    out: dict = {}
+    for (_, hits), p in brute_cells(chart, accept, targets, state).items():
+        out[hits] = out.get(hits, 0.0) + p
+    return out
+
+
+def lock_residual(problem: st.Problem, policy, price: dict[int, float], value) -> float:
+    """Max relative gap of docs/strategy.md's A2 equations, as literal loops per state `L`.
+
+    With `S = V(L) - c` and, per board `x`, `P(x)`, `leave(x)` and `Σ_leave P(x, g) V(next)`:
+    `W(L, x) = [c (1 - P(x)) + S - Σ_leave P(x, g) V(next)] / (1 - leave(x))`, and `S` must
+    equal `Σ_stay P(y, g) W(L, y) + Σ_leave P(y, g) V(next)`. A complete board costs 0.
+    """
     worst = 0.0
     for s in problem.states:
-        if len(s) == len(problem.targets):
+        if problem.terminal(s):
             continue
-        c = sum(meso_value[cur] * v for cur, v in prices[len(s)].items())
-        total = c
-        for shown, p in problem.shown[s]:
+        c = price[len(s)]
+        nxt = [policy[s][shown] for shown, _ in problem.shown[s]]
+        after = [0.0 if problem.terminal(n) else value[n] for n in nxt]
+        mass, leave, leave_value = {}, {}, {}
+        board, outcome, cell = problem.boards[s]
+        for b, j, m in zip(board.tolist(), outcome.tolist(), cell.tolist()):
+            mass[b] = mass.get(b, 0.0) + m
+            if nxt[j] != s:
+                leave[b] = leave.get(b, 0.0) + m
+                leave_value[b] = leave_value.get(b, 0.0) + m * after[j]
+        S = value[s] - c
+        W = {
+            b: (c * (1 - mass[b]) + S - leave_value.get(b, 0.0))
+            / (1 - leave.get(b, 0.0))
+            for b in mass
+        }
+        total = 0.0
+        for b, j, m in zip(board.tolist(), outcome.tolist(), cell.tolist()):
+            total += m * (W[b] if nxt[j] == s else after[j])
+        worst = max(worst, abs(S - total) / value[s])
+    return worst
+
+
+def greedy_gap(problem: st.Problem, policy, value) -> float:
+    """Max relative amount by which some outcome's best lock set beats the policy's pick,
+    comparing the values of the lock sets as entered (docs/strategy.md#solving)."""
+    worth = {s: 0.0 if problem.terminal(s) else value[s] for s in problem.states}
+    worst = 0.0
+    for s in problem.states:
+        if problem.terminal(s):
+            continue
+        for shown, _ in problem.shown[s]:
+            pick = worth[policy[s][shown]]
             if len(shown) == len(problem.targets):
-                continue  # every target on display: done, nothing more to pay
-            keep = [h for h in shown if h[0] in problem.lockable_lines]
-            best = min(
-                full[frozenset(sub)]
-                for r in range(len(keep) + 1)
-                for sub in combinations(keep, r)
-            )
-            total += p * best
-        worst = max(worst, abs(full[s] - total) / full[s])
+                best = 0.0
+            else:
+                keep = [h for h in shown if h[0] in problem.lockable_lines]
+                best = min(
+                    worth[frozenset(sub)]
+                    for r in range(len(keep) + 1)
+                    for sub in combinations(keep, r)
+                )
+            worst = max(worst, (pick - best) / max(pick, 1.0))
     return worst
 
 
-def remaining_residual(problem: st.Problem, policy, prices, mean) -> float:
-    """Max relative gap of the mean recursion, one (state, column) at a time.
+def toy_chart(base: Chart, keys: tuple[str, ...]) -> Chart:
+    """A small hypothetical chart: only `keys`, each grade column rescaled to sum to 1, so
+    the (lock set, board) chain is small enough to solve as one linear system."""
+    rows = base.index_of(keys)
+    option = base.option[rows]
+    return replace(
+        base,
+        keys=keys,
+        names=tuple(base.names[i] for i in rows),
+        option=option / option.sum(axis=0, keepdims=True),
+    )
 
-    Remaining spend C(s) = c + C(next), so E[C] = Σ P (c + E[C(next)]); a complete board
-    leaves nothing.
+
+def board_chain(problem: st.Problem, policy, price: dict[int, float], states) -> dict:
+    """V(L) and the mean reset count of the fresh-entry model, solved over (lock set, board).
+
+    Built from its rules alone, no closed form: lock set `L` entered on no board; from board
+    `b` a reset shows `(y, hits)` with `P(y, hits) / (1 - P(b))` for `y ≠ b`; the policy's
+    pick is a complete board (done), `L` again (now on board `y`) or a new lock set (entered
+    on no board). Values by one linear solve; the reset count by the survival sum
+    `Σ_n P(T > n)`, a second method. Only `states` are solved: the policy must not lead
+    out of them.
     """
-    worst = 0.0
-    for s in problem.states:
-        if len(s) == len(problem.targets):
-            continue
-        for col, c in {**prices[len(s)], st.RESETS: 1.0}.items():
-            want = 0.0
-            for shown, p in problem.shown[s]:
-                done = len(shown) == len(problem.targets)
-                want += p * (c + (0.0 if done else mean[policy[s][shown]][col]))
-            worst = max(worst, abs(mean[s][col] - want) / mean[s][col])
-    return worst
-
-
-def reset_count_by_tail(problem: st.Problem, policy) -> dict:
-    """Mean reset count from the survival curve, one reset at a time.
-
-    E[T] = Σ_n P(T > n): no linear solve, so it checks `remaining`'s reset column
-    independently.
-    """
-    live = [s for s in problem.states if len(s) < len(problem.targets)]
-    index = {s: i for i, s in enumerate(live)}
-    move = np.zeros((len(live), len(live)))
-    for s in live:
-        for shown, p in problem.shown[s]:
-            nxt = policy[s][shown]
-            if nxt in index:
-                move[index[s], index[nxt]] += p
-    alive = np.ones(len(live))  # P(T > n) from every state
-    first = np.zeros(len(live))
-    while alive.max() > 1e-16:
-        first += alive
+    chart, accept, targets = problem.chart, problem.accept, problem.targets
+    cells = {
+        s: brute_cells(chart, accept, targets, s)
+        for s in states
+        if not problem.terminal(s)
+    }
+    nodes = []
+    for s, dist in cells.items():
+        nodes.append((s, None))
+        nodes.extend((s, y) for y in dict.fromkeys(y for y, _ in dist))
+    index = {n: i for i, n in enumerate(nodes)}
+    move = np.zeros((len(nodes), len(nodes)))
+    for (s, b), i in index.items():
+        dist = cells[s]
+        repeat = sum(p for (y, _), p in dist.items() if y == b)
+        for (y, hits), p in dist.items():
+            if y == b:
+                continue
+            nxt = policy[s][s | hits]
+            if problem.terminal(nxt):
+                continue
+            to = (s, y) if nxt == s else (nxt, None)
+            move[i, index[to]] += p / (1 - repeat)
+    cost = np.array([price[len(s)] for s, _ in nodes])
+    value = np.linalg.solve(np.eye(len(nodes)) - move, cost)
+    alive, resets = np.ones(len(nodes)), np.zeros(len(nodes))
+    while alive.max() > 1e-15:
+        resets += alive
         alive = move @ alive
-    return {s: first[i] for s, i in index.items()}
+    return {s: (value[index[(s, None)]], resets[index[(s, None)]]) for s in cells}
 
 
 def stage_sum(chart: Chart, masks, targets, order, prices) -> float:
     """The stage tables chained: a, then b on the other non-first line, then c on line 1.
 
-    Per-roll `c / p`, without A2, since the strategy does not model it yet.
+    Each stage's expected rolls with A2, from an empty board, times its price.
     """
     a, b, c = (targets[t] for t in order)
     accepted = masks[chart.other_lines[0]]
     free = chart.other_lines[1]
     scalar = st.scalar_prices(prices, MESO_VALUE)
     return (
-        scalar[0] / stage_one(chart, accepted)[a]
-        + scalar[1] / stage_two(chart, [a], free, accepted=accepted)[b]
-        + scalar[2] / stage_three(chart, [a, b])[c]
+        scalar[0] * rolls_one(chart, accepted)[a]
+        + scalar[1] * rolls_two(chart, [a], free, accepted)[b]
+        + scalar[2] * rolls_three(chart, np.array([[a, b]]))[0][c]
     )
 
 
@@ -578,7 +650,7 @@ def main() -> None:
         rows_alike = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
         line_one_certain = chart.line_grade[FIRST_LINE].max() == 1.0
         sums, gaps, optimal_ok, bellman, mass = 0.0, 0.0, True, 0.0, 0.0
-        roll_gap, recursion, tail = 0.0, 0.0, 0.0
+        roll_gap, recursion, greedy, beats_plain = 0.0, 0.0, 0.0, True
         for goal, keys in product([*GOALS, *PER_TARGET], COMBOS):
             targets = tuple(chart.index_of(keys))
             if goal in GOALS:
@@ -606,15 +678,22 @@ def main() -> None:
             sol = st.solve(problem, prices, MESO_VALUE)
             if sol is None:
                 continue
-            bellman = max(bellman, bellman_residual(sol, prices, MESO_VALUE))
+            value = st.evaluate_everywhere(problem, sol.policy, prices, MESO_VALUE)
+            scalar_price = st.scalar_prices(prices, MESO_VALUE)
+            bellman = max(bellman, lock_residual(problem, sol.policy, scalar_price, value))
+            greedy = max(greedy, greedy_gap(problem, sol.policy, value))
             left = st.remaining(problem, sol.policy, prices)
-            recursion = max(
-                recursion, remaining_residual(problem, sol.policy, prices, left)
+            for col in [*chart.cost, st.RESETS]:
+                price = {k: row.get(col, 1.0) for k, row in prices.items()}
+                column = {s: v[col] for s, v in left.items()}
+                recursion = max(
+                    recursion, lock_residual(problem, sol.policy, price, column)
+                )
+            plain = st.solve(
+                st.build(chart, accept, targets, reroll=False), prices, MESO_VALUE
             )
-            if label.startswith("real"):
-                for s, mean in reset_count_by_tail(problem, sol.policy).items():
-                    want = left[s][st.RESETS]
-                    tail = max(tail, abs(mean - want) / want)
+            again = st.evaluate(problem, plain.policy, prices, MESO_VALUE).start
+            beats_plain &= sol.start <= again * (1 + TIE_CHECK)
             scalar = to_meso(sol.spend[st.EMPTY], MESO_VALUE)
             sums = max(sums, abs(scalar - sol.start) / sol.start)
             for order in permutations(range(len(targets))):
@@ -640,9 +719,18 @@ def main() -> None:
             )
         check("the optimal policy is no dearer than any fixed order", optimal_ok)
         check(
-            "the optimal values satisfy the Bellman equation",
+            "with A2, the optimum is no dearer than the no-A2 optimum's policy",
+            beats_plain,
+        )
+        check(
+            "the optimal values satisfy the A2 equations (literal loops)",
             bellman < 1e-9,
             f"max rel Δ = {bellman:.2e}",
+        )
+        check(
+            "no outcome has a lock set cheaper than the policy's pick",
+            greedy < 1e-9,
+            f"max rel Δ = {greedy:.2e}",
         )
         check(
             "per-currency spend adds up to the ranked scalar",
@@ -650,16 +738,55 @@ def main() -> None:
             f"max rel Δ = {sums:.2e}",
         )
         check(
-            "the remaining-spend means satisfy their recursion",
+            "every remaining-spend column satisfies the A2 equations",
             recursion < 1e-9,
             f"max rel Δ = {recursion:.2e}",
         )
-        if label.startswith("real"):
-            check(
-                "the mean reset count matches the survival-curve sum",
-                tail < 1e-6,
-                f"max rel Δ = {tail:.2e}",
-            )
+
+    # 5a. A2 on small charts: the closed form equals the (lock set, board) chain solved
+    # node by node, for the optimal policy and every fixed-order plan
+    for rt, chart in real.items():
+        toy = toy_chart(chart, TOY_KEYS)
+        print(f"\nA2 chain — {len(TOY_KEYS)}-option chart from {rt}")
+        prices = price_table(toy, event=False)
+        scalar_price = st.scalar_prices(prices, MESO_VALUE)
+        value_gap, reset_gap, solved = 0.0, 0.0, 0
+        for goal, keys in product([*GOALS, *PER_TARGET], TOY_COMBOS):
+            targets = tuple(toy.index_of(keys))
+            if goal in GOALS:
+                accept = st.positional(toy.goal_masks(goal), len(targets))
+            else:
+                accept = st.exact_grades(toy, goal)
+            problem = st.build(toy, accept, targets)
+            sol = st.solve(problem, prices, MESO_VALUE)
+            if sol is None:
+                continue
+            value = st.evaluate_everywhere(problem, sol.policy, prices, MESO_VALUE)
+            left = st.remaining(problem, sol.policy, prices)
+            chain = board_chain(problem, sol.policy, scalar_price, problem.states)
+            for s, (want, resets) in chain.items():
+                value_gap = max(value_gap, rel(value[s], want))
+                reset_gap = max(reset_gap, rel(left[s][st.RESETS], resets))
+            solved += 1
+            for order in permutations(range(len(targets))):
+                plan = st.plan_policy(problem, order, FIRST_LINE)
+                if plan is None:
+                    continue
+                got = st.evaluate(problem, plan, prices, MESO_VALUE)  # reachable only
+                chain = board_chain(problem, plan, scalar_price, got.value)
+                for s, (want, _) in chain.items():
+                    value_gap = max(value_gap, rel(got.value[s], want))
+                solved += 1
+        check(
+            "values equal the (lock set, board) chain solved node by node",
+            solved > 0 and value_gap < 1e-9,
+            f"{solved} policies, max rel Δ = {value_gap:.2e}",
+        )
+        check(
+            "the mean reset count matches the chain's survival-curve sum",
+            solved > 0 and reset_gap < 1e-9,
+            f"max rel Δ = {reset_gap:.2e}",
+        )
 
     # 5b. a per-target goal reduces to a table goal when every target asks the grade every
     # line accepts: all legendary is 레/레/레.
