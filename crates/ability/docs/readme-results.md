@@ -20,8 +20,9 @@ missing or they are out of order.
 ## Tables
 
 One table per `table.md` section — (goal, reset type) — in the same order, always at
-**반값 이벤트** prices (user decision, 2026-11-16): `### 레전드리 / 유니크 / 유니크 · 재설정`,
-`### 레전드리 / 레전드리 / 레전드리 · 고급 재설정`. Rows and labels follow [option-selection.md](option-selection.md).
+**반값 이벤트** prices (user decision, 2026-11-16): `### 레전드리 / 유니크 / 유니크`,
+`### 레전드리 / 레전드리 / 레전드리` — no reset type, which the goal implies (user decision,
+2026-12-04; `table.md` keeps it). Rows and labels follow [option-selection.md](option-selection.md).
 
 Then `### 옵션 조합`: one row per entry of
 [option-selection.md § Combinations](option-selection.md#combinations), with the optimal

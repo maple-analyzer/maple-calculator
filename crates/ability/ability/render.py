@@ -194,7 +194,7 @@ def combination_table(rows: list[ComboRow]) -> list[str]:
 def render_readme_block(sections: list[Section], combos: list[ComboRow]) -> str:
     out = []
     for section in sections:
-        out += [f"### {section_title(section.goal, section.chart.reset_type)}", ""]
+        out += [f"### {goal_name(section.goal)}", ""]
         out += [*stage_table(section, event=True, compact=True), ""]
     out += ["### 옵션 조합", "", *combination_table(combos), ""]
     return "\n".join(out)
