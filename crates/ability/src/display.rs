@@ -223,26 +223,53 @@ pub fn board_box(session: &Session, s: &State, title: &str) -> Vec<String> {
 pub fn summary(session: &Session, s: &State) -> Vec<String> {
     let mean = session.mean(s);
     let std = session.std(s);
-    let rows = [
-        (Cell::new("남은 기대 비용", LABEL), Cell::new(money_named(session, mean, ""), EMPHASIS)),
-        (Cell::new("표준편차", LABEL), Cell::new(money_named(session, std, "±"), NUMBER)),
-        (Cell::new("남은 재설정", LABEL), Cell::new(format!("{} (±{})", resets(mean), resets(std)), NUMBER)),
-        (Cell::new("이번 1회로 완성될 확률", LABEL), Cell::new(percent(session.completion(s)), NUMBER)),
-    ];
+    let currencies = session.chart().currencies();
+    let named = |v: f64, c: &str| format!("{} {}", amount(v, c), config::lookup(&CURRENCY_NAMES, c));
+    let means: Vec<String> = currencies.iter().zip(mean).map(|(c, v)| named(*v, c)).collect();
+    let mean_width = means.iter().map(|m| width(m)).max().unwrap_or(0);
+    let mut rows: Vec<(Cell, Cell)> = currencies
+        .iter()
+        .zip(std)
+        .zip(&means)
+        .enumerate()
+        .map(|(i, ((c, sd), m))| {
+            let label = if i == 0 { "남은 기대 비용" } else { "" };
+            let text = format!("{}{m} (±{})", " ".repeat(mean_width - width(m)), named(*sd, c));
+            (Cell::new(label, LABEL), Cell::new(text, EMPHASIS))
+        })
+        .collect();
+    rows.push((Cell::new("남은 재설정", LABEL), Cell::new(format!("{} (±{})", resets(mean), resets(std)), NUMBER)));
+    rows.push((Cell::new("이번 1회로 완성될 확률", LABEL), Cell::new(percent(session.completion(s)), NUMBER)));
     grid(&rows)
 }
 
-/// The policy's pick after one new hit, in words: lock, pass, and any lock released.
+/// The policy's pick after one new hit, as the lines it leaves locked: "2·3번 잠금",
+/// "3번만 잠금", "모두 풀기".
 fn advice(s: &State, hit: &SingleHit) -> Cell {
     if hit.completes {
         return Cell::new("완성", Style::bold(GREEN));
     }
     let takes = hit.best.hits().contains(&hit.hit);
-    let mut text = if takes { "잠금".to_string() } else { "넘김".to_string() };
-    if let Some(release) = released(s, &hit.best) {
-        text.push_str(&format!(" · {release}"));
-    }
+    let mut offered: Vec<usize> = s.hits().iter().map(|(line, _)| *line).collect();
+    offered.push(hit.hit.0);
+    let text = lock_text(&offered, &hit.best, !s.is_empty());
     Cell::new(text, if takes { Style::plain(GREEN) } else { Style::plain(RED) })
+}
+
+/// The lines `kept` locks, out of the `offered` lines that could stay locked: every one
+/// ("2·3번 잠금"), some ("3번만 잠금"), or none ("모두 풀기" when locks were held, else
+/// "잠그지 않음").
+fn lock_text(offered: &[usize], kept: &State, had_locks: bool) -> String {
+    let mut lines: Vec<usize> = kept.hits().iter().map(|(line, _)| *line).collect();
+    lines.sort_unstable();
+    let joined = lines.iter().map(usize::to_string).collect::<Vec<_>>().join("·");
+    if lines.is_empty() {
+        (if had_locks { "모두 풀기" } else { "잠그지 않음" }).to_string()
+    } else if lines.len() == offered.len() {
+        format!("{joined}번 잠금")
+    } else {
+        format!("{joined}번만 잠금")
+    }
 }
 
 /// "2번 줄 해제" for the locks `s` holds that `best` drops, or `None`.
@@ -268,8 +295,9 @@ pub fn release_notice(session: &Session, s: &State) -> Option<String> {
 pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
     let mut rows: Vec<Vec<Cell>> = Vec::new();
     if let Some((p, best)) = session.no_hit(s) {
+        let offered: Vec<usize> = s.hits().iter().map(|(line, _)| *line).collect();
         let advice = match released(s, &best) {
-            Some(text) => Cell::new(text, Style::bold(PEACH)),
+            Some(_) => Cell::new(lock_text(&offered, &best, true), Style::bold(PEACH)),
             None => Cell::new("그대로", Style::plain(TEXT)),
         };
         rows.push(vec![

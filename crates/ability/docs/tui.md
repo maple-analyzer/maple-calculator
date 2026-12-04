@@ -38,11 +38,12 @@ Follow `../jh` (the scroll-trace calculator):
   locks or a reset's result are entered line by line, the asked line is `▸ n ?` in the
   cursor colour, answered empty lines read 잠그지 않음 / 목표 옵션이 아님, and the box updates
   with every answer. Unchosen goal-box names are white (yellow is unique).
-- Amounts carry their currency name in the summary (`423.1만 명성치`); table headers name
+- Amounts carry their currency name in the summary, one row per currency with its std in
+  the same unit (`3,001.8만 명성치 (±2,798.4만 명성치)`); table headers name
   the currencies instead. Remaining
   expected spend per currency, std, expected resets.
 - "이번에 뜨면" table: the no-hit outcome, then each single new hit (target × free line): the policy's advice
-  (lock or pass, plus any lock it releases) and the remaining cost after following it. Outcomes
+  as the lines left locked ("2·3번 잠금", "3번만 잠금", "모두 풀기"; user decision 2026-12-04) and the remaining cost after following it. Outcomes
   with two or more new hits are rare; they are shown only after "결과 입력", where the
   player says what showed on each line and sees that one outcome's lock choices, each
   choice boxed as one 3-line bundle; the cost and reset numbers beside the boxes are
