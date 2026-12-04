@@ -275,11 +275,20 @@ fn released(s: &State, best: &State) -> Option<String> {
     (!lines.is_empty()).then(|| format!("{} 줄 해제", lines.join(", ")))
 }
 
-/// When even a reset that shows nothing new should release a lock, the state on display is
-/// not worth keeping: the notice, the advice, and how the remaining spend and resets change
-/// (kept -> released), one line each.
-pub fn release_notice(session: &Session, s: &State) -> Option<[String; 3]> {
+/// The lock set to release to when even a reset that shows nothing new should drop a lock,
+/// or `None`. Also `None` when the shown (rounded-up) costs come out the same: then keeping
+/// the locks costs nothing visible, and a held target makes the character stronger
+/// meanwhile (user decision 2026-12-04).
+pub fn worth_releasing(session: &Session, s: &State) -> Option<State> {
     let (_, best) = session.no_hit(s)?;
+    let visible = money(session, session.mean(&best)) != money(session, session.mean(s));
+    (best != *s && visible).then_some(best)
+}
+
+/// The release advice as three lines: the notice, the advice, and how the remaining spend
+/// and resets change (kept -> released).
+pub fn release_notice(session: &Session, s: &State) -> Option<[String; 3]> {
+    let best = worth_releasing(session, s)?;
     let what = released(s, &best)?;
     let (kept, freed) = (session.mean(s), session.mean(&best));
     let spend = session

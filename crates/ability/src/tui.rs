@@ -408,7 +408,7 @@ fn session_loop() -> io::Result<()> {
         };
         loop {
             report(&session, &s)?;
-            let release = session.no_hit(&s).map(|(_, best)| best).filter(|best| *best != s);
+            let release = display::worth_releasing(&session, &s);
             let mut menu = Vec::new();
             if let Some(best) = &release {
                 menu.push(("추천대로 잠금 풀기".to_string(), Next::Release(best.clone())));

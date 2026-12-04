@@ -54,7 +54,9 @@ Follow `../jh` (the scroll-trace calculator):
 - When the no-hit outcome releases a lock, a three-line notice says so: that the state is not
   worth holding, the advice ("추천: 1번 줄 해제"), and how the remaining spend and resets change
   (kept → released; the kept values are already in the summary above). The menu offers
-  "추천대로 잠금 풀기".
+  "추천대로 잠금 풀기". Both are skipped when the shown (rounded-up) costs are the same: the
+  lock costs nothing visible and a held target keeps the character stronger (user decision
+  2026-12-04).
 - Lock and result questions remember each line's answer, so h back to a line points at what
   was chosen there.
 - `name · grade` lists align their dots.
