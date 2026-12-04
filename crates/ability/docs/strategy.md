@@ -115,9 +115,21 @@ $$V(s) = n_s\, c(s) + \sum_{s'} Q(s \to s')\, V(s').$$
 
 Rule 1 forgets what the free lines showed when the lock set changes. The real game keeps it,
 so the model misses a little A2 benefit on the first roll of each lock state (dearer) and
-cannot see a target left at an uncounted grade on the only free line (cheaper). Measured
-against the full board-carrying game on 8-option charts (where A2 is far stronger than on
-the real 41-option charts; measured 2026-12-04 with a one-off script, not in `check.py`, ten goal/target cases), the model's value is 0.12–1.42% above the full game's optimum, and its board-blind policy played in the full game costs 0–1.10% more than that optimum (no gap in six of the ten); A2 itself is worth 3.8–8.1% there, against 0.2–1.9% on the real charts. On 5- and 6-option charts the model is up to 2.4% dear and the policy up to 0.8%; 4-option charts (where every grade still has enough options) reach 12% and 9%.
+cannot see a target left at an uncounted grade on the only free line (cheaper).
+
+Measured 2026-12-04 against the **full board-remembering game** (node = lock set and every
+free line's option; choices may look at the board) with a one-off script, not in
+`check.py`. Its optimum is computable on the real charts because a roll from board $x$ is
+the fresh distribution with $x$ removed: the value of an outcome does not depend on $x$, so
+per lock set one number $T_L$ plus a per-board correction $W(L, x) =
+[c(1 - P(x)) + T_L - \text{Lv}(x)] / (1 - \text{leave}(x))$ is solved by sweeps (about 50,
+under a second per goal); it matched the dense solve of the same game on 4- and 6-option
+charts to $10^{-13}$. Over all 1,020 lock-guide goals (`TARGET_OPTIONS` triples ×
+`TARGET_GRADES`, per-target reset type, 반값 이벤트 prices): the model's value is 0.001–0.27%
+above the optimum (median 0.005%), and its board-blind policy played in the full game costs
+the same as the optimum in 989 goals and at most 0.26% more (normal; `buff_duration` at
+legendary with two unique targets). On small charts, where A2 is far stronger, the gaps are
+larger (8 options: model up to 1.4%, policy up to 1.1%).
 
 ## Solving
 
