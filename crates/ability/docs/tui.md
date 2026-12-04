@@ -45,7 +45,8 @@ Follow `../jh` (the scroll-trace calculator):
   (lock or pass, plus any lock it releases) and the remaining cost after following it. Outcomes
   with two or more new hits are rare; they are shown only after "결과 입력", where the
   player says what showed on each line and sees that one outcome's lock choices, each
-  choice boxed as one 3-line bundle.
+  choice boxed as one 3-line bundle; the cost and reset numbers beside the boxes are
+  right-aligned per column (each currency, each ±) across all boxes.
 - When the no-hit outcome releases a lock, a notice says the state is not worth holding and
   the menu offers "추천대로 잠금 풀기".
 - `name · grade` lists align their dots.

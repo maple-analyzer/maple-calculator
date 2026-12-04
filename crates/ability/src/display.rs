@@ -316,16 +316,12 @@ pub fn choice_blocks(session: &Session, choices: &[Choice]) -> Vec<Vec<String>> 
     let rule = |left: &str, mid: &str, right: &str| {
         format!("{left}{}{mid}{}{right}", "─".repeat(line_width + 2), "─".repeat(name_width + 2))
     };
+    let sides = aligned_sides(session, choices);
     choices
         .iter()
-        .map(|choice| {
-            let mean = session.mean(&choice.lock);
-            let std = session.std(&choice.lock);
-            let side = [
-                if choice.best { "★ 추천".to_string() } else { String::new() },
-                format!("남은 비용 {} (±{})", money_named(session, mean, ""), money(session, std, "")),
-                format!("남은 재설정 {} (±{})", resets(mean), resets(std)),
-            ];
+        .zip(sides)
+        .map(|(choice, [cost, count])| {
+            let side = [if choice.best { "★ 추천".to_string() } else { String::new() }, cost, count];
             let mut block = vec![rule("┌", "┬", "┐")];
             for (r, &line) in lines.iter().enumerate() {
                 let text = name(&choice.lock, line);
@@ -343,6 +339,45 @@ pub fn choice_blocks(session: &Session, choices: &[Choice]) -> Vec<Vec<String>> 
             }
             block.push(rule("└", "┴", "┘"));
             block
+        })
+        .collect()
+}
+
+/// The cost and reset rows beside each choice box, every number right-aligned in its own
+/// column across all boxes so they compare at a glance:
+/// "남은 비용    3,177.4만 명성치 / 123.91억 메소 (±1,020.3만/40.81억)".
+fn aligned_sides(session: &Session, choices: &[Choice]) -> Vec<[String; 2]> {
+    let currencies = session.chart().currencies();
+    let n = currencies.len();
+    // per choice: each currency's mean, each currency's std, reset mean, reset std
+    let cells: Vec<Vec<String>> = choices
+        .iter()
+        .map(|choice| {
+            let (mean, std) = (session.mean(&choice.lock), session.std(&choice.lock));
+            let mut row: Vec<String> = currencies.iter().zip(mean).map(|(c, v)| amount(*v, c)).collect();
+            row.extend(currencies.iter().zip(std).map(|(c, v)| amount(*v, c)));
+            row.push(resets(mean));
+            row.push(resets(std));
+            row
+        })
+        .collect();
+    let widths: Vec<usize> =
+        (0..2 * n + 2).map(|i| cells.iter().map(|row| width(&row[i])).max().unwrap_or(0)).collect();
+    let right = |row: &[String], i: usize| format!("{}{}", " ".repeat(widths[i] - width(&row[i])), row[i]);
+    let labels = ["남은 비용", "남은 재설정"];
+    let label_width = labels.iter().map(|l| width(l)).max().unwrap_or(0);
+    let label = |l: &str| format!("{l}{}", " ".repeat(label_width - width(l)));
+    cells
+        .iter()
+        .map(|row| {
+            let means: Vec<String> = (0..n)
+                .map(|i| format!("{} {}", right(row, i), config::lookup(&CURRENCY_NAMES, currencies[i])))
+                .collect();
+            let stds: Vec<String> = (n..2 * n).map(|i| right(row, i)).collect();
+            [
+                format!("{} {} (±{})", label(labels[0]), means.join(" / "), stds.join("/")),
+                format!("{} {} (±{})", label(labels[1]), right(row, 2 * n), right(row, 2 * n + 1)),
+            ]
         })
         .collect()
 }
