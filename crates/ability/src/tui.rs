@@ -70,15 +70,19 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
     };
     let mut forward = true; // which way a skipped grade question moves
     let mut message: Option<String> = None;
+    let mut session: Option<Session> = None;
     loop {
+        if step >= EVENT_STEP {
+            // every grade known: put the goal in its final order (Goal::ordered), so the box
+            // and the grade questions h goes back to share one order
+            let goal = goal_of(&targets, &chosen, false, &[]).ordered(chart);
+            targets = goal.targets;
+            chosen = goal.grades.into_iter().map(Some).collect();
+        }
         let answered = if step >= EVENT_STEP { count } else { step.saturating_sub(1) };
         let view = SetupView {
             targets: if step == 0 {
                 Vec::new()
-            } else if step >= EVENT_STEP {
-                // every grade known: show the goal in its final order (Goal::ordered)
-                let goal = goal_of(&targets, &chosen, false, &[]).ordered(chart);
-                goal.targets.iter().zip(&goal.grades).map(|(&o, &g)| (chart.names[o].clone(), Some(g))).collect()
             } else {
                 targets
                     .iter()
@@ -103,16 +107,11 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             else {
                 continue;
             };
-            // the same set in another order (a sorted goal coming back): keep its grades
-            let kept: Vec<Option<&'static str>> = new
+            // targets that stay keep their grades; new ones are asked
+            chosen = new
                 .iter()
                 .map(|o| targets.iter().position(|t| t == o).and_then(|i| chosen.get(i).copied().flatten()))
                 .collect();
-            chosen = if new.len() == targets.len() && new.iter().all(|o| targets.contains(o)) {
-                kept
-            } else {
-                vec![None; count]
-            };
             targets = new;
             chosen.resize(count, None);
             for (i, &o) in targets.iter().enumerate() {
@@ -163,7 +162,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                     event = Some(on);
                     if guide::rate_currencies(goal_of(&targets, &chosen, on, &[]).reset_type()).is_empty() {
                         rates.clear();
-                        step = finish(chart, &targets, &chosen, on, &rates, &mut message);
+                        step = finish(chart, &targets, &chosen, on, &rates, &mut message, &mut session);
                         if step == DONE {
                             break;
                         }
@@ -199,20 +198,20 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                 continue;
             }
             rates = answers;
-            step = finish(chart, &targets, &chosen, on, &rates, &mut message);
+            step = finish(chart, &targets, &chosen, on, &rates, &mut message, &mut session);
             if step == DONE {
                 break;
             }
         }
     }
-    let goal = goal_of(&targets, &chosen, event.expect("asked"), &rates).ordered(chart);
-    Ok(Session::new(goal).expect("checked by finish"))
+    Ok(session.expect("set by finish"))
 }
 
 /// `step` value meaning the goal is solvable and setup is over.
 const DONE: usize = usize::MAX - 2;
 
-/// Whether the goal can be completed: `DONE`, or the step to go back to with a notice.
+/// Solve the goal: `DONE` with the session stored, or, if it cannot be completed, the step
+/// to go back to with a notice.
 fn finish(
     chart: &Chart,
     targets: &[usize],
@@ -220,8 +219,10 @@ fn finish(
     event: bool,
     rates: &[(&'static str, f64)],
     message: &mut Option<String>,
+    session: &mut Option<Session>,
 ) -> usize {
-    if Session::new(goal_of(targets, chosen, event, rates)).is_some() {
+    *session = Session::new(goal_of(targets, chosen, event, rates).ordered(chart));
+    if session.is_some() {
         return DONE;
     }
     *message = Some("이 등급 조합으로는 세 옵션을 한 어빌리티에 모두 띄울 수 없어요. 다시 골라 주세요.".into());
@@ -397,10 +398,9 @@ fn session_loop() -> io::Result<()> {
     let chart = guide::option_chart();
     let mut session = setup(&chart, None, false)?;
     let mut message: Option<String> = None;
-    let mut current: Option<State> = None;
     loop {
         // the lock state, asked fresh after setup or a completed board
-        let Some(mut s) = ask_state(&session, current.as_ref(), message.take())? else {
+        let Some(mut s) = ask_state(&session, None, message.take())? else {
             session = setup(&chart, Some(&session.goal), true)?;
             continue;
         };
@@ -428,7 +428,6 @@ fn session_loop() -> io::Result<()> {
                     Step::Lock(lock) => s = lock,
                     Step::Complete => {
                         message = Some("완성! 축하해요. 새 어빌리티의 잠금을 입력해요.".into());
-                        current = None;
                         break;
                     }
                 },
@@ -439,7 +438,6 @@ fn session_loop() -> io::Result<()> {
                 }
                 Next::Setup => {
                     session = setup(&chart, Some(&session.goal), false)?;
-                    current = None;
                     break;
                 }
             }
