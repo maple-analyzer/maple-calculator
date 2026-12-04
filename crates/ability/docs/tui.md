@@ -38,8 +38,10 @@ Follow `../jh` (the scroll-trace calculator):
   locks or a reset's result are entered line by line, the asked line is `▸ n ?` in the
   cursor colour, answered empty lines read 잠그지 않음 / 목표 옵션이 아님, and the box updates
   with every answer. Unchosen goal-box names are white (yellow is unique).
-- Amounts carry their currency name in the summary, one row per currency, amounts
-  right-aligned (`3,001.8만 명성치`); table headers name the currencies instead. Remaining
+- Amounts are whole 만 / 억, rounded up (the player's worse side; user decision 2026-12-04).
+  They carry their currency name in the summary, one row per currency, amounts
+  right-aligned (`3,002만 명성치`); the "이번에 뜨면" cost column is headed "추천대로 할 때 남은
+  비용" (user decision 2026-12-04). Remaining
   expected spend per currency, expected resets; no standard deviation (user decision
   2026-12-04, [strategy.md](strategy.md#remaining-spend)).
 - "이번에 뜨면" table: each single new hit (target × free line); the no-hit outcome is left out, since the

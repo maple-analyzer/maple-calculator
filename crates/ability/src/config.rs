@@ -52,9 +52,9 @@ pub const GRADE_NAMES: [(&str, &str); 4] =
     [("rare", "레어"), ("epic", "에픽"), ("unique", "유니크"), ("legendary", "레전드리")];
 pub const RESET_TYPE_NAMES: [(&str, &str); 2] = [("normal", "재설정"), ("advanced", "고급 재설정")];
 pub const CURRENCY_NAMES: [(&str, &str); 2] = [("fame", "명성치"), ("meso", "메소")];
-/// Per currency: unit, power of ten, decimals. Finer than the README's, since a remaining
-/// cost can be a few thousand fame.
-pub const UNITS: [(&str, &str, i32, usize); 2] = [("fame", "만", 4, 1), ("meso", "억", 8, 2)];
+/// Per currency: unit, power of ten, decimals. Whole units, rounded up (user decision
+/// 2026-12-04), as in the README.
+pub const UNITS: [(&str, &str, i32, usize); 2] = [("fame", "만", 4, 0), ("meso", "억", 8, 0)];
 
 /// The value paired with `key` in one of the tables above.
 pub fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> T {

@@ -80,5 +80,5 @@ RESET_TYPE_NAMES = {"normal": "재설정", "advanced": "고급 재설정"}
 CURRENCY_NAMES = {"fame": "명성치", "meso": "메소"}
 README_UNITS = {
     "fame": ("만", 4, 0),
-    "meso": ("억", 8, 1),
+    "meso": ("억", 8, 0),
 }  # unit, power of ten, decimals

@@ -57,7 +57,7 @@ fn grouped(digits: &str) -> String {
     out
 }
 
-/// One currency amount in its unit, e.g. 41,234 fame -> "4.1만".
+/// One currency amount in whole units, rounded up, e.g. 41,234 fame -> "5만".
 fn amount(value: f64, currency: &str) -> String {
     let (unit, power, decimals) = UNITS
         .iter()
@@ -90,11 +90,6 @@ fn round_with(value: f64, decimals: usize, direction: fn(f64) -> f64) -> f64 {
 /// left out.
 pub fn money(session: &Session, values: &[f64]) -> String {
     session.chart().currencies().iter().zip(values).map(|(c, v)| amount(*v, c)).collect::<Vec<_>>().join("/")
-}
-
-/// The currency names in `money` order, for a column header: "명성치/메소".
-pub fn currency_names(session: &Session) -> String {
-    session.chart().currencies().iter().map(|c| config::lookup(&CURRENCY_NAMES, c)).collect::<Vec<_>>().join("/")
 }
 
 /// The reset-count column of a remaining-spend row.
@@ -327,7 +322,7 @@ pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
             "뜬 옵션".into(),
             "확률".into(),
             "추천".into(),
-            format!("추천대로 하면 남은 비용 ({})", currency_names(session)),
+            "추천대로 할 때 남은 비용".into(),
         ]),
         justify: vec![Justify::Left, Justify::Left, Justify::Right, Justify::Left, Justify::Right],
         rows,
@@ -374,7 +369,7 @@ pub fn choice_blocks(session: &Session, choices: &[Choice]) -> Vec<Vec<String>> 
 
 /// The cost and reset rows beside each choice box, every number right-aligned in its own
 /// column across all boxes so they compare at a glance:
-/// "남은 비용    3,177.4만 명성치 / 123.91억 메소".
+/// "남은 비용    3,178만 명성치 / 124억 메소".
 fn aligned_sides(session: &Session, choices: &[Choice]) -> Vec<[String; 2]> {
     let currencies = session.chart().currencies();
     let n = currencies.len();

@@ -52,7 +52,7 @@ the full range stays in `table.md`.
 
 Unreachable is `—`
 (em dash). A reset that charges several currencies shows them as `fame/meso`, e.g.
-`3,993만/159.7억`.
+`3,993만/160억`.
 
 ## Number format
 
@@ -62,7 +62,7 @@ a column never mixes units.
 | currency | unit | digits after the point | rounding | example |
 | --- | --- | --- | --- | --- |
 | fame | 만 ($10^4$) | 0 | up (the player's worse side) on the value in 만 | `691,116` → `70만` |
-| meso | 억 ($10^8$) | 1 | up (the player's worse side) on the value in 억 | `8,041,234,567` → `80.5억` |
+| meso | 억 ($10^8$) | 0 | up (the player's worse side) on the value in 억 | `8,041,234,567` → `81억` |
 
 The currency-to-unit mapping is a display parameter in `ability/config.py`, like the Korean section
 names. A currency without a unit entry is an error.
