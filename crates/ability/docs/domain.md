@@ -91,11 +91,9 @@ each excluding the option types already fixed or already drawn:
 
 > 각 옵션의 재설정 확률은 `표기확률 / (100% − 제외된 옵션의 표기 확률의 합)`으로 계산됩니다.
 
-So when drawing a line of grade `g` with exclusion set `E`:
+So when drawing a line of grade $g$ with exclusion set $E$:
 
-```
-P(option = o | g, E) = p[o][g] / (1 - Σ_{e ∈ E} p[e][g])     for o ∉ E
-```
+$$P(\text{option} = o \mid g, E) = \frac{p[o][g]}{1 - \sum_{e \in E} p[e][g]} \qquad \text{for } o \notin E$$
 
 **Assumption (A1).** The subtracted `표기확률` of an excluded option is read at the grade of
 the line *currently being drawn* (`p[e][g]`), not at the grade of the line the excluded
@@ -125,12 +123,13 @@ Measured on the stage tables (normal and advanced, 2026-12-02):
 
 | lines rerolled | P(board repeats) | effect on the expected cost |
 | --- | --- | --- |
-| 3 (stage one) | `~1e-5` | negligible |
-| 2 (stage two) | `~1e-3` | ~−0.1% |
-| 1 (stage three) | `~3%` | ~−3%; less when the free line can show the target at an unaccepted grade |
+| 3 (stage one) | $\sim 10^{-5}$ | negligible |
+| 2 (stage two) | $\sim 10^{-3}$ | $\sim -0.1\%$ |
+| 1 (stage three) | $\sim 3\%$ | $\sim -3\%$; less when the free line can show the target at an unaccepted grade |
 
-The stage tables model A2 exactly from an empty board at each stage's start ([model.md](model.md#expected-cost)). The strategy
-([strategy.md](strategy.md)) still ignores it; that is open in [todo.md](todo.md).
+The stage tables and the strategy model it the same way: each stage, or each lock state,
+starts on an empty board, and A2 applies exactly while the locks stay
+([model.md](model.md#expected-cost), [strategy.md](strategy.md#the-identical-result-reroll-a2)).
 
 ## 4. Cost
 

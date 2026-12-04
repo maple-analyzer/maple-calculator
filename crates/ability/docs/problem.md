@@ -6,17 +6,15 @@ reset type, in every currency that reset type charges ([domain.md §4](domain.md
 For a *set* of options, see [strategy.md](strategy.md).
 
 The player rerolls until success. Were every roll i.i.d., a per-roll success probability
-`p` and a per-roll cost `c` would give
+$p$ and a per-roll cost $c$ would give
 
-```
-E[cost] = c / p          (geometric, mean 1/p rolls)
-```
+$$E[\text{cost}] = \frac{c}{p} \qquad (\text{geometric, mean } 1/p \text{ rolls}).$$
 
 The identical-result reroll ([domain.md §3.3](domain.md#33-identical-result-reroll)) makes
-each roll depend on the board before it; [model.md](model.md#expected-cost) turns `p` and
-the board odds into the exact expected number of rolls. The project therefore reduces to
-computing each roll's odds correctly for three stages. `p` depends
-on the reset type (through the line grade distribution) but not on the currency; `c` depends
+each roll depend on the board before it; [model.md](model.md#expected-cost) turns $p$ and
+the board odds into the expected number of rolls from an empty board. The project therefore
+reduces to computing each roll's odds correctly for three stages. $p$ depends
+on the reset type (through the line grade distribution) but not on the currency; $c$ depends
 on both.
 
 ## Reset type and currency
@@ -36,7 +34,7 @@ user decision 2026-11-16): 레/유/유 under `normal` (`advanced` is plainly dea
 
 One cross-type fact is still used, as a correctness check rather than a comparison: stage 3
 rerolls only line 1, and line 1's row is the same under both reset types
-([domain.md §2.2](domain.md#22-option-grade-per-line)), so `p₃` is identical under both for
+([domain.md §2.2](domain.md#22-option-grade-per-line)), so $p_3$ is identical under both for
 the same locked types. The reported stage 3 ranges still differ, because `advanced` can lock
 more option types.
 

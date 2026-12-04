@@ -6,17 +6,14 @@ integer weights over a per-column total, and the total is recoverable.
 
 ## The search
 
-For a grade column with published probabilities `p_o`, find the smallest `N` such that every
-cell admits an integer numerator inside its rounding window and the numerators sum to `N`:
+For a grade column with published probabilities $p_o$, find the smallest $N$ such that every
+cell admits an integer numerator inside its rounding window and the numerators sum to $N$:
 
-```
-|n_o / N − p_o| ≤ 5e-7        (four decimals of percent = ±0.00005pp)
-Σ_o n_o = N
-```
+$$\left|\frac{n_o}{N} - p_o\right| \le 5 \times 10^{-7} \quad (\text{four decimals of percent} = \pm 0.00005\,\text{pp}), \qquad \sum_o n_o = N.$$
 
-The window has width `N · 1e-6`, so for `N` in the low thousands at most one integer fits
+The window has width $N \cdot 10^{-6}$, so for $N$ in the low thousands at most one integer fits
 each cell — the system is heavily overdetermined and a spurious solution is unlikely.
-`tools/derive_weights.py` sweeps `N` from 1 upward; `just weights` runs it.
+`tools/derive_weights.py` sweeps $N$ from 1 upward; `just weights` runs it.
 
 ## The result
 
@@ -24,10 +21,10 @@ Every column resolves, and cleanly:
 
 | grade | `N` | factorization | options | published column sum |
 | --- | ---: | --- | ---: | ---: |
-| rare | 1156 | 2²·17² | 28 | 99.99956% |
-| epic | 1079 | 13·83 | 31 | 100.00060% |
-| unique | 213 | 3·71 | 36 | 100.00040% |
-| legendary | 1081 | 23·47 | 41 | 99.99930% |
+| rare | 1156 | $2^2 \cdot 17^2$ | 28 | 99.99956% |
+| epic | 1079 | $13 \cdot 83$ | 31 | 100.00060% |
+| unique | 213 | $3 \cdot 71$ | 36 | 100.00040% |
+| legendary | 1081 | $23 \cdot 47$ | 41 | 99.99930% |
 
 Up to the search limit of 4,000,000 the only other solutions are `2N` and `3N`, so each `N`
 is the unique primitive one. The weight vectors have gcd 1, so no column reduces further.
@@ -51,7 +48,7 @@ stores the minimal 213.
 A common source of confusion: **there is no global denominator.** STR is `45/1156` at rare
 and `9/213` at unique because those are different columns, each of which independently must
 sum to 1. The four denominators are pairwise coprime, so a common denominator would be their
-product, ≈2.8e11 — meaningless.
+product, $\approx 2.8 \times 10^{11}$ — meaningless.
 
 Individual cells do reduce (`9/213 = 3/71`), but storing reduced fractions per cell would
 hide the property that matters, that the column sums to its own denominator. The weights are

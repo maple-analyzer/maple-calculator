@@ -58,36 +58,83 @@ expected value. The randomness of *which target shows first* is averaged inside 
 - **One reset from `s`** costs `price(|s|)` and re-draws every free line by the usual rules
   ([domain.md §3](domain.md#3-option-type-mechanics)). It shows a set of **hits**: free
   lines holding a not-yet-locked target at a grade that counts for it on that line.
-  `shown = s ∪ hits`.
+  $\text{shown} = s \cup \text{hits}$.
 - **Choice**: after seeing `shown`, the player picks the next lock set: any subset of
   `shown` on lockable lines. Releasing a lock is allowed (it is a subset too). If `shown`
   is complete, the game is over.
 - **Ranking**: a strategy is ranked by its expected **meso-equivalent** cost,
-  `Σ_currency meso_value × price`. One `advanced` reset charges fame **and** meso, so a
+  $\sum_{\text{currency}} \text{meso value} \times \text{price}$. One `advanced` reset charges fame **and** meso, so a
   scalar is needed to compare strategies; per-currency expected spend is reported under the
   chosen strategy.
 
-Bellman equation, for every non-complete `s` (complete states have `V = 0`):
+$P(\text{shown} \mid s)$ is computed exactly by walking the free lines in line order with the
+exclusion-aware draw, keeping per line (option, counts?) — vectorized as a tensor over the
+free lines' options in Python, a plain recursive walk in Rust. The walk keeps the **board**
+too (the free lines' option tuple), which A2 needs, below.
 
-```
-V(s) = c(s) + Σ_shown P(shown | s) · min_{s' ⊆ shown, lockable} V(s')
-```
+## The identical-result reroll (A2)
 
-`P(shown | s)` is computed exactly by walking the free lines in line order with the
-exclusion-aware draw, keeping per line only (option, counts?) — vectorized as a tensor
-over the free lines' options in Python, a plain recursive walk in Rust.
+A reset never shows the same free-line option tuple as the one on display
+([domain.md §3.3](domain.md#33-identical-result-reroll)), so the odds of a roll depend on
+the board, not only on the lock set. The model (user decision, 2026-12-04):
+
+1. **Every lock state is entered on an empty board.** The free lines' options are unknown
+   to the model when a lock set is first taken or changed (the player runs 자동 재설정 and
+   only sees the roll that stops it), so the first roll after entering is never blocked.
+2. **While the lock set stays the same**, A2 applies exactly: each roll is conditioned on
+   the previous board, including a free line that shows a target at a grade that does not
+   count.
+3. **Choices compare the values of the lock sets as entered**, $V(s')$ for every option
+   $s'$, staying included. No choice depends on the board, so the policy maps
+   (state, shown) to a lock set as before: no junk input, no tie rule.
+
+Per state $s$ with price $c$, over every board $y$ of its free lines and every hit set $g$:
+$P(y, g)$ is the chance one roll shows them, $P(y) = \sum_g P(y, g)$, and $\text{stay}(y)$ /
+$\text{leave}(y)$ split $P(y)$ by whether the policy's pick keeps the lock set $s$.
+From a board $x$ the policy stays on,
+
+$$W(s, x) = \frac{c\,(1 - P(x)) + S_s - \sum_{g \text{ leaves}} P(x, g)\, V(s'_{x,g})}{1 - \text{leave}(x)},
+\qquad V(s) = c + S_s,$$
+
+$$S_s = \sum_{(y, g) \text{ stays}} P(y, g)\, W(s, y) + \sum_{(y, g) \text{ leaves}} P(y, g)\, V(s'_{y,g}),$$
+
+with $V = 0$ for a complete board. $S_s$ is one number per state, so substituting $W$ turns
+it into an ordinary chain over lock sets: a visit to $s$ costs $n_s$ resets and moves on
+with weights $Q$,
+
+$$n_s = 1 + \frac{\sum_y a(y)\,(1 - P(y))}{1 - A}, \qquad
+Q(s \to s'_{y,g}) = \frac{P(y, g)\,(1 - P(y))}{(1 - \text{leave}(y))\,(1 - A)}\ \text{(leaving } (y, g)\text{ only)},$$
+
+$$a(y) = \frac{\text{stay}(y)}{1 - \text{leave}(y)}, \qquad
+1 - A = \sum_y \frac{\text{leave}(y)\,(1 - P(y))}{1 - \text{leave}(y)},$$
+
+the last written so that nothing cancels (the stay mass is close to 1). Without A2 these are
+$n_s = 1/(1 - \text{stay})$ and $Q = P(g)/(1 - \text{stay})$. The value solves
+
+$$V(s) = n_s\, c(s) + \sum_{s'} Q(s \to s')\, V(s').$$
+
+Rule 1 forgets what the free lines showed when the lock set changes. The real game keeps it,
+so the model misses a little A2 benefit on the first roll of each lock state (dearer) and
+cannot see a target left at an uncounted grade on the only free line (cheaper). Measured
+against the full board-carrying game on 8-option charts (where A2 is far stronger than on
+the real 41-option charts; measured 2026-12-04 with a one-off script, not in `check.py`), the model's value is 0.12–0.87% above the full game's optimum, while its board-blind policy played in the full game costs the same as that optimum (relative gap under $10^{-6}$); A2 itself is worth 3.8–8.1% there, against 0.2–1.9% on the real charts. Six goal/target cases were measured; five more were dropped because the full game's policy iteration in that script did not settle.
 
 ## Solving
 
-Policy iteration, exact at every step:
+Policy iteration:
 
 1. Start from a proper policy: lock the largest still-completable set, preferring to keep
    what is locked. It grows the lock set with positive probability, so it terminates.
-2. Evaluate: `V = c + P_π V` is one linear solve over the non-complete states (at most a few
-   dozen).
-3. Improve: at every (state, shown) pick the `s'` with the smallest `V`; keep the current
+2. Evaluate: the chain above is one linear solve over the non-complete states (at most a
+   few dozen).
+3. Improve: at every (state, shown) pick the $s'$ with the smallest $V$; keep the current
    choice unless strictly beaten.
-4. Repeat until nothing changes. The result satisfies the Bellman equation, so it is optimal.
+4. Repeat until nothing changes (capped at `MAX_ROUNDS`). Without A2 the result satisfies
+   the Bellman equation $V(s) = c(s) + \sum_{\text{shown}} P(\text{shown} \mid s)
+   \min_{s'} V(s')$ and is optimal. With A2, step 3 values staying at $V(s)$ while its true
+   worth is $W(s, y)$, so optimality among board-blind policies is not guaranteed; the
+   checks confirm the result is no dearer than the no-A2 optimum's policy and than any
+   fixed-order plan, both evaluated with A2.
 
 The guide `just combo` prints is `V(s)` per visited state plus which single new hits the
 policy declines. Comparing `V(locked)` against `V(current)` is exactly the "lock it or
@@ -97,9 +144,9 @@ start over" question.
 
 `remaining` reports, for every state under a fixed policy, the expected remaining spend per
 currency and the expected number of resets. With $c(s)$ one reset's price in state $s$
-(1 for the reset count) and $P$ the policy's transitions, each column solves
+(1 for the reset count), each column solves the chain of the A2 section:
 
-$$(I - P)\,V = c.$$
+$$V(s) = n_s\, c(s) + \sum_{s'} Q(s \to s')\, V(s').$$
 
 The policy stays the cost-optimal one; the reset count is only evaluated under it, never
 optimized. No standard deviation is reported (user decision, 2026-12-04): each phase is
@@ -116,9 +163,9 @@ outcome releases a lock, the state is not worth holding and the TUI says so.
 The stage tables chained (stage 1 option `a` on any non-first line, then `b` on the other
 non-first line, then `c` on the first line) is one particular policy: lock only the next
 planned target on its planned line(s), ignore every other hit, even a complete board shown
-early. Its expected cost is exactly the sum of the three stages' `c / p`; the README shows
-the cheapest of the orders next to the optimum. (Not the stage tables' `c · n`: this model
-does not include A2 yet, below.)
+early. Each stage starts on an empty board in both models, so its expected cost is exactly
+the sum of the three stages' $c \cdot n$ ([model.md](model.md#expected-cost)); the README
+shows the cheapest of the orders next to the optimum.
 
 ## Assumptions
 
@@ -128,22 +175,23 @@ does not include A2 yet, below.)
   that lock as soon as a line 2/3 hit shows.
 - **A6 — only targets are locked.** Locking a non-target to thin the pool is never
   considered.
-- **A2 is not modelled here yet** ([domain.md §3.3](domain.md#33-identical-result-reroll)):
-  every roll from a state has the same odds, whatever the free lines show. This overstates
-  the cost by up to ~3% (most where two lines are locked), and can understate it a little
-  where a free line shows a target at an unaccepted grade. The stage tables do model it.
-  Open in [todo.md](todo.md).
+- **A2** ([domain.md §3.3](domain.md#33-identical-result-reroll)) is modelled with every
+  lock state entered on an empty board ([above](#the-identical-result-reroll-a2)).
 - **A7 — exchange rate.** `MESO_VALUE` is the user's valuation (2026-11-16: 5,000 fame for
   2.5M meso). It only ranks strategies; it is not a game number.
 
 ## Checks
 
 `tools/check.py` §5, under every chart, for positional and per-target goals: the roll
-distribution against a literal walk over every
-(grade, option) of every free line; outcomes summing to 1; a fixed-order plan equal to the
-stage-function sum (charts where lines 2/3 match and line 1 is certain); the optimum no
-dearer than any plan; the Bellman equation as literal loops; per-currency spend adding up
-to the scalar; `remaining` against its recursion as literal loops, and (real charts) its
-reset count against the survival-curve sum $\sum_n P(T > n)$. §5b: uniform
-per-target grades equal the positional table goals exactly. The Rust port is held to the
-Python numbers by `tests/parity.rs` (goldens from `tools/rust_goldens.py`).
+distribution against a literal walk over every (grade, option) of every free line; outcomes
+summing to 1; a fixed-order plan equal to the stage-function sum (charts where lines 2/3
+match and line 1 is certain); the optimum no dearer than any plan, nor than the no-A2
+optimum's policy re-evaluated with A2; the A2 equations ($W$, $S_s$) as literal loops for
+the value and for every `remaining` column; no outcome offering a lock set cheaper than the
+policy's pick; per-currency spend adding up to the scalar. §5a, on 8-option charts built
+from each real chart (two pairs of identical weight rows): the (lock set, board) chain of
+the A2 rules, built from a literal walk and solved node by node, equals the values for the
+optimal policy and every fixed-order plan, and its survival-curve sum
+$\sum_n P(T > n)$ equals the reset count. §5b: uniform per-target grades equal the
+positional table goals exactly. The Rust port is held to the Python numbers by
+`tests/parity.rs` (goldens from `tools/rust_goldens.py`).
