@@ -188,16 +188,16 @@ def brute_boards(
 
 
 def chain_rolls(mass: dict, success: dict) -> float:
-    """Expected rolls from a failed board drawn like one roll, by solving the chain's own
-    equations `n(x) = 1 + Σ_{y≠x} f(y) n(y) / (1 − P(x))` over every board as one linear
-    system — no closed form."""
+    """Expected rolls from an empty board, by solving the chain's own equations
+    `n(x) = 1 + Σ_{y≠x} f(y) n(y) / (1 − P(x))` over every board as one linear system — no
+    closed form — then `1 + Σ f(y) n(y)` for the first roll, which nothing blocks."""
     boards = list(mass)
     P = np.array([mass[b] for b in boards])
     f = P - np.array([success[b] for b in boards])
     step = f[None, :] / (1 - P)[:, None]
     np.fill_diagonal(step, 0.0)
     n = np.linalg.solve(np.eye(len(boards)) - step, np.ones(len(boards)))
-    return float((f * n).sum() / f.sum())
+    return float(1.0 + (f * n).sum())
 
 
 def board_rolls(mass: dict, success: dict) -> float:
@@ -208,7 +208,7 @@ def board_rolls(mass: dict, success: dict) -> float:
     f = P - s
     total = f / (1 - s)
     S = (total * (1 - P)).sum() / (1 - total.sum())
-    return float(S / (1 - s.sum()))
+    return float(1.0 + S)
 
 
 def rel(a: float, b: float) -> float:

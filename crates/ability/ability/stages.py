@@ -45,7 +45,7 @@ def expected_rolls(
     board: np.ndarray,
     axes: tuple[int, ...],
 ) -> np.ndarray:
-    """docs/model.md#expected-cost: expected rolls from a failed board, with A2.
+    """docs/model.md#expected-cost: expected rolls from an empty board, with A2.
 
     `repeat` is `R = Σ_x P(x)²` over every board; `success` holds `s(x)` and `board` the
     matching `P(x)` on the boards where the target can succeed, summed over `axes`. Both
@@ -56,7 +56,7 @@ def expected_rolls(
     cut = safe_div(success * left**2, blocked).sum(axis=axes)
     rate = safe_div(success * left, blocked).sum(axis=axes)  # 1 − B, without cancelling
     p = success.sum(axis=axes)
-    rolls = safe_div(1.0 - repeat - cut, (1.0 - p) * rate)
+    rolls = 1.0 + safe_div(1.0 - repeat - cut, rate)  # the first roll, then S
     rolls = np.where(p >= 1.0, 1.0, rolls)  # every board succeeds: one roll
     return np.where(p > 0, rolls, np.inf)
 

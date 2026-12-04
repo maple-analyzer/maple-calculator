@@ -61,16 +61,17 @@ grades, so a board showing the target at an unaccepted grade blocks it on the ne
 n(x) = (1 − P(x) + S) / (1 − s(x)),    S = Σ_y f(y) n(y)
 ```
 
-`S` is one number, so substituting gives it in closed form. The stage **starts on a failed
-board drawn like one roll of the stage** (weights `f(x) / (1 − p)`: the board the player
-just failed on); the expected number of rolls is then `n = S / (1 − p)`. With
-`R = Σ_x P(x)²`, the chance one roll repeats the board before it:
+`S` is one number, so substituting gives it in closed form. The stage **starts on an empty
+board** (user decision, 2026-12-04): the options on the stage's free lines are unknown when
+it begins, so nothing blocks its first roll, and the expected number of rolls is
 
-```
-n = (1 − R − Σ_x s(x)(1 − P(x))² / (1 − s(x)))  /  ((1 − p) · Σ_x s(x)(1 − P(x)) / (1 − s(x)))
+$$n = 1 + S, \qquad S = \frac{1 - R - \sum_x \frac{s(x)\,(1 - P(x))^2}{1 - s(x)}}{\sum_x \frac{s(x)\,(1 - P(x))}{1 - s(x)}}, \qquad E[\text{cost}] = c \cdot n,$$
 
-E[cost] = c · n
-```
+with $R = \sum_x P(x)^2$, the chance one roll repeats the board before it. This is the
+strategy's rule too: every lock state is entered on an empty board
+([strategy.md](strategy.md#the-identical-result-reroll-a2)), so a fixed-order plan costs
+exactly the sum of its stages. Starting instead on a failed board drawn like one roll
+(weights $f(x)/(1-p)$) would give $S/(1-p)$; the two differ by under 0.1% on the real charts.
 
 Only boards with `s(x) > 0` enter the two sums, and `R` does not depend on the target.
 With every `P(x) → 0` (no reroll), `n = 1/p`. Derivation, from the first line: multiply by

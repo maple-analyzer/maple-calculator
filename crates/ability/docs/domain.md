@@ -129,7 +129,7 @@ Measured on the stage tables (normal and advanced, 2026-12-02):
 | 2 (stage two) | `~1e-3` | ~−0.1% |
 | 1 (stage three) | `~3%` | ~−3%; less when the free line can show the target at an unaccepted grade |
 
-The stage tables model A2 exactly ([model.md](model.md#expected-cost)). The strategy
+The stage tables model A2 exactly from an empty board at each stage's start ([model.md](model.md#expected-cost)). The strategy
 ([strategy.md](strategy.md)) still ignores it; that is open in [todo.md](todo.md).
 
 ## 4. Cost
