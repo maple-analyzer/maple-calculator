@@ -30,7 +30,8 @@ pub struct Curve {
 impl Curve {
     /// Numerator of P[goal] when the target score is `target`.
     pub fn numerator(&self, target: Milli) -> u64 {
-        self.points.iter().find(|(score, _)| *score >= target).map(|(_, numerator)| *numerator).unwrap_or(0)
+        let first = self.points.partition_point(|(score, _)| *score < target);
+        self.points.get(first).map_or(0, |(_, numerator)| *numerator)
     }
 }
 

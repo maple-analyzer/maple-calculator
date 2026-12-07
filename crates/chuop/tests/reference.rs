@@ -1,6 +1,6 @@
 //! Reference values (docs/verify.md) and properties the model must keep.
 
-use chuop::export::parse_args;
+use chuop::export::{goal_args, parse_args};
 use chuop::fixed::Milli;
 use chuop::model::binomial;
 use chuop::report::{Report, build_report};
@@ -76,8 +76,37 @@ fn rejects_arguments_that_do_not_fit_the_item() {
         "kind=weapon level=160 attack=3",
         "kind=armor level=155",
         "kind=armor level=160 str=0.0001",
+        "kind=armor level=160 str=1 str=2",
+        "kind=armor level=160 str=9000000000000000",
     ] {
         let args: Vec<String> = args.split_whitespace().map(String::from).collect();
         assert!(parse_args(&args).is_err(), "{args:?}");
     }
+}
+
+#[test]
+fn the_entered_target_keeps_its_row_even_at_zero() {
+    // All-stat defaults to 10, so the table is drawn; the default target of 0 must be in it.
+    let report = report("kind=weapon level=200 attack_tier=7");
+    assert_eq!(report.nearby.first(), Some(&Milli::ZERO));
+}
+
+#[test]
+fn the_exported_arguments_reproduce_the_goal() {
+    for args in [
+        "kind=armor level=160 str=1 all_stat=0 target=120",
+        "kind=armor level=160 str=1 attack=3 target=120",
+        "kind=weapon level=250 demon_avenger=1 attack_tier=5 hp_tier=3 boss_damage=10 all_stat=9.5 target=60",
+    ] {
+        let goal = report(args).goal;
+        let again: Vec<String> = goal_args(&goal).into_iter().map(|(key, value)| format!("{key}={value}")).collect();
+        assert_eq!(parse_args(&again).expect("exported arguments").0, goal, "{args}");
+    }
+}
+
+#[test]
+fn a_target_without_any_weight_is_dropped() {
+    let report = report("kind=armor level=160 all_stat=0 target=120");
+    assert_eq!(report.goal.target, Milli::ZERO);
+    assert!(report.nearby.is_empty());
 }

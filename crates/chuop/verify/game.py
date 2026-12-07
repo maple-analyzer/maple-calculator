@@ -18,6 +18,9 @@ WEAPON_REQUIRED = "attack"
 DEFAULT_ATTACK_TIER = 6
 DEMON_AVENGER_REQUIRED = "max_hp"
 DEFAULT_WEIGHTS = {"all_stat": "10"}  # used when the arguments give none
+MAX_EXPECTED_USES = (
+    10_000  # targets needing more are not exported (docs/model.md § Cutoff)
+)
 
 
 def read_csv(name: str) -> list[dict[str, str]]:
@@ -63,7 +66,9 @@ def sources() -> list[Source]:
 
 
 def parse_case(args: str) -> Case:
-    given = dict(pair.split("=", 1) for pair in args.split())
+    pairs = [pair.split("=", 1) for pair in args.split()]
+    given = dict(pairs)
+    assert len(given) == len(pairs), f"{args}: a key is given twice"
     kind, level = given["kind"], given["level"]
     level_row = next(row for row in read_csv("values.csv") if row["level"] == level)
 

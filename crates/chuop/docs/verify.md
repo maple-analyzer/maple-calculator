@@ -5,8 +5,8 @@ themselves (`verify/game.py`); neither shares code with `src/`.
 
 | check | how | passes when |
 | --- | --- | --- |
-| brute force | `verify/exact.py`: every set of 4 options with every tier assignment, no junk grouping, integer weights | equal to the Rust numerator at **every** exported point |
-| Monte Carlo | `verify/monte_carlo.py`: numpy, seeded, 4,000,000 uses, scores in the same scaled integers | Rust probability at the target within 4 standard errors |
+| brute force | `verify/exact.py`: every set of 4 options with every tier assignment, no junk grouping, integer weights | the exported scores are exactly the brute-force scores within the cutoff, with equal numerators |
+| Monte Carlo | `verify/monte_carlo.py`: numpy, seeded, 4,000,000 uses, scores in the same scaled integers | simulated probability within 4 standard errors of the exact one (standard error from the exact probability; an impossible goal must have no simulated hit) |
 
 The brute force is what catches a small error in a rare goal (a wrong junk multiplicity
 moves a 0.05% probability by far less than a simulation can resolve); the simulation is

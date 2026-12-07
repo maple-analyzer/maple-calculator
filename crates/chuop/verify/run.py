@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from verify.exact import numerator_at_least, score_mass
-from verify.game import SCALE, Case, Source, parse_case, sources
+from verify.game import MAX_EXPECTED_USES, SCALE, Case, Source, parse_case, sources
 from verify.monte_carlo import simulate
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,24 +50,35 @@ def check(
 ) -> tuple[str, bool]:
     """One results.md row and whether it passed."""
     mass, denominator = score_mass(case, source)
-    # Every exported point must match, not just the target's.
-    exact_ok = all(
-        den == denominator and num == numerator_at_least(mass, score)
-        for score, num, den in rows
+    at_least = {score: numerator_at_least(mass, score) for score in mass}
+    # The export must hold exactly the scores within the cutoff, each with the same fraction:
+    # a missing source or a dropped row fails just like a wrong number.
+    expected = {
+        score: (numerator, denominator)
+        for score, numerator in at_least.items()
+        if numerator * MAX_EXPECTED_USES >= denominator
+    }
+    exact_ok = len(rows) == len(expected) and all(
+        expected.get(score) == (num, den) for score, num, den in rows
     )
     numerator = numerator_at_least(mass, case.target)
-    exported = next((num for score, num, _ in rows if score >= case.target), 0)
     exact_p = numerator / denominator
-    simulated, error = simulate(case, source, N_USES, seed)
-    sigma = abs(simulated - exact_p) / error if error > 0 else 0.0
+    simulated = simulate(case, source, N_USES, seed)
+    # Standard error from the exact probability, so a simulation with no hits cannot pass
+    # by reporting no spread. A goal that cannot happen (or always does) must match exactly.
+    error = (exact_p * (1 - exact_p) / N_USES) ** 0.5
+    if error > 0:
+        sigma = abs(simulated - exact_p) / error
+    else:
+        sigma = 0.0 if simulated == exact_p else float("inf")
     simulated_ok = sigma <= MAX_SIGMA
-    # A target past the cutoff is not exported; then only the brute force and the simulation meet.
-    cut = exported == 0 and numerator > 0
+    # A target past the cutoff has no exported row; the brute force still covers the rest.
+    cut = 0 < numerator and numerator * MAX_EXPECTED_USES < denominator
     verdict = "통과" if exact_ok and simulated_ok else "실패"
     cells = [
         source.name,
         f"{exact_p:.6%}",
-        "생략됨" if cut else ("일치" if exact_ok else "불일치"),
+        "불일치" if not exact_ok else ("일치 (목표는 생략됨)" if cut else "일치"),
         f"{simulated:.6%}",
         f"{error:.6%}",
         f"{sigma:.2f}",

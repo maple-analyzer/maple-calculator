@@ -7,6 +7,9 @@ use std::fmt;
 /// Decimal places kept. Input with more is rejected.
 pub const DECIMALS: usize = 3;
 const SCALE: i64 = 10_i64.pow(DECIMALS as u32);
+/// Largest whole part accepted. Far above any real weight or target, and small enough that
+/// a score (weights * value per tier * tier, over 4 options) stays well inside `i64`.
+pub const MAX_WHOLE: i64 = 1_000_000;
 
 /// A non-negative decimal, stored as thousandths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -16,7 +19,7 @@ impl Milli {
     pub const ZERO: Milli = Milli(0);
 
     /// Parse text such as "120", "0.03" or "1.". None when it is not a plain decimal with at
-    /// most `DECIMALS` places.
+    /// most `DECIMALS` places, or is above `MAX_WHOLE`.
     pub fn parse(text: &str) -> Option<Milli> {
         let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
         let all_digits = |part: &str| part.chars().all(|ch| ch.is_ascii_digit());
@@ -25,7 +28,8 @@ impl Milli {
         }
         let whole: i64 = whole.parse().ok()?;
         let frac: i64 = format!("{frac:0<DECIMALS$}").parse().ok()?;
-        whole.checked_mul(SCALE)?.checked_add(frac).map(Milli)
+        let units = whole.checked_mul(SCALE)?.checked_add(frac)?;
+        (units <= MAX_WHOLE * SCALE).then_some(Milli(units))
     }
 
     pub fn is_zero(self) -> bool {
@@ -57,11 +61,12 @@ mod tests {
             assert_eq!(Milli(units).to_string(), text);
         }
         assert_eq!(Milli::parse("1."), Some(Milli(1_000)));
+        assert_eq!(Milli::parse("1000000"), Some(Milli(1_000_000_000)));
     }
 
     #[test]
     fn rejects_what_is_not_a_short_decimal() {
-        for text in ["", ".5", "1.2345", "-1", "1e3", "1.2.3", "abc"] {
+        for text in ["", ".5", "1.2345", "-1", "1e3", "1.2.3", "abc", "1000000.001", "9000000000000000"] {
             assert_eq!(Milli::parse(text), None, "{text:?}");
         }
     }

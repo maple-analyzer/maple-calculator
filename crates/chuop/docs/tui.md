@@ -43,7 +43,7 @@ goal (user decision 2026-12-07).
   shows `-`; a row where every source is past it is left out. Skipped when no weight is set.
   A priced source is followed by a 메소 column, always in 억 with one decimal so the
   column lines up (user decision 2026-12-08).
-- Menu adds "그래프용 CSV 저장".
+- Menu adds "그래프용 CSV 저장". A failed save prints the error and returns to the menu.
 
 Expected uses: whole numbers, rounded up (user decision 2026-12-07). Meso: the rounded
 uses times the price, in 조 / 억 with one decimal, whole 만 below 1억.
@@ -56,10 +56,12 @@ uses times the price, in 조 / 억 with one decimal, whole 만 below 1억.
 
 (`key=value` arguments, parsed by hand; a weight left out takes its `DEFAULT_WEIGHTS`
 value, so `all_stat` is 10 unless given, `all_stat=0` turns it off; `demon_avenger=1`, `attack_tier=6`, `hp_tier=5`
-for the rest). The same subcommand feeds `verify/`.
+for the rest). A key given twice is an error. When every weight is 0 the target is taken as
+0, as in the TUI. The same subcommand feeds `verify/`.
 
 Lines starting with `#` carry the settings (one `# key=value` per line, used for the plot
-title). Then `source_key,source_ko,score,numerator,denominator`: one row per attainable
+title); given back as arguments they reproduce the goal, so a weight is listed whenever it
+differs from its default. Then `source_key,source_ko,score,numerator,denominator`: one row per attainable
 score per source, `numerator/denominator = P[goal with target = score]`, already cut at
 `MAX_EXPECTED_USES`. `score` is the unscaled decimal.
 

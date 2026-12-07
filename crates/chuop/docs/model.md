@@ -41,7 +41,8 @@ wants exactly one of them), so the weapon's required option is computed once as 
 and labelled 공격력/마력. The other one is junk. Do **not** compute "attack or magic >= k":
 that is a different, larger event.
 
-Weights are entered per component, default 0: `str`, `dex`, `int`, `luk`, `all_stat`, plus
+Weights are entered per component, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS` in
+`src/config.rs`, in the TUI and in `export` alike; user decision 2026-12-08): `str`, `dex`, `int`, `luk`, `all_stat`, plus
 `attack`, `magic` on armor and `damage`, `boss_damage` on a weapon. Which of them
 apply to an item is derived from `options.csv` (components of the kind's scored options);
 `COMPONENTS` in `src/config.rs` only fixes their order and Korean labels.
@@ -70,7 +71,8 @@ No floating point until the final division.
   `tiers.csv` row is integer and sums to 100.
 - **Score.** Weights and the target are parsed from decimal text with at most 3 decimal
   places and always scaled by 1000 (`src/fixed.rs`). `STR 1, DEX 0.03, target 120` becomes
-  `1000, 30, 120000`. Scores are `i64`. The comparison `score >= target` is then
+  `1000, 30, 120000`. Scores are `i64`; a weight or target above `MAX_WHOLE` (1,000,000) is
+  rejected on input so that no score can overflow. The comparison `score >= target` is then
   exact, which is where floats would actually go wrong.
 
 ## Enumeration

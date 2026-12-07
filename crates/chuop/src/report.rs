@@ -74,9 +74,11 @@ pub fn build_report(goal: Goal) -> Report {
         let step = nearby_step(goal.target);
         (-NEARBY_EACH_SIDE..=NEARBY_EACH_SIDE)
             .map(|offset| Milli(goal.target.0 + offset * step))
-            .filter(|target| target.0 > 0)
-            // The goal's own row always stays; the others only while some source can reach them.
-            .filter(|target| *target == goal.target || sources.iter().any(|source| source.chance(*target).shown()))
+            // The goal's own row always stays; the others only while positive and some source
+            // can reach them.
+            .filter(|target| {
+                *target == goal.target || (target.0 > 0 && sources.iter().any(|source| source.chance(*target).shown()))
+            })
             .collect()
     } else {
         Vec::new()

@@ -314,8 +314,12 @@ fn session() -> io::Result<()> {
             match choice {
                 Next::Quit => return Ok(()),
                 Next::Export => {
-                    write_curve(&report, Path::new(DEFAULT_PATH))?;
-                    println!("{}", paint(&format!("{DEFAULT_PATH} 저장됨. `just plot` 으로 그림을 그려요."), NOTE));
+                    // A failed save is not worth losing the answers over: say so and stay.
+                    let message = match write_curve(&report, Path::new(DEFAULT_PATH)) {
+                        Ok(()) => format!("{DEFAULT_PATH}에 저장했어요. `just plot`으로 그림을 그려요."),
+                        Err(err) => format!("{DEFAULT_PATH}에 저장하지 못했어요: {err}"),
+                    };
+                    println!("{}", paint(&message, NOTE));
                 }
                 Next::Restart => {
                     prompt::clear_screen()?;

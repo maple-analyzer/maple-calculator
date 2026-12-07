@@ -9,8 +9,8 @@ from verify.game import PERCENT, Case, Source
 BATCH = 1_000_000
 
 
-def simulate(case: Case, source: Source, n_uses: int, seed: int) -> tuple[float, float]:
-    """Estimated P[goal] and its standard error from `n_uses` simulated uses."""
+def simulate(case: Case, source: Source, n_uses: int, seed: int) -> float:
+    """Estimated P[goal]: the share of `n_uses` simulated uses that reach it."""
     rng = np.random.default_rng(seed)
     per_tier_score = np.array(case.per_tier_score, dtype=np.int64)
     tiers = np.array(source.tiers, dtype=np.int64)
@@ -30,5 +30,4 @@ def simulate(case: Case, source: Source, n_uses: int, seed: int) -> tuple[float,
         for index, min_tier in required:
             ok &= ((options == index) & (rolled >= min_tier)).any(axis=1)
         hits += int(ok.sum())
-    p = hits / n_uses
-    return p, (p * (1 - p) / n_uses) ** 0.5
+    return hits / n_uses
