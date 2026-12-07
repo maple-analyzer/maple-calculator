@@ -44,9 +44,15 @@ enum Input {
 struct Step {
     key: &'static str,
     message: String,
-    /// Whether the step applies, given the answers before it.
-    asked: Box<dyn Fn(&Answers) -> bool>,
+    /// Whether the step applies, given the answers before it and the step's own key.
+    asked: fn(&Answers, &'static str) -> bool,
     input: Input,
+}
+
+impl Step {
+    fn applies(&self, answers: &Answers) -> bool {
+        (self.asked)(answers, self.key)
+    }
 }
 
 fn kind(answers: &Answers) -> Kind {
@@ -91,18 +97,18 @@ fn tiers_down() -> Options {
 }
 
 fn steps() -> Vec<Step> {
-    let always = || Box::new(|_: &Answers| true) as Box<dyn Fn(&Answers) -> bool>;
+    let always = |_: &Answers, _: &'static str| true;
     let mut steps = vec![
         Step {
             key: "kind",
             message: "장비 종류".into(),
-            asked: always(),
+            asked: always,
             input: Input::Select(|_| Kind::ALL.into_iter().map(|k| (k.label().into(), Value::Kind(k))).collect(), None),
         },
         Step {
             key: "level",
             message: "아이템 레벨".into(),
-            asked: always(),
+            asked: always,
             input: Input::Select(
                 |_| data::levels().into_iter().rev().map(|lv| (lv.to_string(), Value::Level(lv))).collect(),
                 None,
@@ -111,19 +117,19 @@ fn steps() -> Vec<Step> {
         Step {
             key: "demon_avenger",
             message: "데몬 어벤져".into(),
-            asked: always(),
+            asked: always,
             input: Input::Select(|_| vec![("X".into(), Value::Flag(false)), ("O".into(), Value::Flag(true))], None),
         },
         Step {
             key: "attack_tier",
             message: format!("{WEAPON_REQUIRED_LABEL} 단계"),
-            asked: Box::new(|a| kind(a) == Kind::Weapon),
+            asked: |a, _| kind(a) == Kind::Weapon,
             input: Input::Select(|_| tiers_down(), Some(Value::Tier(Some(DEFAULT_ATTACK_TIER)))),
         },
         Step {
             key: "hp_tier",
             message: format!("{DEMON_AVENGER_REQUIRED_LABEL} 단계"),
-            asked: Box::new(|a| flag(a, "demon_avenger")),
+            asked: |a, _| flag(a, "demon_avenger"),
             input: Input::Select(
                 |_| {
                     let mut options = tiers_down();
@@ -138,14 +144,14 @@ fn steps() -> Vec<Step> {
         steps.push(Step {
             key: component,
             message: format!("{label} 환산치"),
-            asked: Box::new(move |a| weight_components(kind(a), level(a)).contains(&component)),
+            asked: |a, key| weight_components(kind(a), level(a)).contains(&key),
             input: Input::Decimal,
         });
     }
     steps.push(Step {
         key: "target",
         message: "목표 환산치".into(),
-        asked: Box::new(|a| weights(a).iter().any(|(_, weight)| !weight.is_zero())),
+        asked: |a, _| weights(a).iter().any(|(_, weight)| !weight.is_zero()),
         input: Input::Decimal,
     });
     steps
@@ -159,18 +165,11 @@ fn weights(answers: &Answers) -> Vec<(&'static str, Milli)> {
 }
 
 fn goal(answers: &Answers) -> Goal {
-    let weights = weights(answers);
-    let scored = weights.iter().any(|(_, weight)| !weight.is_zero());
-    let demon_avenger = flag(answers, "demon_avenger");
-    Goal {
-        kind: kind(answers),
-        level: level(answers),
-        demon_avenger,
-        attack_tier: if kind(answers) == Kind::Weapon { tier(answers, "attack_tier") } else { None },
-        hp_tier: if demon_avenger { tier(answers, "hp_tier") } else { None },
-        weights,
-        target: if scored { decimal(answers, "target") } else { Milli::ZERO },
-    }
+    let (kind, demon_avenger) = (kind(answers), flag(answers, "demon_avenger"));
+    // A tier step that was never asked has no answer to read.
+    let attack_tier = if kind == Kind::Weapon { tier(answers, "attack_tier") } else { None };
+    let hp_tier = if demon_avenger { tier(answers, "hp_tier") } else { None };
+    Goal::new(kind, level(answers), demon_avenger, attack_tier, hp_tier, weights(answers), decimal(answers, "target"))
 }
 
 /// Widest step message, so answered lines line their values up like the result header.
@@ -203,7 +202,7 @@ fn run_form(steps: &[Step], answers: &mut Answers) -> io::Result<()> {
     let mut asked: Vec<usize> = Vec::new(); // the steps answered so far, for going back
     let mut index = 0;
     while index < steps.len() {
-        if !(steps[index].asked)(answers) {
+        if !steps[index].applies(answers) {
             index += 1;
             continue;
         }
@@ -249,7 +248,7 @@ fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
     // The target is what changes most often.
     let mut last = EditRow::Step(steps.len() - 1);
     loop {
-        let shown: Vec<usize> = (0..steps.len()).filter(|&index| (steps[index].asked)(answers)).collect();
+        let shown: Vec<usize> = (0..steps.len()).filter(|&index| steps[index].applies(answers)).collect();
         let cells: Vec<_> = shown
             .iter()
             .map(|&index| (Cell::bare(steps[index].message.clone()), Cell::bare(answer_label(&steps[index], answers))))
@@ -274,7 +273,7 @@ fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
         // A changed answer can bring in a step that was never asked (무기 -> its attack tier,
         // a first weight -> the target). Ask those until every applying step has an answer.
         for later in steps {
-            while (later.asked)(answers) && !answers.contains_key(later.key) {
+            while later.applies(answers) && !answers.contains_key(later.key) {
                 if let Answer::Value(value) = ask_step(later, answers, align, true, true)? {
                     answers.insert(later.key, value);
                 }

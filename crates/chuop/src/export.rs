@@ -1,6 +1,7 @@
 //! Non-interactive use: `key=value` arguments -> a goal -> the curve as CSV
 //! (docs/tui.md § Export). The plot and `verify/` both read that file.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,17 +28,15 @@ fn parse_flag(key: &str, text: &str) -> Result<bool, String> {
 
 /// The goal and the output path named by `key=value` arguments.
 pub fn parse_args(args: &[String]) -> Result<(Goal, PathBuf), String> {
-    let pairs: Vec<(&str, &str)> = args
-        .iter()
-        .map(|arg| arg.split_once('=').ok_or(format!("{arg}: key=value 형식이 아님")))
-        .collect::<Result<_, _>>()?;
-    for (index, (key, _)) in pairs.iter().enumerate() {
+    let mut pairs: BTreeMap<&str, &str> = BTreeMap::new();
+    for arg in args {
+        let (key, value) = arg.split_once('=').ok_or(format!("{arg}: key=value 형식이 아님"))?;
         // The verifier reads the same string into a dict; a repeat would mean two different goals.
-        if pairs[..index].iter().any(|(seen, _)| seen == key) {
+        if pairs.insert(key, value).is_some() {
             return Err(format!("{key}: 두 번 적힘"));
         }
     }
-    let lookup = |wanted: &str| pairs.iter().find(|(key, _)| *key == wanted).map(|(_, value)| *value);
+    let lookup = |wanted: &str| pairs.get(wanted).copied();
 
     let kind_text = lookup("kind").ok_or("kind=weapon 또는 kind=armor 가 필요함")?;
     let kind = Kind::from_key(kind_text).ok_or(format!("kind={kind_text}: weapon 또는 armor"))?;
@@ -77,14 +76,11 @@ pub fn parse_args(args: &[String]) -> Result<(Goal, PathBuf), String> {
     let target = lookup("target").map(|text| decimal("target", text)).transpose()?.unwrap_or(Milli::ZERO);
 
     let known = ["kind", "level", "demon_avenger", "attack_tier", "hp_tier", "target", "out"];
-    if let Some((key, _)) = pairs.iter().find(|(key, _)| !known.contains(key) && !components.contains(key)) {
+    if let Some(key) = pairs.keys().find(|key| !known.contains(key) && !components.contains(key)) {
         return Err(format!("{key}: 이 장비에 없는 항목 (환산 가능: {})", components.join(", ")));
     }
     let path = PathBuf::from(lookup("out").unwrap_or(DEFAULT_PATH));
-    let mut goal = Goal { kind, level, demon_avenger, attack_tier, hp_tier, weights, target };
-    if !goal.has_weights() {
-        goal.target = Milli::ZERO; // nothing scores, so there is no score to aim at (as in the TUI)
-    }
+    let goal = Goal::new(kind, level, demon_avenger, attack_tier, hp_tier, weights, target);
     Ok((goal, path))
 }
 
@@ -98,7 +94,7 @@ pub fn goal_args(goal: &Goal) -> Vec<(String, String)> {
     if let Some(tier) = goal.attack_tier {
         args.push(("attack_tier".to_string(), tier.to_string()));
     }
-    if let (true, Some(tier)) = (goal.demon_avenger, goal.hp_tier) {
+    if let Some(tier) = goal.hp_tier {
         args.push(("hp_tier".to_string(), tier.to_string()));
     }
     // A weight left out means its default, so a default switched off has to be spelled out.
@@ -111,15 +107,10 @@ pub fn goal_args(goal: &Goal) -> Vec<(String, String)> {
 
 /// One line for the plot title.
 fn title(goal: &Goal) -> String {
-    goal.summary()
-        .into_iter()
-        .filter(|(label, _)| label != "목표 환산치")
-        .map(|(_, value)| value)
-        .collect::<Vec<_>>()
-        .join(" | ")
+    goal.summary().into_iter().map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
 }
 
-pub fn curve_csv(report: &Report) -> String {
+fn curve_csv(report: &Report) -> String {
     let mut text = String::new();
     for (key, value) in goal_args(&report.goal) {
         text.push_str(&format!("# {key}={value}\n"));

@@ -50,7 +50,7 @@ pub struct Report {
 /// Largest of 1, 2, 5, 10, 20, 50, ... (in whole score units) not above a twentieth of
 /// `target`, and at least 1: the spacing of the nearby targets.
 fn nearby_step(target: Milli) -> i64 {
-    let unit = Milli::parse("1").expect("one").0;
+    let unit = Milli::whole(1).0;
     let limit = target.0 / 20;
     let mut step = unit;
     let mut magnitude = unit;

@@ -80,11 +80,13 @@ def parse_case(args: str) -> Case:
 
     scores: list[int] = []
     min_tiers: list[int | None] = []
+    seen: set[str] = set()
     for row in read_csv("options.csv"):
         cell = row[kind]
         if not cell:
             continue  # the option is not on this kind of item
         key = row["option_key"]
+        seen.add(key)
         score = Fraction(0)
         if key not in required and cell not in ("junk", "tier_only"):
             per_tier = int(level_row[cell]) if cell in level_row else int(cell)
@@ -96,9 +98,7 @@ def parse_case(args: str) -> Case:
         assert score.denominator == 1, f"{key}: more decimals than SCALE keeps"
         scores.append(int(score))
         min_tiers.append(required.get(key))
-    assert set(required) <= {
-        row["option_key"] for row in read_csv("options.csv") if row[kind]
-    }
+    assert set(required) <= seen, f"{args}: a required option is not on this item"
 
     rules = {row["key"]: row["value"] for row in read_csv("rules.csv")}
     target = Fraction(given.get("target", "0")) * SCALE

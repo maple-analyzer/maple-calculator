@@ -18,6 +18,11 @@ pub struct Milli(pub i64);
 impl Milli {
     pub const ZERO: Milli = Milli(0);
 
+    /// A whole number, e.g. `Milli::whole(10)` is 10.
+    pub const fn whole(units: i64) -> Milli {
+        Milli(units * SCALE)
+    }
+
     /// Parse text such as "120", "0.03" or "1.". None when it is not a plain decimal with at
     /// most `DECIMALS` places, or is above `MAX_WHOLE`.
     pub fn parse(text: &str) -> Option<Milli> {

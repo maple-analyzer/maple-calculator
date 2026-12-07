@@ -9,6 +9,8 @@ from __future__ import annotations
 import csv
 import subprocess
 import sys
+from fractions import Fraction
+from itertools import accumulate
 from pathlib import Path
 
 from verify.exact import numerator_at_least, score_mass
@@ -37,8 +39,7 @@ def rust_curve(case: Case, out: Path) -> dict[str, list[tuple[int, int, int]]]:
     ]
     rows: dict[str, list[tuple[int, int, int]]] = {}
     for row in csv.DictReader(lines):
-        whole, _, frac = row["score"].partition(".")
-        score = int(whole) * SCALE + int(frac.ljust(3, "0") or 0)
+        score = int(Fraction(row["score"]) * SCALE)
         rows.setdefault(row["source_key"], []).append(
             (score, int(row["numerator"]), int(row["denominator"]))
         )
@@ -50,7 +51,8 @@ def check(
 ) -> tuple[str, bool]:
     """One results.md row and whether it passed."""
     mass, denominator = score_mass(case, source)
-    at_least = {score: numerator_at_least(mass, score) for score in mass}
+    scores = sorted(mass, reverse=True)
+    at_least = dict(zip(scores, accumulate(mass[score] for score in scores)))
     # The export must hold exactly the scores within the cutoff, each with the same fraction:
     # a missing source or a dropped row fails just like a wrong number.
     expected = {
@@ -74,7 +76,7 @@ def check(
     simulated_ok = sigma <= MAX_SIGMA
     # A target past the cutoff has no exported row; the brute force still covers the rest.
     cut = 0 < numerator and numerator * MAX_EXPECTED_USES < denominator
-    verdict = "통과" if exact_ok and simulated_ok else "실패"
+    ok = exact_ok and simulated_ok
     cells = [
         source.name,
         f"{exact_p:.6%}",
@@ -82,9 +84,9 @@ def check(
         f"{simulated:.6%}",
         f"{error:.6%}",
         f"{sigma:.2f}",
-        verdict,
+        "통과" if ok else "실패",
     ]
-    return "| " + " | ".join(cells) + " |", exact_ok and simulated_ok
+    return "| " + " | ".join(cells) + " |", ok
 
 
 def main() -> None:

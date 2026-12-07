@@ -63,17 +63,13 @@ pub const COMPONENTS: [(&str, &str); 9] = [
 /// Weights used when none is given, instead of 0: the TUI prefills them and `export` assumes
 /// them (user decision 2026-12-08). 1% all-stat = 10 main stat is the conversion every
 /// MapleStory player uses. Mirrored in `verify/game.py`.
-pub const DEFAULT_WEIGHTS: [(&str, &str); 1] = [("all_stat", "10")];
+pub const DEFAULT_WEIGHTS: [(&str, Milli); 1] = [("all_stat", Milli::whole(10))];
 
 pub fn default_weight(component: &str) -> Milli {
-    DEFAULT_WEIGHTS
-        .iter()
-        .find(|(key, _)| *key == component)
-        .map(|(_, text)| Milli::parse(text).expect("default weight"))
-        .unwrap_or(Milli::ZERO)
+    DEFAULT_WEIGHTS.iter().find(|(key, _)| *key == component).map_or(Milli::ZERO, |(_, weight)| *weight)
 }
 
-pub fn component_label(key: &str) -> &'static str {
+fn component_label(key: &str) -> &'static str {
     COMPONENTS
         .iter()
         .find(|(component, _)| *component == key)
@@ -92,6 +88,11 @@ pub fn weight_components(kind: Kind, level: u32) -> Vec<&'static str> {
     COMPONENTS.iter().map(|(key, _)| *key).filter(|key| scored(key)).collect()
 }
 
+fn required_label(key: &str) -> &'static str {
+    if key == WEAPON_REQUIRED { WEAPON_REQUIRED_LABEL } else { DEMON_AVENGER_REQUIRED_LABEL }
+}
+
+/// Build with `Goal::new`, which is what makes the field notes below true.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Goal {
     pub kind: Kind,
@@ -99,21 +100,48 @@ pub struct Goal {
     pub demon_avenger: bool,
     /// Lowest accepted tier of the weapon's attack option. Some exactly when `kind` is a weapon.
     pub attack_tier: Option<i64>,
-    /// Lowest accepted HP tier for 데몬 어벤져; None when HP need not appear.
+    /// Lowest accepted HP tier for 데몬 어벤져; None when HP need not appear, and always None
+    /// for other jobs.
     pub hp_tier: Option<i64>,
     /// Score per unit of a component; components left out weigh 0.
     pub weights: Vec<(&'static str, Milli)>,
+    /// Zero when no weight is set: nothing scores, so there is no score to aim at.
     pub target: Milli,
 }
 
 impl Goal {
+    /// The one place a goal is put together; tiers and target that do not apply are dropped.
+    pub fn new(
+        kind: Kind,
+        level: u32,
+        demon_avenger: bool,
+        attack_tier: Option<i64>,
+        hp_tier: Option<i64>,
+        weights: Vec<(&'static str, Milli)>,
+        target: Milli,
+    ) -> Goal {
+        let mut goal = Goal {
+            kind,
+            level,
+            demon_avenger,
+            attack_tier: attack_tier.filter(|_| kind == Kind::Weapon),
+            hp_tier: hp_tier.filter(|_| demon_avenger),
+            weights,
+            target,
+        };
+        if !goal.has_weights() {
+            goal.target = Milli::ZERO;
+        }
+        goal
+    }
+
     /// Options that must appear, each with its lowest accepted tier.
     pub fn required(&self) -> Vec<(&'static str, i64)> {
         let mut required = Vec::new();
         if let Some(tier) = self.attack_tier {
             required.push((WEAPON_REQUIRED, tier));
         }
-        if let (true, Some(tier)) = (self.demon_avenger, self.hp_tier) {
+        if let Some(tier) = self.hp_tier {
             required.push((DEMON_AVENGER_REQUIRED, tier));
         }
         required
@@ -127,17 +155,13 @@ impl Goal {
         self.weights.iter().any(|(_, weight)| !weight.is_zero())
     }
 
-    /// The goal in words, as (label, value) rows: the result header and the plot title.
+    /// The goal without its target, in words, as (label, value) rows: the result header and
+    /// the plot title.
     pub fn summary(&self) -> Vec<(String, String)> {
         let job = if self.demon_avenger { " · 데몬 어벤져" } else { "" };
         let mut rows = vec![("아이템".to_string(), format!("{}레벨 {}{job}", self.level, self.kind.label()))];
-        let mut conditions = Vec::new();
-        if let Some(tier) = self.attack_tier {
-            conditions.push(format!("{WEAPON_REQUIRED_LABEL} {tier}단계 이상"));
-        }
-        if let (true, Some(tier)) = (self.demon_avenger, self.hp_tier) {
-            conditions.push(format!("{DEMON_AVENGER_REQUIRED_LABEL} {tier}단계 이상"));
-        }
+        let conditions: Vec<String> =
+            self.required().into_iter().map(|(key, tier)| format!("{} {tier}단계 이상", required_label(key))).collect();
         if !conditions.is_empty() {
             rows.push(("필수 옵션".to_string(), conditions.join(" · ")));
         }
@@ -149,7 +173,6 @@ impl Goal {
                 .map(|(key, weight)| format!("{} = {weight}", component_label(key)))
                 .collect();
             rows.push(("환산".to_string(), weights.join(" · ")));
-            rows.push(("목표 환산치".to_string(), format!("{} 이상", self.target)));
         }
         rows
     }

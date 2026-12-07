@@ -30,19 +30,22 @@ fn percent(chance: Chance) -> String {
     format!("{value:.decimals$}%")
 }
 
-/// Meso in the largest of 조 / 억 with one decimal, or whole 만 below 1억: "10.2억".
+const MAN: u128 = 10_000;
+const EOK: u128 = 100_000_000;
+const JO: u128 = 1_000_000_000_000;
+
+/// `amount` in `unit`s, rounded to one decimal: "10.2억".
+fn one_decimal(amount: u128, unit: u128, name: &str) -> String {
+    let tenths = (amount * 10 + unit / 2) / unit;
+    format!("{}.{}{name}", num(tenths / 10), tenths % 10)
+}
+
+/// Meso in the largest of 조 / 억 with one decimal, or whole 만 below 1억.
 fn meso(amount: u128) -> String {
-    const MAN: u128 = 10_000;
-    const EOK: u128 = 100_000_000;
-    const JO: u128 = 1_000_000_000_000;
-    let one_decimal = |unit: u128, name: &str| {
-        let tenths = (amount * 10 + unit / 2) / unit;
-        format!("{}.{}{name}", num(tenths / 10), tenths % 10)
-    };
     if amount >= JO {
-        one_decimal(JO, "조")
+        one_decimal(amount, JO, "조")
     } else if amount >= EOK {
-        one_decimal(EOK, "억")
+        one_decimal(amount, EOK, "억")
     } else {
         format!("{}만", num((amount + MAN / 2) / MAN))
     }
@@ -50,18 +53,17 @@ fn meso(amount: u128) -> String {
 
 /// Meso always in 억 with one decimal, so a column of them lines up on the decimal point.
 fn meso_eok(amount: u128) -> String {
-    const EOK: u128 = 100_000_000;
-    let tenths = (amount * 10 + EOK / 2) / EOK;
-    format!("{}.{}억", num(tenths / 10), tenths % 10)
+    one_decimal(amount, EOK, "억")
 }
 
 fn header(report: &Report) -> Vec<String> {
-    let cells: Vec<(Cell, Cell)> = report
-        .goal
-        .summary()
-        .into_iter()
-        .map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE)))
-        .collect();
+    let goal = &report.goal;
+    let mut rows = goal.summary();
+    if goal.has_weights() {
+        rows.push(("목표 환산치".to_string(), format!("{} 이상", goal.target)));
+    }
+    let cells: Vec<(Cell, Cell)> =
+        rows.into_iter().map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE))).collect();
     grid(&cells)
 }
 
