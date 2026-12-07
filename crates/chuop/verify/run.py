@@ -96,8 +96,8 @@ def main() -> None:
     lines = [
         "# 검증 결과",
         "",
-        "`just verify` 가 쓰는 파일. 전수 계산은 Rust 가 내보낸 모든 점과 정수로 비교하고,",
-        f"몬테카를로는 사용 {N_USES:,}회(시드 {SEED})를 흉내 내 표준오차의 {MAX_SIGMA:g}배 안인지 본다.",
+        "`just verify`가 쓰는 파일이에요. 전수 계산은 Rust가 내보낸 모든 점과 정수로 비교하고,",
+        f"몬테카를로는 사용 {N_USES:,}회(시드 {SEED})를 흉내 내 표준오차의 {MAX_SIGMA:g}배 안인지 봐요.",
     ]
     all_ok = True
     for number, case in enumerate(cases):

@@ -1,0 +1,55 @@
+# Push a tag like v0.1.0 -> build Windows and macOS (Apple Silicon) binaries -> draft release.
+# The draft has only the files attached; release notes are written and published by hand.
+# Same as ../maple-ability-expectation; each binary is renamed per platform (chuop-windows.exe,
+# chuop-macos). No Linux binary: Linux users build it themselves (user decision, 2026-12-04).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            binary: chuop.exe
+            asset: chuop-windows.exe
+          - os: macos-latest # Apple Silicon only; Intel Macs are not supported
+            binary: chuop
+            asset: chuop-macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Rename for the release
+        shell: bash
+        run: mkdir dist && cp "target/release/${{ matrix.binary }}" "dist/${{ matrix.asset }}"
+      # Raw binaries. A browser download drops the macOS exec bit; the README covers chmod.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}" dist/*
+          --repo "${{ github.repository }}"
+          --draft
+          --title "${{ github.ref_name }}"
+          --notes ""

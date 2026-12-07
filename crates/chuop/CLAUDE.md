@@ -18,6 +18,10 @@ just verify   # brute force + Monte Carlo -> verify/results.md (~40 s)
 just format   # ruff, rustfmt, clippy
 ```
 
+Release: push a `v*` tag; `.github/workflows/release.yml` builds `chuop-windows.exe` and
+`chuop-macos` into a draft release, and the notes are written and published by hand.
+User-facing Korean (README, TUI, release notes) is written in 해요체.
+
 ## Hard rules
 
 - **The docs are the spec.** If a judgement call conflicts with `docs/`, ask. If a doc is
