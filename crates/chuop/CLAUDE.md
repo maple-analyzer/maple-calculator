@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+Expected number of uses of a 환생의 불꽃 / 추가옵션 재설정 to reach a bonus-stat (추가옵션)
+goal in MapleStory. Rust computes and runs the TUI; Python only plots and verifies.
+
+Read [docs/model.md](docs/model.md) before touching the computation. Other specs:
+[docs/data.md](docs/data.md), [docs/tui.md](docs/tui.md), [docs/verify.md](docs/verify.md).
+The user's original notes are in `docs/notes/`.
+
+## Commands
+
+```sh
+just tui      # the calculator
+just check    # cargo test: reference values, model properties
+just plot kind=armor level=160 str=1 attack=3 all_stat=10 target=120   # export + figure
+just plot     # redraw the out/curve.csv last saved from the TUI
+just verify   # brute force + Monte Carlo -> verify/results.md (~40 s)
+just format   # ruff, rustfmt, clippy
+```
+
+## Hard rules
+
+- **The docs are the spec.** If a judgement call conflicts with `docs/`, ask. If a doc is
+  wrong, fix the doc first.
+- **Never install.** No `cargo add`, `uv add`, `uv sync`, `pip install`, and no edits to
+  the dependency lists in `Cargo.toml` / `pyproject.toml`. Ask the user.
+- **`uv run python` only**, never bare `python`.
+- **Never hardcode game numbers.** They come from `data/*.csv`.
+- **Integers until the last division** ([model.md](docs/model.md#exact-integer-arithmetic)).
+- Key on `option_key`, never on `option_ko`.
+- The TUI follows `../jh` and `../maple-ability-expectation` (keys, colours, file layout);
+  `theme.rs`, `table.rs` and most of `prompt.rs` are copies of jh's.
+- Figure colours come only from `plot/mocha.py`.
+
+## Glossary
+
+| shorthand | meaning |
+| --- | --- |
+| 추옵 | 추가옵션, the bonus stats |
+| 검환불 | 검은 환생의 불꽃 |
+| 보공 | 보스 몬스터 데미지% (`boss_damage`) |
+| 환산치 | score: weighted sum of the option values |
+| 잡옵 | junk option |
+
+## Language
+
+Anything the user reads (terminal replies, the TUI, README, `verify/results.md`) is Korean.
+Docs, code, comments and commit messages are English; Korean stays only where it is data.

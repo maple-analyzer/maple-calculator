@@ -1,0 +1,155 @@
+//! What a goal is, and the few decisions that are the user's rather than the game's.
+//! No display code here.
+
+use crate::data::{self, Behaviour};
+use crate::fixed::Milli;
+
+/// Item kind; `key` is the options.csv column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Weapon,
+    Armor,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 2] = [Kind::Weapon, Kind::Armor];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Kind::Weapon => "weapon",
+            Kind::Armor => "armor",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Weapon => "무기",
+            Kind::Armor => "그 외 장비",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|kind| kind.key() == key)
+    }
+}
+
+// Required options (docs/model.md § Goal; user decisions 2026-12-07).
+/// A weapon is aimed at by the tier of its attack option. `magic` is its mirror image, so
+/// one computation serves both and the other one is junk.
+pub const WEAPON_REQUIRED: &str = "attack";
+pub const WEAPON_REQUIRED_LABEL: &str = "공격력/마력";
+pub const DEFAULT_ATTACK_TIER: i64 = 6;
+/// 데몬 어벤져 aims at HP by tier, on any item.
+pub const DEMON_AVENGER_REQUIRED: &str = "max_hp";
+pub const DEMON_AVENGER_REQUIRED_LABEL: &str = "최대 HP";
+
+/// Targets needing more expected uses than this (probability under 0.01%) are not shown.
+pub const MAX_EXPECTED_USES: u64 = 10_000;
+
+/// Components a weight can be given for: (key, what one unit of it is called), in the order
+/// they are asked.
+pub const COMPONENTS: [(&str, &str); 9] = [
+    ("str", "STR 1"),
+    ("dex", "DEX 1"),
+    ("int", "INT 1"),
+    ("luk", "LUK 1"),
+    ("attack", "공격력 1"),
+    ("magic", "마력 1"),
+    ("all_stat", "올스탯 1%"),
+    ("damage", "데미지 1%"),
+    ("boss_damage", "보공 1%"),
+];
+
+/// Weights the TUI prefills instead of 0 (user decision 2026-12-08): nearly every job counts
+/// 1% all-stat as about 10 main stat. The `export` arguments have no such default.
+pub const DEFAULT_WEIGHTS: [(&str, &str); 1] = [("all_stat", "10")];
+
+pub fn default_weight(component: &str) -> Milli {
+    DEFAULT_WEIGHTS
+        .iter()
+        .find(|(key, _)| *key == component)
+        .map(|(_, text)| Milli::parse(text).expect("default weight"))
+        .unwrap_or(Milli::ZERO)
+}
+
+pub fn component_label(key: &str) -> &'static str {
+    COMPONENTS
+        .iter()
+        .find(|(component, _)| *component == key)
+        .map(|(_, label)| *label)
+        .unwrap_or_else(|| panic!("no component {key:?}"))
+}
+
+/// Components that carry a value on this item, i.e. the weights worth asking for.
+pub fn weight_components(kind: Kind, level: u32) -> Vec<&'static str> {
+    let options = data::options(kind.key(), level);
+    let scored = |key: &str| {
+        options
+            .iter()
+            .any(|option| matches!(option.behaviour, Behaviour::Scored { .. }) && option.components.contains(&key))
+    };
+    COMPONENTS.iter().map(|(key, _)| *key).filter(|key| scored(key)).collect()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Goal {
+    pub kind: Kind,
+    pub level: u32,
+    pub demon_avenger: bool,
+    /// Lowest accepted tier of the weapon's attack option. Some exactly when `kind` is a weapon.
+    pub attack_tier: Option<i64>,
+    /// Lowest accepted HP tier for 데몬 어벤져; None when HP need not appear.
+    pub hp_tier: Option<i64>,
+    /// Score per unit of a component; components left out weigh 0.
+    pub weights: Vec<(&'static str, Milli)>,
+    pub target: Milli,
+}
+
+impl Goal {
+    /// Options that must appear, each with its lowest accepted tier.
+    pub fn required(&self) -> Vec<(&'static str, i64)> {
+        let mut required = Vec::new();
+        if let Some(tier) = self.attack_tier {
+            required.push((WEAPON_REQUIRED, tier));
+        }
+        if let (true, Some(tier)) = (self.demon_avenger, self.hp_tier) {
+            required.push((DEMON_AVENGER_REQUIRED, tier));
+        }
+        required
+    }
+
+    pub fn weight(&self, component: &str) -> Milli {
+        self.weights.iter().find(|(key, _)| *key == component).map(|(_, weight)| *weight).unwrap_or(Milli::ZERO)
+    }
+
+    pub fn has_weights(&self) -> bool {
+        self.weights.iter().any(|(_, weight)| !weight.is_zero())
+    }
+
+    /// The goal in words, as (label, value) rows: the result header and the plot title.
+    pub fn summary(&self) -> Vec<(String, String)> {
+        let job = if self.demon_avenger { " · 데몬 어벤져" } else { "" };
+        let mut rows = vec![("아이템".to_string(), format!("{}레벨 {}{job}", self.level, self.kind.label()))];
+        let mut conditions = Vec::new();
+        if let Some(tier) = self.attack_tier {
+            conditions.push(format!("{WEAPON_REQUIRED_LABEL} {tier}단계 이상"));
+        }
+        if let (true, Some(tier)) = (self.demon_avenger, self.hp_tier) {
+            conditions.push(format!("{DEMON_AVENGER_REQUIRED_LABEL} {tier}단계 이상"));
+        }
+        if !conditions.is_empty() {
+            rows.push(("필수 옵션".to_string(), conditions.join(" · ")));
+        }
+        if self.has_weights() {
+            let weights: Vec<String> = self
+                .weights
+                .iter()
+                .filter(|(_, weight)| !weight.is_zero())
+                .map(|(key, weight)| format!("{} = {weight}", component_label(key)))
+                .collect();
+            rows.push(("환산".to_string(), weights.join(" · ")));
+            rows.push(("목표 환산치".to_string(), format!("{} 이상", self.target)));
+        }
+        rows
+    }
+}

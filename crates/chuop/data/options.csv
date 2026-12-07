@@ -1,0 +1,22 @@
+option_key,option_ko,components,weapon,armor
+str,STR,str,single_stat,single_stat
+dex,DEX,dex,single_stat,single_stat
+int,INT,int,single_stat,single_stat
+luk,LUK,luk,single_stat,single_stat
+str_dex,STR+DEX,str|dex,double_stat,double_stat
+str_int,STR+INT,str|int,double_stat,double_stat
+str_luk,STR+LUK,str|luk,double_stat,double_stat
+dex_int,DEX+INT,dex|int,double_stat,double_stat
+dex_luk,DEX+LUK,dex|luk,double_stat,double_stat
+int_luk,INT+LUK,int|luk,double_stat,double_stat
+max_hp,최대 HP,,tier_only,tier_only
+max_mp,최대 MP,,junk,junk
+level_reduce,착용 레벨 감소,,junk,junk
+defense,방어력,,junk,junk
+attack,공격력,attack,tier_only,1
+magic,마력,magic,tier_only,1
+boss_damage,보스 몬스터 데미지%,boss_damage,2,
+damage,데미지%,damage,1,
+speed,이동속도,,,junk
+jump,점프력,,,junk
+all_stat,올스탯%,all_stat,1,1

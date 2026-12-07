@@ -1,0 +1,80 @@
+# TUI, export and plot
+
+## Follow `../jh` and `../maple-ability-expectation`
+
+- crossterm only, drawn by hand: `prompt.rs`, `theme.rs` (Catppuccin Mocha), `table.rs`
+  (`unicode-width`), `main.rs` (panic hook restores the terminal). No ratatui.
+- Same keys (j/k/arrows move, Enter/l answer, h/Left/Esc back, Ctrl+C quits), same colour
+  roles (`LABEL`, `VALUE`, `EMPHASIS`, `NOTE`), same form flow as `jh/src/tui.rs`: ask the
+  steps once, show the result, then 입력값 수정 / 처음부터 다시 입력 / 종료.
+- Same `[profile.release]` and `rustfmt.toml`. Copy the files; do not share a crate yet
+  (a shared TUI crate is a later, separate decision).
+- Compute side (`data`, `config`, `model`, `report`) never touches the terminal; the
+  display side may read it, never the reverse.
+
+One new prompt: a typed **decimal** (digits, one `.`, at most 3 decimals), in the style of
+jh's `number`.
+
+## Steps
+
+| step | options | asked when |
+| --- | --- | --- |
+| 장비 종류 | 무기 / 그 외 장비 | always |
+| 아이템 레벨 | 250 ... 130, highest first | always |
+| 데몬 어벤져 | X / O | always |
+| 공격력/마력 단계 | 7단계 이상 ... 3단계 이상, default 6 | weapon |
+| 최대 HP 단계 | 7단계 이상 ... 3단계 이상 / 상관없음 | 데몬 어벤져 |
+| 환산치, one per component | typed decimal, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS`, user decision 2026-12-08) | always |
+| 목표 환산치 | typed decimal, default 0 | some weight is non-zero |
+
+The weapon's attack tier has no "상관없음": a weapon without its attack option is never a
+goal (user decision 2026-12-07).
+
+## Result screen
+
+- Header: the answers, as in jh.
+- One row per source: probability, expected uses with the source's unit, and for a priced
+  source the meso (`340회 / 10.2억 메소`). 검은 환생의 불꽃 and 추가옵션 재설정 have the
+  same probability and are both shown.
+- A table of nearby targets against the sources, expected uses in each cell: the entered
+  target and 4 targets on each side, spaced by the largest of 1, 2, 5, 10, 20, 50, ... not
+  above a twentieth of the target. A cell past the cutoff ([model.md](model.md#cutoff))
+  shows `-`; a row where every source is past it is left out. Skipped when no weight is set.
+  A priced source is followed by a 메소 column, always in 억 with one decimal so the
+  column lines up (user decision 2026-12-08).
+- Menu adds "그래프용 CSV 저장".
+
+Expected uses: whole numbers, rounded up (user decision 2026-12-07). Meso: the rounded
+uses times the price, in 조 / 억 with one decimal, whole 만 below 1억.
+
+## Export
+
+`out/curve.csv`, written from the menu or by
+
+    cargo run --release -- export kind=armor level=160 str=1 attack=3 all_stat=10 target=120
+
+(`key=value` arguments, parsed by hand; a weight left out is 0, the TUI's prefills do not
+apply; `demon_avenger=1`, `attack_tier=6`, `hp_tier=5`
+for the rest). The same subcommand feeds `verify/`.
+
+Lines starting with `#` carry the settings (one `# key=value` per line, used for the plot
+title). Then `source_key,source_ko,score,numerator,denominator`: one row per attainable
+score per source, `numerator/denominator = P[goal with target = score]`, already cut at
+`MAX_EXPECTED_USES`. `score` is the unscaled decimal.
+
+## Plot
+
+`just plot` runs `uv run python -m plot.curve`: reads `out/curve.csv`, writes
+`out/curve.png`. `just plot kind=armor level=160 ...` runs the export with those arguments
+first, so a figure needs no TUI.
+
+- x: target score. y: expected uses, **linear** (user decision 2026-12-07).
+- A step line per source (the curve is a step function), sources with identical rows
+  merged into one legend entry; a vertical line at the entered target, and each source's
+  expected uses for that target in the legend.
+- The x axis starts at the first target that takes some source `MIN_USES_DRAWN` (100)
+  uses, or at the entered target if that is lower: below it the curve is flat on a linear
+  scale.
+- Colours come only from `plot/mocha.py`, the Catppuccin Mocha palette stored once
+  (palette dict + a function that applies it to matplotlib's rcParams). No colour literal
+  anywhere else.

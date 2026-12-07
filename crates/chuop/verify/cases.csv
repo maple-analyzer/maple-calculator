@@ -1,0 +1,8 @@
+args
+kind=armor level=160 str=1 attack=3 all_stat=10 target=120
+kind=armor level=250 int=1 luk=0.1 magic=4 all_stat=9.5 target=180
+kind=armor level=130 str=1 dex=1 int=1 luk=1 attack=1 magic=1 all_stat=1 target=90
+kind=armor level=200 demon_avenger=1 hp_tier=5 str=1 attack=3 target=40
+kind=weapon level=200 attack_tier=7
+kind=weapon level=160 attack_tier=6 str=1 dex=0.03 boss_damage=14 damage=14 all_stat=10 target=100
+kind=weapon level=250 demon_avenger=1 attack_tier=5 hp_tier=3 str=1 boss_damage=10 target=60
