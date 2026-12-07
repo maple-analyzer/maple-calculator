@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::config::{DEFAULT_ATTACK_TIER, Goal, Kind, weight_components};
+use crate::config::{DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
 use crate::data;
 use crate::fixed::Milli;
 use crate::report::Report;
@@ -60,9 +60,11 @@ pub fn parse_args(args: &[String]) -> Result<(Goal, PathBuf), String> {
     let components = weight_components(kind, level);
     let mut weights = Vec::new();
     for component in &components {
-        if let Some(text) = lookup(component) {
-            weights.push((*component, decimal(component, text)?));
-        }
+        let weight = match lookup(component) {
+            Some(text) => decimal(component, text)?,
+            None => default_weight(component),
+        };
+        weights.push((*component, weight));
     }
     let target = lookup("target").map(|text| decimal("target", text)).transpose()?.unwrap_or(Milli::ZERO);
 

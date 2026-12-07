@@ -90,6 +90,8 @@ pub fn levels() -> Vec<u32> {
 pub struct Source {
     pub key: &'static str,
     pub name: &'static str,
+    /// Players' abbreviation, for narrow table headers ("검환불").
+    pub short: &'static str,
     /// Counting word shown after a number of uses ("개" / "회").
     pub unit: &'static str,
     /// (tier, percent), ascending, zero-percent tiers left out. Percents sum to 100.
@@ -115,6 +117,7 @@ pub fn sources() -> Vec<Source> {
             Source {
                 key,
                 name: field(row, "source_ko"),
+                short: field(row, "short_ko"),
                 unit: field(row, "unit"),
                 tiers: all_tiers.into_iter().filter(|(_, pct)| *pct > 0).collect(),
                 meso_per_use: (!meso.is_empty()).then(|| meso.parse().expect("meso_per_use")),

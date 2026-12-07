@@ -22,6 +22,6 @@ just verify   # 계산 검증 (verify/results.md)
 
 `just plot` 에 쓰는 항목: `kind`(weapon / armor), `level`, `demon_avenger`(0 / 1),
 `attack_tier`, `hp_tier`, `target`, 그리고 환산치 `str` `dex` `int` `luk` `all_stat`,
-방어구의 `attack` `magic`, 무기의 `damage` `boss_damage`.
+방어구의 `attack` `magic`, 무기의 `damage` `boss_damage`. `all_stat` 은 적지 않으면 10 입니다.
 
 계산 방식은 [docs/model.md](docs/model.md) 에 있습니다.

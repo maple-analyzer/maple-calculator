@@ -29,6 +29,11 @@ fn weapon_attack_tier_7_takes_475_black_flames() {
 fn level_160_armor_score_120_takes_about_119_black_flames() {
     let report = report("kind=armor level=160 str=1 attack=3 all_stat=10 target=120");
     assert_eq!(uses(&report, "black"), Some(119));
+    // 1% all-stat = 10 is assumed when not given.
+    let defaulted = self::report("kind=armor level=160 str=1 attack=3 target=120");
+    assert_eq!(defaulted.sources[0].curve, report.sources[0].curve);
+    let without = self::report("kind=armor level=160 str=1 attack=3 all_stat=0 target=120");
+    assert!(uses(&without, "black") > Some(119), "all_stat=0 must switch the default off");
 }
 
 #[test]

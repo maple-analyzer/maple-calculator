@@ -17,6 +17,7 @@ PERCENT = 100
 WEAPON_REQUIRED = "attack"
 DEFAULT_ATTACK_TIER = 6
 DEMON_AVENGER_REQUIRED = "max_hp"
+DEFAULT_WEIGHTS = {"all_stat": "10"}  # used when the arguments give none
 
 
 def read_csv(name: str) -> list[dict[str, str]]:
@@ -83,7 +84,7 @@ def parse_case(args: str) -> Case:
         if key not in required and cell not in ("junk", "tier_only"):
             per_tier = int(level_row[cell]) if cell in level_row else int(cell)
             weight = sum(
-                Fraction(given.get(component, "0"))
+                Fraction(given.get(component, DEFAULT_WEIGHTS.get(component, "0")))
                 for component in row["components"].split("|")
             )
             score = weight * per_tier * SCALE

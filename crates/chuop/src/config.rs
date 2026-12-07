@@ -60,8 +60,9 @@ pub const COMPONENTS: [(&str, &str); 9] = [
     ("boss_damage", "보공 1%"),
 ];
 
-/// Weights the TUI prefills instead of 0 (user decision 2026-12-08): nearly every job counts
-/// 1% all-stat as about 10 main stat. The `export` arguments have no such default.
+/// Weights used when none is given, instead of 0: the TUI prefills them and `export` assumes
+/// them (user decision 2026-12-08). 1% all-stat = 10 main stat is the conversion every
+/// MapleStory player uses. Mirrored in `verify/game.py`.
 pub const DEFAULT_WEIGHTS: [(&str, &str); 1] = [("all_stat", "10")];
 
 pub fn default_weight(component: &str) -> Milli {

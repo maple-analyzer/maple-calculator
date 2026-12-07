@@ -36,7 +36,8 @@ goal (user decision 2026-12-07).
 - One row per source: probability, expected uses with the source's unit, and for a priced
   source the meso (`340회 / 10.2억 메소`). 검은 환생의 불꽃 and 추가옵션 재설정 have the
   same probability and are both shown.
-- A table of nearby targets against the sources, expected uses in each cell: the entered
+- A table of nearby targets against the sources (headed by their `short_ko`: 타환불, 검환불,
+  재설정, 심환불; user decision 2026-12-08), expected uses in each cell: the entered
   target and 4 targets on each side, spaced by the largest of 1, 2, 5, 10, 20, 50, ... not
   above a twentieth of the target. A cell past the cutoff ([model.md](model.md#cutoff))
   shows `-`; a row where every source is past it is left out. Skipped when no weight is set.
@@ -53,8 +54,8 @@ uses times the price, in 조 / 억 with one decimal, whole 만 below 1억.
 
     cargo run --release -- export kind=armor level=160 str=1 attack=3 all_stat=10 target=120
 
-(`key=value` arguments, parsed by hand; a weight left out is 0, the TUI's prefills do not
-apply; `demon_avenger=1`, `attack_tier=6`, `hp_tier=5`
+(`key=value` arguments, parsed by hand; a weight left out takes its `DEFAULT_WEIGHTS`
+value, so `all_stat` is 10 unless given, `all_stat=0` turns it off; `demon_avenger=1`, `attack_tier=6`, `hp_tier=5`
 for the rest). The same subcommand feeds `verify/`.
 
 Lines starting with `#` carry the settings (one `# key=value` per line, used for the plot

@@ -33,7 +33,8 @@ options are not tabulated because nothing uses their values.
 
 ## `tiers.csv`
 
-`source_key,source_ko,unit,t3,t4,t5,t6,t7,meso_per_use`: integer percents per tier, the
+`source_key,source_ko,short_ko,unit,t3,t4,t5,t6,t7,meso_per_use`: integer percents per tier,
+the players' abbreviation for narrow table headers, the
 counting unit shown after the number (`개` for flames, `회` for the reset), and the meso
 price per use (blank for flames). Tier columns are the ones headed `t<number>`; each row
 must sum to 100 (asserted on load).

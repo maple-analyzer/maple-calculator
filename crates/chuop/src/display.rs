@@ -122,7 +122,7 @@ fn nearby_table(report: &Report) -> Table {
         .collect();
     let mut headers = vec!["목표 환산치".to_string()];
     for entry in &report.sources {
-        headers.push(entry.source.name.to_string());
+        headers.push(entry.source.short.to_string());
         if entry.source.meso_per_use.is_some() {
             headers.push("메소".to_string());
         }
