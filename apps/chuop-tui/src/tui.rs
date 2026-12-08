@@ -8,12 +8,13 @@ use std::io;
 use std::path::Path;
 
 use crate::display::print_report;
+use crate::save::write_curve;
 use chuop::config::{
     COMPONENTS, DEFAULT_ATTACK_TIER, DEMON_AVENGER_REQUIRED_LABEL, Goal, Kind, WEAPON_REQUIRED_LABEL, default_weight,
     weight_components,
 };
 use chuop::data;
-use chuop::export::{DEFAULT_PATH, write_curve};
+use chuop::export::DEFAULT_PATH;
 use chuop::fixed::Milli;
 use chuop::report::{Report, build_report};
 use maple_tui::form::{self, Form, Input, Screen, Step};

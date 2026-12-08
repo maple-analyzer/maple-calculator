@@ -1,10 +1,9 @@
 //! Non-interactive use: `key=value` arguments -> a goal -> the curve as CSV
-//! (docs/tui.md § Export). The plot and `verify/` both read that file.
+//! (docs/tui.md § Export). The plot and `verify/` both read that file. This module only builds
+//! the text; the app writes it to disk.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::config::{DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
 use crate::data;
@@ -110,7 +109,8 @@ fn title(goal: &Goal) -> String {
     goal.summary().into_iter().map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
 }
 
-fn curve_csv(report: &Report) -> String {
+/// The curve file's whole text: the `# key=value` settings, then one row per attainable score.
+pub fn curve_csv(report: &Report) -> String {
     let mut text = String::new();
     for (key, value) in goal_args(&report.goal) {
         text.push_str(&format!("# {key}={value}\n"));
@@ -132,11 +132,4 @@ fn curve_csv(report: &Report) -> String {
         }
     }
     text
-}
-
-pub fn write_curve(report: &Report, path: &Path) -> io::Result<()> {
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(path, curve_csv(report))
 }

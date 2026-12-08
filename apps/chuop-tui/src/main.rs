@@ -4,12 +4,15 @@
 //! moment the process exits. On a crash, wait for Enter so the message can be read.
 
 mod display;
+mod save;
 mod tui;
 
 use std::io::{self, BufRead};
 
-use chuop::export::{parse_args, write_curve};
+use chuop::export::parse_args;
 use chuop::report::build_report;
+
+use crate::save::write_curve;
 
 fn wait_for_enter() {
     eprintln!("Enter를 누르면 종료돼요.");
