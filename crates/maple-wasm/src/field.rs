@@ -14,6 +14,10 @@ pub struct Choice {
 /// - "pick": one of `choices`; `initial` is the default, or the first choice when empty.
 /// - "count": a whole number typed in, from 0 to `max`, starting at `initial`, followed by `unit`.
 /// - "decimal": a decimal typed in, starting at `initial`; the calculator checks it.
+/// - "heading": not a question: `label` is written above the questions that follow.
+///
+/// `disabled` questions are shown, so the form keeps its shape, but cannot be answered and
+/// their answers are not sent. `half` questions sit two to a row.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Field {
@@ -24,6 +28,8 @@ pub struct Field {
     pub initial: String,
     pub max: u32,
     pub unit: String,
+    pub disabled: bool,
+    pub half: bool,
 }
 
 impl Field {
@@ -36,6 +42,8 @@ impl Field {
             initial: String::new(),
             max: 0,
             unit: String::new(),
+            disabled: false,
+            half: false,
         }
     }
 
@@ -50,6 +58,20 @@ impl Field {
 
     pub fn decimal(key: &str, label: &str, initial: String) -> Self {
         Self { initial, ..Self::new(key, label, "decimal") }
+    }
+
+    pub fn heading(key: &str, label: &str) -> Self {
+        Self::new(key, label, "heading")
+    }
+
+    /// The same question, shown but not asked unless `asked`.
+    pub fn asked_when(self, asked: bool) -> Self {
+        Self { disabled: !asked, ..self }
+    }
+
+    /// The same question, two to a row.
+    pub fn half(self) -> Self {
+        Self { half: true, ..self }
     }
 
     /// The same question with `value` as its default.

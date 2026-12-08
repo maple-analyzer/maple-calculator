@@ -34,7 +34,10 @@ function policyTable(report: JhReport, pick: (succ: number, fail: number) => voi
       const cell = policy[fail * size + succ];
       if (!cell.action) return el("td");
       const current = succ === atSucc && fail === atFail;
-      const button = el("button", current ? "" : actionClass(cell.action), [cell.text], {
+      // Under the text sits the cell as it reads when current, unseen: it gives every cell the
+      // width of its widest form, so the columns stay put as the current state moves.
+      const widest = el("span", "widest", [cell.marked], { "aria-hidden": "true" });
+      const button = el("button", current ? "" : actionClass(cell.action), [cell.text, widest], {
         type: "button",
         "aria-current": String(current),
         "aria-label": cell.label,
@@ -67,9 +70,9 @@ function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: 
           report.option_headers.map((text, index) => ({ text, className: index > 0 ? "right" : "" })),
           report.options.map((row) => ({
             cells: [
-              { text: row.label, className: actionClass(row.action) },
-              { text: row.total, className: "right" },
-              { text: row.versus, className: `right ${row.best ? "good" : "bad"}` },
+              { text: row.label, className: row.available ? actionClass(row.action) : "dim" },
+              { text: row.total, className: row.available ? "right" : "right dim" },
+              { text: row.versus, className: `right ${row.available ? (row.best ? "good" : "bad") : "dim"}` },
             ],
           })),
         ),

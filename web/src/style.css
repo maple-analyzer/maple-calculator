@@ -131,9 +131,23 @@ main {
 
 /* --- Form -------------------------------------------------------------------------------- */
 
+/* Two columns; a row takes both unless it is a `half` question. */
 .form {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.form > * {
+  grid-column: 1 / -1;
+}
+
+.form > .half {
+  grid-column: auto;
+}
+
+.form > h2 {
+  margin: 8px 0 0;
 }
 
 .field {
@@ -141,15 +155,31 @@ main {
   gap: 4px;
 }
 
+/* A question that does not apply now: it keeps its place so the form does not jump. */
+.field.disabled {
+  opacity: 0.4;
+}
+
+.field.disabled :is(select, input, button) {
+  cursor: not-allowed;
+}
+
 .field > .field-label {
   color: var(--label);
   font-size: 0.9rem;
 }
 
+/* Every control of the form is this tall, whatever it is. */
+select,
+input[type="text"],
+.segments {
+  height: 40px;
+}
+
 select,
 input[type="text"] {
   width: 100%;
-  padding: 8px 10px;
+  padding: 0 10px;
   font: inherit;
   color: var(--value);
   font-weight: 600;
@@ -182,7 +212,7 @@ a:focus-visible {
 
 .segments button {
   flex: 1;
-  padding: 8px 10px;
+  padding: 0 10px;
   font: inherit;
   color: var(--subtext0);
   background: var(--base);
@@ -341,6 +371,14 @@ tr.emphasis > td {
   border: 1px solid var(--surface0);
   border-radius: 6px;
   cursor: pointer;
+}
+
+.policy .widest {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
 }
 
 .policy button:hover {

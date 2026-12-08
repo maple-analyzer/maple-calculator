@@ -15,7 +15,7 @@ level_reduce,착용 레벨 감소,,junk,junk
 defense,방어력,,junk,junk
 attack,공격력,attack,tier_only,1
 magic,마력,magic,tier_only,1
-boss_damage,보스 몬스터 데미지%,boss_damage,2,
+boss_damage,보스 몬스터 데미지%,damage,2,
 damage,데미지%,damage,1,
 speed,이동속도,,,junk
 jump,점프력,,,junk

@@ -48,7 +48,7 @@ pub const MAX_EXPECTED_USES: u64 = 10_000;
 
 /// Components a weight can be given for: (key, what one unit of it is called), in the order
 /// they are asked.
-pub const COMPONENTS: [(&str, &str); 9] = [
+pub const COMPONENTS: [(&str, &str); 8] = [
     ("str", "STR 1"),
     ("dex", "DEX 1"),
     ("int", "INT 1"),
@@ -56,9 +56,13 @@ pub const COMPONENTS: [(&str, &str); 9] = [
     ("attack", "공격력 1"),
     ("magic", "마력 1"),
     ("all_stat", "올스탯 1%"),
-    ("damage", "데미지 1%"),
-    ("boss_damage", "보공 1%"),
+    // 데미지% and 보스 몬스터 데미지% together: against a boss 1% of either is the same gain, so
+    // options.csv sends both options to this one component (user decision 2026-12-08).
+    ("damage", "보총뎀 1%"),
 ];
+
+/// What the weights are called: how much one unit of a component is worth, in main stat.
+pub const WEIGHTS_LABEL: &str = "스탯 효율";
 
 /// Weights used when none is given, instead of 0: the TUI prefills them and `export` assumes
 /// them (user decision 2026-12-08). 1% all-stat = 10 main stat is the conversion every
@@ -172,7 +176,7 @@ impl Goal {
                 .filter(|(_, weight)| !weight.is_zero())
                 .map(|(key, weight)| format!("{} = {weight}", component_label(key)))
                 .collect();
-            rows.push(("환산".to_string(), weights.join(" · ")));
+            rows.push((WEIGHTS_LABEL.to_string(), weights.join(" · ")));
         }
         rows
     }

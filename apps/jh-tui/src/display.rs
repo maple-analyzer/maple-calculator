@@ -40,6 +40,9 @@ fn options_table(report: &Report) -> Table {
     let rows = view::options(report)
         .into_iter()
         .map(|row| {
+            if !row.available {
+                return [row.label, row.total, row.versus].map(|text| Cell::new(text, NOTE)).to_vec();
+            }
             let versus = Style::plain(if row.best { GREEN } else { RED });
             vec![
                 Cell::new(row.label, action_style(row.action)),
@@ -87,8 +90,8 @@ pub fn print_policy_grid(report: &Report) {
                         Cell::new(view::policy_cell(action, true), EMPHASIS)
                     }
                     Some(&action) => {
-                        // In the marked column a space keeps the words aligned under the mark.
-                        let pad = if succ == marked_succ { " " } else { "" };
+                        // In the marked column spaces keep the words aligned under the mark.
+                        let pad = if succ == marked_succ { "  " } else { "" };
                         Cell::new(format!("{pad}{}", view::policy_cell(action, false)), action_style(action))
                     }
                 };

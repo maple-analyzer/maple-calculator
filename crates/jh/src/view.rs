@@ -53,6 +53,8 @@ pub fn fail_label(fail: usize, left: usize) -> String {
 pub const SUMMARY_TITLE: &str = "기대 소모량 (주문의 흔적, 최적 전략)";
 pub const OPTION_HEADERS: [&str; 3] = ["선택", "선택 후 기대 소모량", "최선 대비"];
 pub const BEST: &str = "최선";
+/// In the cells of a choice that cannot be made now.
+pub const NOT_NOW: &str = "-";
 pub const COMPLETE: &str = "이미 완성된 상태예요.";
 pub const POLICY_CORNER: &str = "실패";
 pub const CURRENT_MARK: &str = "▶";
@@ -73,7 +75,8 @@ pub fn policy_cell_label(succ: usize, fail: usize, action: Action) -> String {
 
 /// The text of a policy table cell; the cell of the current state carries the mark.
 pub fn policy_cell(action: Action, current: bool) -> String {
-    format!("{}{}", if current { CURRENT_MARK } else { "" }, action_short(action))
+    let mark = if current { format!("{CURRENT_MARK} ") } else { String::new() };
+    format!("{mark}{}", action_short(action))
 }
 
 /// Said for an answer that is not one of `known` (`what` names the question).
@@ -180,25 +183,41 @@ pub struct OptionRow {
     /// `BEST`, or how much more than the best this costs ("+1,234").
     pub versus: String,
     pub best: bool,
+    /// False for an action that is not legal now: its row is there, dimmed, so the table
+    /// keeps its shape from state to state.
+    pub available: bool,
 }
 
-/// Every legal action now, cheapest first. Empty when the item is complete.
+/// Every action of `LEGEND`: the legal ones cheapest first, then those that cannot be taken
+/// now. Empty when the item is complete.
 pub fn options(report: &Report) -> Vec<OptionRow> {
+    if report.options.is_empty() {
+        return Vec::new();
+    }
     let mut options = report.options.clone();
     options.sort_by(|a, b| a.1.total_cmp(&b.1));
-    options
-        .into_iter()
-        .map(|(action, total)| {
-            let best = action == report.best_action();
-            OptionRow {
-                action,
-                label: format!("{}{}", action_long(action), if best { " ✔" } else { "" }),
-                total: num(total),
-                versus: if best { BEST.to_string() } else { format!("+{}", num(total - report.current_total)) },
-                best,
-            }
-        })
-        .collect()
+    let legal = options.iter().map(|(action, total)| {
+        let best = *action == report.best_action();
+        OptionRow {
+            action: *action,
+            label: format!("{}{}", action_long(*action), if best { " ✔" } else { "" }),
+            total: num(*total),
+            versus: if best { BEST.to_string() } else { format!("+{}", num(total - report.current_total)) },
+            best,
+            available: true,
+        }
+    });
+    let rest =
+        LEGEND.into_iter().map(|(action, _)| action).filter(|action| options.iter().all(|(legal, _)| legal != action));
+    let rest = rest.map(|action| OptionRow {
+        action,
+        label: action_long(action).to_string(),
+        total: NOT_NOW.to_string(),
+        versus: NOT_NOW.to_string(),
+        best: false,
+        available: false,
+    });
+    legal.chain(rest).collect()
 }
 
 pub fn policy_title(report: &Report) -> String {

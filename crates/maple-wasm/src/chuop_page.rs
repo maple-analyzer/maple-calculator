@@ -14,21 +14,25 @@ fn tiers_down() -> Vec<(String, String)> {
     view::tier_choices().into_iter().map(|(label, tier)| (label, tier.to_string())).collect()
 }
 
-/// The decimal questions that apply to this item, as (key, label), the target last when a
-/// weight is set. `pairs` are the page's answers.
+/// Whether some weight that applies to this item is set. `pairs` are the page's answers.
+fn weighted(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> bool {
+    // Text that is not a number yet counts as a weight: the target stays while it is typed.
+    weight_components(kind, level).into_iter().any(|component| match answer(pairs, component) {
+        Some(text) => Milli::parse(text).is_none_or(|weight| !weight.is_zero()),
+        None => !default_weight(component).is_zero(),
+    })
+}
+
+/// The decimal questions asked for this item, as (key, what an error calls it), the target
+/// last when a weight is set.
 fn decimal_questions(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> Vec<(&'static str, String)> {
     let components = weight_components(kind, level);
-    let mut questions = Vec::new();
-    let mut weighted = false;
-    for (component, unit) in COMPONENTS.into_iter().filter(|(component, _)| components.contains(component)) {
-        // Text that is not a number yet counts as a weight: the target stays while it is typed.
-        weighted |= match answer(pairs, component) {
-            Some(text) => Milli::parse(text).is_none_or(|weight| !weight.is_zero()),
-            None => !default_weight(component).is_zero(),
-        };
-        questions.push((component, view::weight_label(unit)));
-    }
-    if weighted {
+    let mut questions: Vec<(&'static str, String)> = COMPONENTS
+        .into_iter()
+        .filter(|(component, _)| components.contains(component))
+        .map(|(component, unit)| (component, view::weight_label(unit)))
+        .collect();
+    if weighted(kind, level, pairs) {
         questions.push(("target", view::TARGET.to_string()));
     }
     questions
@@ -44,12 +48,15 @@ fn item(pairs: &[(&str, &str)]) -> (Kind, u32, bool) {
     (kind, level, get("demon_avenger") == Some("1"))
 }
 
-/// The questions in order, given the answers so far as `key=value` lines. Which questions
-/// there are depends on the item: the tiers on its kind and job, the weights on what it rolls.
+/// Every question in order, given the answers so far as `key=value` lines. The form always
+/// has the same questions, so it keeps its shape; those that do not apply to the item (the
+/// tiers by its kind and job, the weights by what it rolls) are disabled.
 #[wasm_bindgen]
 pub fn chuop_fields(answers: &str) -> Vec<Field> {
     let pairs = answer_lines(answers);
     let (kind, level, demon_avenger) = item(&pairs);
+    let mut hp_tiers = tiers_down();
+    hp_tiers.push((view::ANY_TIER.to_string(), "any".to_string()));
     let mut fields = vec![
         Field::pick(
             "kind",
@@ -67,21 +74,19 @@ pub fn chuop_fields(answers: &str) -> Vec<Field> {
             view::DEMON_AVENGER,
             view::DEMON_AVENGER_CHOICES.into_iter().map(|(label, on)| (label.to_string(), u8::from(on).to_string())),
         ),
+        Field::pick("attack_tier", &view::attack_tier_label(), tiers_down())
+            .starting_at(DEFAULT_ATTACK_TIER.to_string())
+            .asked_when(kind == Kind::Weapon),
+        Field::pick("hp_tier", &view::hp_tier_label(), hp_tiers).asked_when(demon_avenger),
+        Field::heading("weights", &view::weights_heading()),
     ];
-    if kind == Kind::Weapon {
-        fields.push(
-            Field::pick("attack_tier", &view::attack_tier_label(), tiers_down())
-                .starting_at(DEFAULT_ATTACK_TIER.to_string()),
-        );
+    let components = weight_components(kind, level);
+    for (component, unit) in COMPONENTS {
+        let field = Field::decimal(component, unit, default_weight(component).to_string());
+        fields.push(field.half().asked_when(components.contains(&component)));
     }
-    if demon_avenger {
-        let mut choices = tiers_down();
-        choices.push((view::ANY_TIER.to_string(), "any".to_string()));
-        fields.push(Field::pick("hp_tier", &view::hp_tier_label(), choices));
-    }
-    for (key, label) in decimal_questions(kind, level, &pairs) {
-        fields.push(Field::decimal(key, &label, default_weight(key).to_string()));
-    }
+    let target = Field::decimal("target", view::TARGET, Milli::ZERO.to_string());
+    fields.push(target.asked_when(weighted(kind, level, &pairs)));
     fields
 }
 

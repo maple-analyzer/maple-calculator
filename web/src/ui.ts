@@ -136,7 +136,14 @@ export type Question = {
   initial: string;
   max: number;
   unit: string;
+  /** Shown, so the form keeps its shape, but not asked: its answer is not sent. */
+  disabled: boolean;
+  /** Two to a row. */
+  half: boolean;
 };
+
+/** A heading is a line of the form, not a question. */
+const isQuestion = (field: Question) => field.kind !== "heading";
 
 /** Copy the questions out of wasm and give the wasm side back: every read of a field there
  * copies it again. */
@@ -147,9 +154,9 @@ export function questions(fields: Field[]): Question[] {
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit } = field;
+    const { key, label, kind, initial, max, unit, disabled, half } = field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit };
+    return { key, label, kind, choices, initial, max, unit, disabled, half };
   });
 }
 
@@ -168,7 +175,7 @@ const asSegments = (field: Question) =>
  */
 function settle(fields: Question[], answers: Answers): boolean {
   let changed = false;
-  for (const field of fields) {
+  for (const field of fields.filter(isQuestion)) {
     const current = answers[field.key];
     let next: string;
     if (field.kind === "pick") {
@@ -188,9 +195,12 @@ function settle(fields: Question[], answers: Answers): boolean {
   return changed;
 }
 
-/** The answers to the questions shown, as the `key=value` lines the wasm side reads. */
+/** The answers to the questions asked, as the `key=value` lines the wasm side reads. */
 export function answerLines(fields: Question[], answers: Answers): string {
-  return fields.map((field) => `${field.key}=${answers[field.key]}`).join("\n");
+  return fields
+    .filter((field) => isQuestion(field) && !field.disabled)
+    .map((field) => `${field.key}=${answers[field.key]}`)
+    .join("\n");
 }
 
 /** Every answer so far as `key=value` lines: what the wasm side decides the questions from. */
@@ -239,9 +249,13 @@ type Form = { rows: Map<string, Row & { shape: string }>; change: (key: string, 
 const forms = new WeakMap<HTMLElement, Form>();
 
 function row(field: Question, set: (value: string) => void): Row {
+  if (!isQuestion(field)) return { node: el("h2", "", [field.label]), show: () => {} };
+
   const id = `field-${field.key}`;
+  const off: Attributes = field.disabled ? { disabled: "" } : {};
+  const className = ["field", ...(field.half ? ["half"] : []), ...(field.disabled ? ["disabled"] : [])].join(" ");
   const framed = (tag: "span" | "label", control: HTMLElement) =>
-    el("div", "field", [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
+    el("div", className, [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
 
   if (field.kind !== "pick") {
     const count = field.kind === "count";
@@ -250,6 +264,7 @@ function row(field: Question, set: (value: string) => void): Row {
       type: "text",
       inputmode: count ? "numeric" : "decimal",
       autocomplete: "off",
+      ...off,
     });
     input.addEventListener("change", () => {
       const typed = input.value; // a drawing before the press is over would put the old answer back
@@ -265,7 +280,7 @@ function row(field: Question, set: (value: string) => void): Row {
   }
   if (asSegments(field)) {
     const buttons = field.choices.map((choice) => {
-      const button = el("button", "", [choice.label], { type: "button" });
+      const button = el("button", "", [choice.label], { type: "button", ...off });
       button.addEventListener("click", () => set(choice.value));
       return button;
     });
@@ -281,7 +296,7 @@ function row(field: Question, set: (value: string) => void): Row {
     "select",
     "",
     field.choices.map((choice) => el("option", "", [choice.label], { value: choice.value })),
-    { id },
+    { id, ...off },
   );
   select.addEventListener("change", () => set(select.value));
   return { node: framed("label", select), show: (value) => (select.value = value) };
@@ -305,7 +320,7 @@ export function drawForm(
   const rows: Form["rows"] = new Map();
   for (const field of fields) {
     // What a row is built from, apart from the answer; a row is kept while this stays the same.
-    const shape = JSON.stringify([field.kind, field.label, field.unit, field.choices]);
+    const shape = JSON.stringify([field.kind, field.label, field.unit, field.choices, field.disabled, field.half]);
     const kept = form.rows.get(field.key);
     const current =
       kept?.shape === shape ? kept : { shape, ...row(field, (value) => form.change(field.key, value)) };

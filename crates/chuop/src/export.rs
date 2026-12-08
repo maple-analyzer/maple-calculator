@@ -77,7 +77,7 @@ pub fn parse_args(args: &[String]) -> Result<(Goal, PathBuf), String> {
 
     let known = ["kind", "level", "demon_avenger", "attack_tier", "hp_tier", "target", "out"];
     if let Some(key) = pairs.keys().find(|key| !known.contains(key) && !components.contains(key)) {
-        return Err(format!("{key}: 이 장비에 없는 항목 (환산 가능: {})", components.join(", ")));
+        return Err(format!("{key}: 이 장비에 없는 항목 (스탯 효율을 줄 수 있는 항목: {})", components.join(", ")));
     }
     let path = PathBuf::from(lookup("out").unwrap_or(DEFAULT_PATH));
     let goal = Goal::new(kind, level, demon_avenger, attack_tier, hp_tier, weights, target);

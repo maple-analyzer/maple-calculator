@@ -92,6 +92,8 @@ pub struct JhOptionRow {
     pub total: String,
     pub versus: String,
     pub best: bool,
+    /// False for a choice that cannot be made now; its row is dimmed.
+    pub available: bool,
 }
 
 /// One cell of the policy table. `action` is empty where the state cannot happen.
@@ -101,6 +103,8 @@ pub struct JhPolicyCell {
     pub action: String,
     /// The word shown; the current state's cell carries the mark.
     pub text: String,
+    /// The word as the current state's cell shows it: the widest the cell ever is.
+    pub marked: String,
     /// What a screen reader says for the cell.
     pub label: String,
 }
@@ -180,6 +184,7 @@ impl JhItem {
                 Some(&action) => JhPolicyCell {
                     action: action_key(action).into(),
                     text: view::policy_cell(action, (succ, fail) == report.state),
+                    marked: view::policy_cell(action, true),
                     label: view::policy_cell_label(succ, fail, action),
                 },
                 None => JhPolicyCell::default(),
@@ -205,6 +210,7 @@ impl JhItem {
                     total: row.total,
                     versus: row.versus,
                     best: row.best,
+                    available: row.available,
                 })
                 .collect(),
             policy_title: view::policy_title(&report),

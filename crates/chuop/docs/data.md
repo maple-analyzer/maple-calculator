@@ -11,7 +11,7 @@ One row per option. Key on `option_key`; `option_ko` is display text.
 | column | meaning |
 | --- | --- |
 | `option_key`, `option_ko` | id and Korean name |
-| `components` | `\|`-separated component keys the value goes to (`str\|dex`); blank if none |
+| `components` | `\|`-separated component keys the value goes to (`str\|dex`); blank if none. `boss_damage` and `damage` both go to `damage` (보총뎀, [model.md](model.md)) |
 | `weapon`, `armor` | how the option behaves on that item kind, see below |
 
 A `weapon` / `armor` cell is one of:

@@ -41,8 +41,10 @@ User-facing Korean (README, TUI, release notes) is written in 해요체.
 | --- | --- |
 | 추옵 | 추가옵션, the bonus stats |
 | 검환불 | 검은 환생의 불꽃 |
-| 보공 | 보스 몬스터 데미지% (`boss_damage`) |
-| 환산치 | score: weighted sum of the option values |
+| 보공 | 보스 몬스터 데미지% (option `boss_damage`) |
+| 스탯 효율 | a weight: what one unit of a component is worth in main stat |
+| 추가옵션 값 | score: weighted sum of the option values (formerly 환산치) |
+| 보총뎀 | 데미지% + 보스 몬스터 데미지%, one component (`damage`) |
 | 잡옵 | junk option |
 
 ## Language

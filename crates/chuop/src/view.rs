@@ -1,7 +1,7 @@
 //! What the screens say, as plain text: every label, title and formatted number, once.
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
-use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL};
+use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL, WEIGHTS_LABEL};
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
 use crate::format::{meso, meso_eok, num, percent};
@@ -12,7 +12,8 @@ pub const KIND: &str = "장비 종류";
 pub const LEVEL: &str = "아이템 레벨";
 pub const DEMON_AVENGER: &str = "데몬 어벤져";
 pub const DEMON_AVENGER_CHOICES: [(&str, bool); 2] = [("X", false), ("O", true)];
-pub const TARGET: &str = "목표 환산치";
+/// The score to reach: the weighted sum of the option values.
+pub const TARGET: &str = "목표 추가옵션 값";
 pub const ANY_TIER: &str = "상관없음";
 
 pub fn attack_tier_label() -> String {
@@ -32,9 +33,15 @@ pub fn tier_choice(tier: i64) -> String {
     format!("{tier}단계 이상")
 }
 
-/// The question for one weight; `unit` is a `config::COMPONENTS` label such as "STR 1".
+/// Written above the weight questions where they are shown together (the website).
+pub fn weights_heading() -> String {
+    format!("{WEIGHTS_LABEL} 입력")
+}
+
+/// The question for one weight asked on its own; `unit` is a `config::COMPONENTS` label such
+/// as "STR 1". Under `weights_heading` the unit alone is the question.
 pub fn weight_label(unit: &str) -> String {
-    format!("{unit} 환산치")
+    format!("{unit} {WEIGHTS_LABEL}")
 }
 
 /// How a cell is meant to be read; the front end picks the colour.
@@ -146,7 +153,7 @@ pub fn nearby(report: &Report) -> Option<Table> {
             headers.push("메소".to_string());
         }
     }
-    Some(Table { title: "목표 환산치별 평균 사용 횟수".to_string(), headers, rows })
+    Some(Table { title: format!("{TARGET}별 평균 사용 횟수"), headers, rows })
 }
 
 /// The footnote under `nearby`.
@@ -155,8 +162,8 @@ pub fn nearby_note() -> String {
 }
 
 // The figures (`chart`).
-pub const CURVE_TITLE: &str = "목표 환산치에 따른 평균 사용 횟수";
-pub const CURVE_X: &str = "목표 환산치 (이상)";
+pub const CURVE_TITLE: &str = "목표 추가옵션 값에 따른 평균 사용 횟수";
+pub const CURVE_X: &str = "목표 추가옵션 값 (이상)";
 pub const CURVE_Y: &str = "평균 사용 횟수";
 pub const USES_TITLE: &str = "사용 횟수에 따른 목표 달성 확률";
 pub const USES_X: &str = "사용 횟수";

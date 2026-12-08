@@ -43,7 +43,9 @@ that is a different, larger event.
 
 Weights are entered per component, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS` in
 `src/config.rs`, in the TUI and in `export` alike; user decision 2026-12-08): `str`, `dex`, `int`, `luk`, `all_stat`, plus
-`attack`, `magic` on armor and `damage`, `boss_damage` on a weapon. Which of them
+`attack`, `magic` on armor and `damage` on a weapon. `damage` is 보총뎀: the 데미지% and the
+보스 몬스터 데미지% options both go to it, since against a boss 1% of either is the same gain
+(데미지 4% + 보공 8% is worth what 보공 12% is; user decision 2026-12-08). Which of them
 apply to an item is derived from `options.csv` (components of the kind's scored options);
 `COMPONENTS` in `src/config.rs` only fixes their order and Korean labels.
 Options that are `tier_only` or `junk` have no weight.

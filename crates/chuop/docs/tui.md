@@ -27,8 +27,14 @@ One prompt of its own: a typed **decimal** (digits, one `.`, at most 3 decimals)
 | 데몬 어벤져 | X / O | always |
 | 공격력/마력 단계 | 7단계 이상 ... 3단계 이상, default 6 | weapon |
 | 최대 HP 단계 | 7단계 이상 ... 3단계 이상 / 상관없음 | 데몬 어벤져 |
-| 환산치, one per component | typed decimal, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS`, user decision 2026-12-08) | always |
-| 목표 환산치 | typed decimal, default 0 | some weight is non-zero |
+| 스탯 효율 (the weights), one per component | typed decimal, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS`, user decision 2026-12-08) | always |
+| 목표 추가옵션 값 (the target score) | typed decimal, default 0 | some weight is non-zero |
+
+The website asks the same questions in one form (`crates/maple-wasm/src/chuop_page.rs`), but
+always shows all of them so that the form keeps its shape (user decision 2026-12-08): a
+question that is not asked for the item is disabled and its answer is not sent. The weights
+sit two to a row under the heading `view::weights_heading` (스탯 효율 입력), each labelled by
+its unit alone (`STR 1`); the TUI, which asks one at a time, says `STR 1 스탯 효율`.
 
 The weapon's attack tier has no "상관없음": a weapon without its attack option is never a
 goal (user decision 2026-12-07).

@@ -57,8 +57,7 @@ fn zero_weight_options_do_not_change_the_answer() {
 
 #[test]
 fn the_curve_only_falls_and_starts_at_the_required_mass() {
-    let report =
-        report("kind=weapon level=250 demon_avenger=1 attack_tier=6 hp_tier=5 str=1 boss_damage=14 target=100");
+    let report = report("kind=weapon level=250 demon_avenger=1 attack_tier=6 hp_tier=5 str=1 damage=14 target=100");
     let black = report.sources.iter().find(|entry| entry.source.key == "black").expect("black");
     let numerators: Vec<u64> = black.curve.points.iter().map(|(_, numerator)| *numerator).collect();
     assert!(numerators.windows(2).all(|pair| pair[0] > pair[1]));
@@ -72,7 +71,8 @@ fn rejects_arguments_that_do_not_fit_the_item() {
     for args in [
         "kind=armor level=160 attack_tier=6",
         "kind=armor level=160 hp_tier=5",
-        "kind=armor level=160 boss_damage=14",
+        "kind=armor level=160 damage=14",
+        "kind=weapon level=160 boss_damage=14",
         "kind=weapon level=160 attack=3",
         "kind=armor level=155",
         "kind=armor level=160 str=0.0001",
@@ -96,7 +96,7 @@ fn the_exported_arguments_reproduce_the_goal() {
     for args in [
         "kind=armor level=160 str=1 all_stat=0 target=120",
         "kind=armor level=160 str=1 attack=3 target=120",
-        "kind=weapon level=250 demon_avenger=1 attack_tier=5 hp_tier=3 boss_damage=10 all_stat=9.5 target=60",
+        "kind=weapon level=250 demon_avenger=1 attack_tier=5 hp_tier=3 damage=10 all_stat=9.5 target=60",
     ] {
         let goal = report(args).goal;
         let again: Vec<String> = goal_args(&goal).into_iter().map(|(key, value)| format!("{key}={value}")).collect();
