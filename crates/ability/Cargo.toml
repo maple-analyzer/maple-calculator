@@ -7,11 +7,6 @@ edition = "2024"
 crossterm = "0.29.0"
 unicode-width = "0.2.3"
 
-# Small single-file binary, as in ../jh.
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true
 
 # The executable people download and run; the library keeps the short crate name `ability`.
 [[bin]]

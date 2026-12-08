@@ -1,0 +1,11 @@
+# One workspace for every calculator. Members keep their own versions and are released
+# separately (tags `chuop-v*`, `jh-v*`, `ability-v*`).
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+# Small single-file binaries: each program is a few hundred KB of logic.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

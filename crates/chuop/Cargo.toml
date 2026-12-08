@@ -6,9 +6,3 @@ edition = "2024"
 [dependencies]
 crossterm = "0.29"
 unicode-width = "0.2"
-
-# Small single-file binary, as in ../jh.
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true
