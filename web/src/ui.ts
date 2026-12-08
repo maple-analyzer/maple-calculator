@@ -1,7 +1,7 @@
 // What every calculator page is built from: elements, the form, and the result pieces.
 // The words and numbers come from wasm; this file only lays them out.
 
-import type { Field } from "./wasm/maple_wasm.js";
+import type { Field, Pair, TextTable } from "./wasm/maple_wasm.js";
 
 type Child = Node | string;
 type Attributes = Record<string, string>;
@@ -26,7 +26,7 @@ export function panel(title: string, children: Child[]): HTMLElement {
 }
 
 /** (label, value) rows. */
-export function pairs(rows: { label: string; value: string }[]): HTMLElement {
+export function pairs(rows: Pair[]): HTMLElement {
   return el(
     "dl",
     "pairs",
@@ -53,6 +53,22 @@ export function table(headers: Cell[], rows: { cells: Cell[]; className?: string
   return el("div", "scroll", [el("table", "", [...head, body])]);
 }
 
+/** A table whose words and cell roles come from wasm, in a titled box. Columns after the
+ * first `leftColumns` are right-aligned. */
+export function textTable(source: TextTable, leftColumns: number): HTMLElement {
+  const width = source.headers.length;
+  const side = (column: number) => (column < leftColumns ? "" : "right");
+  const cells = source.cells;
+  const rows = Array.from({ length: cells.length / width }, (_, row) => ({
+    cells: cells.slice(row * width, (row + 1) * width).map((cell, column) => ({
+      text: cell.text,
+      className: `${cell.role} ${side(column)}`,
+    })),
+  }));
+  const headers = source.headers.map((text, column) => ({ text, className: side(column) }));
+  return panel(source.title, [table(headers, rows)]);
+}
+
 // --- The form --------------------------------------------------------------------------------
 
 /** Every answer as text, by field key. */
@@ -62,21 +78,22 @@ export type Answers = Record<string, string>;
 const MAX_SEGMENTS = 3;
 
 /**
- * Keep each answer that still fits its field; otherwise fall back to the first choice (or 0
- * for a typed number). Returns true when something changed, since a later field's choices may
- * depend on it.
+ * Keep each answer that still fits its field; otherwise fall back to the field's default.
+ * Returns true when something changed, since a later field may depend on it.
  */
 export function settle(fields: Field[], answers: Answers): boolean {
   let changed = false;
   for (const field of fields) {
     const current = answers[field.key];
     let next: string;
-    if (field.choices.length > 0) {
+    if (field.kind === "pick") {
       const fits = field.choices.some((choice) => choice.value === current);
-      next = fits ? current : field.choices[0].value;
-    } else {
+      next = fits ? current : field.initial || field.choices[0].value;
+    } else if (field.kind === "count") {
       const number = Math.trunc(Number(current));
       next = String(Number.isFinite(number) ? Math.min(Math.max(number, 0), field.max) : 0);
+    } else {
+      next = current === undefined ? field.initial : current.trim();
     }
     if (next !== current) {
       answers[field.key] = next;
@@ -86,19 +103,24 @@ export function settle(fields: Field[], answers: Answers): boolean {
   return changed;
 }
 
+/** The answers to the questions shown, as the `key=value` lines the wasm side reads. */
+export function answerLines(fields: Field[], answers: Answers): string {
+  return fields.map((field) => `${field.key}=${answers[field.key]}`).join("\n");
+}
+
 function control(field: Field, value: string, id: string, set: (value: string) => void): HTMLElement {
-  if (field.choices.length === 0) {
+  if (field.kind !== "pick") {
+    const count = field.kind === "count";
     const input = el("input", "", [], {
       id,
-      type: "number",
-      min: "0",
-      max: String(field.max),
-      step: "1",
-      inputmode: "numeric",
+      type: "text",
+      inputmode: count ? "numeric" : "decimal",
+      autocomplete: "off",
       value,
     });
     input.addEventListener("change", () => set(input.value));
-    return el("div", "with-unit", [input, field.unit]);
+    input.addEventListener("focus", () => input.select());
+    return count ? el("div", "with-unit", [input, field.unit]) : input;
   }
   if (field.choices.length <= MAX_SEGMENTS) {
     const buttons = field.choices.map((choice) => {
@@ -142,7 +164,7 @@ export function drawForm(
     ...fields.map((field) => {
       const id = `field-${field.key}`;
       const input = control(field, answers[field.key], id, (value) => change(field.key, value));
-      const tag = input.tagName === "DIV" ? "span" : "label";
+      const tag = input.classList.contains("segments") ? "span" : "label";
       const label = el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {});
       return el("div", "field", [label, input]);
     }),
@@ -150,9 +172,7 @@ export function drawForm(
 
   if (focusedId && host.querySelector(`#${CSS.escape(focusedId)}`)) {
     const target = host.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`)!;
-    const pressed = focusedValue
-      ? target.querySelector<HTMLElement>(`[aria-pressed="true"]`)
-      : (target.querySelector<HTMLElement>("input") ?? target);
-    (pressed ?? target).focus();
+    const pressed = focusedValue ? target.querySelector<HTMLElement>(`[aria-pressed="true"]`) : null;
+    (pressed ?? target).focus({ preventScroll: true });
   }
 }

@@ -10,26 +10,51 @@ pub struct Choice {
     pub value: String,
 }
 
-/// A question. With `choices` it is picked from a list (the first choice is the default);
-/// without, it is a whole number typed in, from 0 to `max`.
+/// A question, by `kind`:
+/// - "pick": one of `choices`; `initial` is the default, or the first choice when empty.
+/// - "count": a whole number typed in, from 0 to `max`, followed by `unit`.
+/// - "decimal": a decimal typed in, starting at `initial`; the calculator checks it.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Field {
     pub key: String,
     pub label: String,
+    pub kind: String,
     pub choices: Vec<Choice>,
+    pub initial: String,
     pub max: u32,
     pub unit: String,
 }
 
 impl Field {
+    fn new(key: &str, label: &str, kind: &str) -> Self {
+        Self {
+            key: key.into(),
+            label: label.into(),
+            kind: kind.into(),
+            choices: Vec::new(),
+            initial: String::new(),
+            max: 0,
+            unit: String::new(),
+        }
+    }
+
     pub fn pick(key: &str, label: &str, choices: impl IntoIterator<Item = (String, String)>) -> Self {
         let choices = choices.into_iter().map(|(label, value)| Choice { label, value }).collect();
-        Self { key: key.into(), label: label.into(), choices, max: 0, unit: String::new() }
+        Self { choices, ..Self::new(key, label, "pick") }
     }
 
     pub fn count(key: &str, label: &str, max: usize, unit: &str) -> Self {
-        Self { key: key.into(), label: label.into(), choices: Vec::new(), max: max as u32, unit: unit.into() }
+        Self { max: max as u32, unit: unit.into(), ..Self::new(key, label, "count") }
+    }
+
+    pub fn decimal(key: &str, label: &str, initial: String) -> Self {
+        Self { initial, ..Self::new(key, label, "decimal") }
+    }
+
+    /// The same question with `value` as its default.
+    pub fn starting_at(self, value: String) -> Self {
+        Self { initial: value, ..self }
     }
 }
 
@@ -39,4 +64,27 @@ impl Field {
 pub struct Pair {
     pub label: String,
     pub value: String,
+}
+
+/// One cell of a `TextTable`. `role` names how it is read: "label", "number", "emphasis" or
+/// "note".
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone)]
+pub struct TextCell {
+    pub text: String,
+    pub role: String,
+}
+
+/// A titled table of text, row by row, `headers.len()` cells each.
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone)]
+pub struct TextTable {
+    pub title: String,
+    pub headers: Vec<String>,
+    pub cells: Vec<TextCell>,
+}
+
+/// `key=value` lines from the page, as (key, value) pairs; lines without `=` are dropped.
+pub fn answer_lines(answers: &str) -> Vec<(&str, &str)> {
+    answers.lines().filter_map(|line| line.split_once('=')).map(|(key, value)| (key.trim(), value.trim())).collect()
 }

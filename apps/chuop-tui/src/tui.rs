@@ -9,14 +9,12 @@ use std::path::Path;
 
 use crate::display::print_report;
 use crate::save::write_curve;
-use chuop::config::{
-    COMPONENTS, DEFAULT_ATTACK_TIER, DEMON_AVENGER_REQUIRED_LABEL, Goal, Kind, WEAPON_REQUIRED_LABEL, default_weight,
-    weight_components,
-};
+use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
 use chuop::data;
 use chuop::export::DEFAULT_PATH;
 use chuop::fixed::Milli;
 use chuop::report::{Report, build_report};
+use chuop::view;
 use maple_tui::form::{self, Form, Input, Screen, Step};
 use maple_tui::prompt;
 
@@ -72,7 +70,7 @@ fn decimal(answers: &Answers, key: &str) -> Milli {
 }
 
 fn tiers_down() -> Options {
-    data::tier_range().into_iter().rev().map(|t| (format!("{t}단계 이상"), Value::Tier(Some(t)))).collect()
+    data::tier_range().into_iter().rev().map(|t| (view::tier_choice(t), Value::Tier(Some(t)))).collect()
 }
 
 fn list(options: fn(&Answers) -> Options) -> Input<Value> {
@@ -93,31 +91,33 @@ fn steps() -> Vec<Step<Value>> {
     let mut steps = vec![
         Step::new(
             "kind",
-            "장비 종류",
+            view::KIND,
             list(|_| Kind::ALL.into_iter().map(|k| (k.label().into(), Value::Kind(k))).collect()),
         ),
         Step::new(
             "level",
-            "아이템 레벨",
+            view::LEVEL,
             list(|_| data::levels().into_iter().rev().map(|lv| (lv.to_string(), Value::Level(lv))).collect()),
         ),
         Step::new(
             "demon_avenger",
-            "데몬 어벤져",
-            list(|_| vec![("X".into(), Value::Flag(false)), ("O".into(), Value::Flag(true))]),
+            view::DEMON_AVENGER,
+            list(|_| {
+                view::DEMON_AVENGER_CHOICES.into_iter().map(|(label, on)| (label.into(), Value::Flag(on))).collect()
+            }),
         ),
         Step::new(
             "attack_tier",
-            format!("{WEAPON_REQUIRED_LABEL} 단계"),
+            view::attack_tier_label(),
             Input::Select { options: |_| tiers_down(), preselected: Some(Value::Tier(Some(DEFAULT_ATTACK_TIER))) },
         )
         .when(|a, _| kind(a) == Kind::Weapon),
         Step::new(
             "hp_tier",
-            format!("{DEMON_AVENGER_REQUIRED_LABEL} 단계"),
+            view::hp_tier_label(),
             list(|_| {
                 let mut options = tiers_down();
-                options.push(("상관없음".into(), Value::Tier(None)));
+                options.push((view::ANY_TIER.into(), Value::Tier(None)));
                 options
             }),
         )
@@ -125,12 +125,12 @@ fn steps() -> Vec<Step<Value>> {
     ];
     for (component, label) in COMPONENTS {
         steps.push(
-            Step::new(component, format!("{label} 환산치"), typed_decimal())
+            Step::new(component, view::weight_label(label), typed_decimal())
                 .when(|a, key| weight_components(kind(a), level(a)).contains(&key)),
         );
     }
     steps.push(
-        Step::new("target", "목표 환산치", typed_decimal())
+        Step::new("target", view::TARGET, typed_decimal())
             .when(|a, _| weights(a).iter().any(|(_, weight)| !weight.is_zero())),
     );
     steps

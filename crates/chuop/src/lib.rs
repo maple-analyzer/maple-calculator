@@ -10,3 +10,4 @@ pub mod fixed;
 pub mod format;
 pub mod model;
 pub mod report;
+pub mod view;

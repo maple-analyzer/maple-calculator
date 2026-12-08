@@ -162,7 +162,7 @@ main {
 }
 
 select,
-input[type="number"] {
+input[type="text"] {
   width: 100%;
   padding: 8px 10px;
   font: inherit;
@@ -273,6 +273,12 @@ thead th {
 
 .label {
   color: var(--label);
+}
+
+td.note {
+  color: var(--note);
+  margin: 0;
+  font-size: inherit;
 }
 
 .pre {
