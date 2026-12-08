@@ -67,7 +67,7 @@ EVENT_MULTIPLIER = {
 }
 # Meso value of one unit of each currency, used only to rank strategies that charge both.
 # User's valuation (2026-11-16): 5,000 fame traded for 2.5M meso during the last event.
-MESO_VALUE = {"meso": 1.0, "fame": 500.0}
+MESO_VALUE = {"meso": 1.0, "fame": 400.0}
 
 # Display text only.
 GRADE_NAMES = {

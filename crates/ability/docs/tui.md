@@ -33,7 +33,7 @@ Follow `../jh` (the scroll-trace calculator):
   reordered top grade first, then by option name (`Goal::ordered`; 유/레/유 reads 레/유/유,
   user decision 2026-12-04); the value does not depend on target order.
   When that reset charges two currencies (`advanced`), the exchange rate the ranking uses is
-  asked last: "명성치 1만을 몇 만 메소로" (default 500, `MESO_VALUE`), shown in the goal box
+  asked last: "명성치 1만을 몇 만 메소로" (default 400, `MESO_VALUE`), shown in the goal box
   as 추천 기준 환산.
 - Current state box: one row per line, `1  <option>`; an empty line is a dim `·`. While
   locks or a reset's result are entered line by line, the asked line is `▸ n ?` in the

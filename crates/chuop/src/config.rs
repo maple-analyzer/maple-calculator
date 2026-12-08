@@ -46,10 +46,15 @@ pub const COMPONENTS: [&str; 8] = [
     "damage",
 ];
 
-/// Weights used when none is given, instead of 0: the TUI prefills them and `export` assumes
-/// them (user decision 2026-12-08). 1% all-stat = 10 main stat is the conversion every
-/// MapleStory player uses. Mirrored in `verify/game.py`.
-pub const DEFAULT_WEIGHTS: [(&str, Milli); 1] = [("all_stat", Milli::whole(10))];
+/// Weights used when none is given, instead of 0: the form prefills them and `export` assumes
+/// them (user decision 2026-12-08): STR as the main stat, with the usual conversions of
+/// attack, all-stat % and boss damage % into it. Mirrored in `verify/game.py`.
+pub const DEFAULT_WEIGHTS: [(&str, Milli); 4] = [
+    ("str", Milli::whole(1)),
+    ("attack", Milli::whole(3)),
+    ("all_stat", Milli::whole(10)),
+    ("damage", Milli::whole(14)),
+];
 
 pub fn default_weight(component: &str) -> Milli {
     DEFAULT_WEIGHTS.iter().find(|(key, _)| *key == component).map_or(Milli::ZERO, |(_, weight)| *weight)

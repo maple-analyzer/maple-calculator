@@ -41,7 +41,7 @@ wants exactly one of them), so the weapon's required option is computed once as 
 and labelled 공격력/마력. The other one is junk. Do **not** compute "attack or magic >= k":
 that is a different, larger event.
 
-Weights are entered per component, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS` in
+Weights are entered per component, default 0 (`str`: 1, `attack`: 3, `all_stat`: 10, `damage`: 14; `DEFAULT_WEIGHTS` in
 `src/config.rs`, in the TUI and in `export` alike; user decision 2026-12-08): `str`, `dex`, `int`, `luk`, `all_stat`, plus
 `attack`, `magic` on armor and `damage` on a weapon. `damage` is 보총뎀: the 데미지% and the
 보스 몬스터 데미지% options both go to it, since against a boss 1% of either is the same gain

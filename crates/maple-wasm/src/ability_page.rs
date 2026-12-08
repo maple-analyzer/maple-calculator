@@ -109,7 +109,7 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
     }
     for (currency, default) in rates {
         fields.push(
-            Field::count(&format!("rate_{currency}"), &view::rate_question(currency), MAX_RATE, view::RATE_UNIT)
+            Field::count(&format!("rate_{currency}"), &view::rate_question(currency), MAX_RATE, &view::rate_unit())
                 .starting_at(default.round().to_string())
                 .asked_when(needed.iter().any(|(asked, _)| *asked == currency)),
         );

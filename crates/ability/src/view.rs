@@ -34,8 +34,10 @@ pub fn grade_question(option_name: &str) -> String {
     format!("{option_name}: 등급은?")
 }
 
-/// The unit an exchange rate is typed in.
-pub const RATE_UNIT: &str = "만";
+/// The unit an exchange rate is typed in: "만 메소".
+pub fn rate_unit() -> String {
+    format!("만 {}", config::lookup(&CURRENCY_NAMES, Chart::base_currency()))
+}
 
 /// The heading of one target's question: "목표 옵션 2".
 pub fn target_slot(slot: usize) -> String {

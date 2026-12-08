@@ -45,7 +45,7 @@ pub const MAX_RATE: usize = 100_000;
 
 /// Meso value of one unit of each currency, used only to rank strategies (`MESO_VALUE`).
 /// The TUI asks for the rate (default: this table) when a reset charges several currencies.
-pub const MESO_VALUE: [(&str, f64); 2] = [("meso", 1.0), ("fame", 500.0)];
+pub const MESO_VALUE: [(&str, f64); 2] = [("meso", 1.0), ("fame", 400.0)];
 
 // Display text only.
 pub const GRADE_NAMES: [(&str, &str); 4] =

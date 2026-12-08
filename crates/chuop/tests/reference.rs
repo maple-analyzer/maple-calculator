@@ -86,7 +86,7 @@ fn rejects_arguments_that_do_not_fit_the_item() {
 
 #[test]
 fn the_entered_target_keeps_its_row_even_at_zero() {
-    // All-stat defaults to 10, so the table is drawn; the default target of 0 must be in it.
+    // The default weights are not all 0, so the table is drawn; the default target of 0 must be in it.
     let report = report("kind=weapon level=200 attack_tier=7");
     assert_eq!(report.nearby.first(), Some(&Milli::ZERO));
 }
@@ -106,7 +106,7 @@ fn the_exported_arguments_reproduce_the_goal() {
 
 #[test]
 fn a_target_without_any_weight_is_dropped() {
-    let report = report("kind=armor level=160 all_stat=0 target=120");
+    let report = report("kind=armor level=160 str=0 attack=0 all_stat=0 target=120");
     assert_eq!(report.goal.target, Milli::ZERO);
     assert!(report.nearby.is_empty());
 }
@@ -148,7 +148,7 @@ fn figures_are_drawn_only_when_there_is_something_to_draw() {
     let names = |args: &str| chuop::chart::charts(&report(args)).iter().map(|chart| chart.name).collect::<Vec<_>>();
     assert_eq!(names("kind=armor level=160 str=1 attack=3 target=120"), ["curve", "uses"]);
     // Without weights every target is the same goal.
-    assert_eq!(names("kind=weapon level=200 all_stat=0"), ["uses"]);
+    assert_eq!(names("kind=weapon level=200 str=0 all_stat=0 damage=0"), ["uses"]);
     // No source reaches this target within the cutoff.
     assert_eq!(names("kind=armor level=160 str=1 target=400"), ["curve"]);
     // Every use reaches a target of 0 when nothing is required: one use, nothing to draw.

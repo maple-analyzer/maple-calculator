@@ -74,7 +74,7 @@ pub fn percent(p: f64) -> String {
     format!("{:.decimals$}%", round_down(pct, decimals))
 }
 
-/// "명성치 1만 = 500만 메소": an exchange rate as the player types it, both sides in 만.
+/// "명성치 1만 = 400만 메소": an exchange rate as the player types it, both sides in 만.
 pub fn rate_text(currency: &str, meso_value: f64) -> String {
     format!(
         "{} 1만 = {}만 {}",

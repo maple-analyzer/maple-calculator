@@ -27,7 +27,7 @@ One prompt of its own: a typed **decimal** (digits, one `.`, at most 3 decimals)
 | 데몬 어벤져 | X / O | always |
 | 공격력/마력 단계 | 7단계 이상 ... 3단계 이상, default 6 | weapon |
 | 최대 HP | the tiers 7 ... 3 as the HP they give at the item's level (`4,900 이상` ... `2,100 이상` at 250; `values.csv` `max_hp`, user decision 2026-12-08) / 상관없음 | 데몬 어벤져 |
-| 스탯 효율 (the weights), one per component | typed decimal, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS`, user decision 2026-12-08) | always |
+| 스탯 효율 (the weights), one per component | typed decimal, default 0 (`str`: 1, `attack`: 3, `all_stat`: 10, `damage`: 14; `DEFAULT_WEIGHTS`, user decision 2026-12-08) | always |
 | 목표 추가옵션 값 (the target score) | typed decimal, default 0 | some weight is non-zero |
 
 The website asks the same questions in one form (`crates/maple-wasm/src/chuop_page.rs`), but
@@ -151,7 +151,7 @@ by default (`out=` names another path), written by
     cargo run --release -p chuop-tui -- export kind=armor level=160 str=1 attack=3 all_stat=10 target=120
 
 (`key=value` arguments, parsed by hand; a weight left out takes its `DEFAULT_WEIGHTS`
-value, so `all_stat` is 10 unless given, `all_stat=0` turns it off; `demon_avenger=1`, `attack_tier=6`, `hp_tier=5`
+value, so `all_stat` is 10 unless given and `all_stat=0` turns it off, and likewise `str`, `attack`, `damage`; `demon_avenger=1`, `attack_tier=6`, `hp_tier=5`
 for the rest). A key given twice is an error. When every weight is 0 the target is taken as
 0, as in the TUI. The website hands its answers to the same parser.
 

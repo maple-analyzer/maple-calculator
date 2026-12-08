@@ -189,8 +189,8 @@ shows the cheapest of the orders next to the optimum.
   considered.
 - **A2** ([domain.md §3.3](domain.md#33-identical-result-reroll)) is modelled with every
   lock state entered on an empty board ([above](#the-identical-result-reroll-a2)).
-- **A7 — exchange rate.** `MESO_VALUE` is the user's valuation (2026-11-16: 5,000 fame for
-  2.5M meso). It only ranks strategies; it is not a game number.
+- **A7 — exchange rate.** `MESO_VALUE` is the user's valuation (2026-12-08: 10,000 fame for
+  4M meso). It only ranks strategies; it is not a game number.
 
 ## Checks
 

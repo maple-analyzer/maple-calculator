@@ -17,7 +17,7 @@ PERCENT = 100
 WEAPON_REQUIRED = "attack"
 DEFAULT_ATTACK_TIER = 6
 DEMON_AVENGER_REQUIRED = "max_hp"
-DEFAULT_WEIGHTS = {"all_stat": "10"}  # used when the arguments give none
+DEFAULT_WEIGHTS = {"str": "1", "attack": "3", "all_stat": "10", "damage": "14"}  # used when the arguments give none
 MAX_EXPECTED_USES = 10_000  # targets needing more are not exported (docs/model.md § Cutoff)
 
 
