@@ -156,8 +156,8 @@ export type Question = {
 /** One of `choices` is the answer. */
 const isPick = (field: Question) => field.kind === "pick" || field.kind === "list";
 
-/** A heading is a line of the form, not a question. */
-const isQuestion = (field: Question) => field.kind !== "heading";
+/** A heading or a note is a line of the form, not a question. */
+const isQuestion = (field: Question) => field.kind !== "heading" && field.kind !== "note";
 
 /** Copy the questions out of wasm and give the wasm side back: every read of a field there
  * copies it again. */
@@ -273,7 +273,10 @@ type Form = { rows: Map<string, Row & { shape: string }>; change: (key: string, 
 const forms = new WeakMap<HTMLElement, Form>();
 
 function row(field: Question, set: (value: string) => void): Row {
-  if (!isQuestion(field)) return { node: el("h2", "", [field.label]), controls: [], show: () => {} };
+  if (!isQuestion(field)) {
+    const node = field.kind === "note" ? el("p", "note", [field.label]) : el("h2", "", [field.label]);
+    return { node, controls: [], show: () => {} };
+  }
 
   const id = `field-${field.key}`;
   const className = ["field", ...(field.half ? ["half"] : []), ...(field.spaced ? ["spaced"] : [])].join(" ");

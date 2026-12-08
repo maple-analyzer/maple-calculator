@@ -38,6 +38,7 @@ impl Choice {
 /// - "count": a whole number typed in, from 0 to `max`, starting at `initial`, followed by `unit`.
 /// - "decimal": a decimal typed in, starting at `initial`; the calculator checks it.
 /// - "heading": not a question: `label` is written above the questions that follow.
+/// - "note": not a question: `label` is a remark written between the questions.
 ///
 /// `disabled` questions are shown, so the form keeps its shape, but cannot be answered and
 /// their answers are not sent. `half` questions sit two to a row. `spaced` questions begin a
@@ -92,6 +93,10 @@ impl Field {
 
     pub fn heading(key: &str, label: &str) -> Self {
         Self::new(key, label, "heading")
+    }
+
+    pub fn note(key: &str, label: &str) -> Self {
+        Self::new(key, label, "note")
     }
 
     /// The same question, shown but not asked unless `asked`.

@@ -84,6 +84,7 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
             grades.into_iter().map(|grade| (view::grade_text(grade), grade.to_string())),
         ));
     }
+    fields.push(Field::note("goal_note", view::GOAL_NOTE));
     fields.push(
         Field::pick(
             "event",
