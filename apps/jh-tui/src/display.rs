@@ -1,5 +1,6 @@
 //! Rendering of a Report. Formats numbers; computes nothing.
 
+use jh::format::num;
 use jh::report::Report;
 use jh::solver::{Action, INNOCENT_FREE, INNOCENT_PAID, SCROLL, WHITE_FREE, WHITE_PAID};
 use maple_tui::table::{Cell, Justify, Table, grid};
@@ -32,22 +33,6 @@ fn action_style(action: Action) -> Style {
         Action::Innocent => Style::bold(RED),
         Action::Done => Style::plain(OVERLAY0),
     }
-}
-
-/// Whole number with thousands separators, e.g. 216810.97 -> "216,811".
-fn num(value: f64) -> String {
-    let digits = format!("{:.0}", value.abs());
-    let mut grouped = String::new();
-    for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    if value < 0.0 && digits != "0" {
-        grouped.insert(0, '-');
-    }
-    grouped
 }
 
 fn on_off(flag: bool) -> &'static str {

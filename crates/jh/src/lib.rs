@@ -5,5 +5,6 @@
 
 pub mod config;
 pub mod data;
+pub mod format;
 pub mod report;
 pub mod solver;

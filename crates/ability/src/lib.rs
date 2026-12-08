@@ -6,5 +6,6 @@
 pub mod chart;
 pub mod config;
 pub mod data;
+pub mod format;
 pub mod guide;
 pub mod strategy;

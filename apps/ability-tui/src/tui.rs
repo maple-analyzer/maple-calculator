@@ -12,6 +12,7 @@ use crate::display::{
 };
 use ability::chart::Chart;
 use ability::config::{self, CURRENCY_NAMES, MAX_RATE};
+use ability::format;
 use ability::guide::{self, Goal, Session};
 use ability::strategy::State;
 use maple_tui::prompt::{self, Answer};
@@ -310,7 +311,7 @@ fn report(session: &Session, s: &State) -> io::Result<()> {
     if multi > 0.0 {
         let text = format!(
             "두 개 이상이 한 번에 뜰 확률은 {}예요. 그때는 '결과 입력'에서 무엇을 잠글지 볼 수 있어요.",
-            display::percent(multi)
+            format::percent(multi)
         );
         println!("{}", paint(&text, NOTE));
     }
@@ -408,7 +409,7 @@ fn session_loop() -> io::Result<()> {
         };
         loop {
             report(&session, &s)?;
-            let release = display::worth_releasing(&session, &s);
+            let release = format::worth_releasing(&session, &s);
             let mut menu = Vec::new();
             if let Some(best) = &release {
                 menu.push(("추천대로 잠금 풀기".to_string(), Next::Release(best.clone())));

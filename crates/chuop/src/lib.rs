@@ -7,5 +7,6 @@ pub mod config;
 pub mod data;
 pub mod export;
 pub mod fixed;
+pub mod format;
 pub mod model;
 pub mod report;

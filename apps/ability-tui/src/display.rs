@@ -1,8 +1,8 @@
 //! What the TUI prints: the setup box, the board, the summary, the "이번에 뜨면" table and the
 //! boxed lock choices. Formats numbers; computes nothing.
 
-use ability::chart::Chart;
-use ability::config::{self, CURRENCY_NAMES, GRADE_NAMES, RESET_TYPE_NAMES, UNITS};
+use ability::config::{self, CURRENCY_NAMES, GRADE_NAMES, RESET_TYPE_NAMES};
+use ability::format::{amount, money, percent, rate_text, resets, worth_releasing};
 use ability::guide::{Choice, Session, SingleHit};
 use ability::strategy::State;
 use maple_tui::table::{Cell, Justify, Table, grid, width};
@@ -38,84 +38,6 @@ pub fn dotted(rows: &[(String, Option<String>)]) -> Vec<String> {
 
 pub fn grade_style(grade: &str) -> Style {
     config::lookup(&GRADE_COLORS, grade)
-}
-
-/// Digits with thousands separators.
-fn grouped(digits: &str) -> String {
-    let (int, frac) = digits.split_once('.').map_or((digits, None), |(i, f)| (i, Some(f)));
-    let mut out = String::new();
-    for (i, ch) in int.chars().enumerate() {
-        if i > 0 && (int.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    if let Some(frac) = frac {
-        out.push('.');
-        out.push_str(frac);
-    }
-    out
-}
-
-/// One currency amount in whole units, rounded up, e.g. 41,234 fame -> "5만".
-fn amount(value: f64, currency: &str) -> String {
-    let (unit, power, decimals) = UNITS
-        .iter()
-        .find(|(c, ..)| *c == currency)
-        .map(|(_, u, p, d)| (*u, *p, *d))
-        .unwrap_or_else(|| panic!("no display unit for {currency:?}"));
-    let scaled = round_up(value / 10f64.powi(power), decimals);
-    format!("{}{unit}", grouped(&format!("{scaled:.decimals$}")))
-}
-
-/// Rounding goes to the player's worse side: costs and reset counts up, chances down.
-fn round_up(value: f64, decimals: usize) -> f64 {
-    round_with(value, decimals, f64::ceil)
-}
-
-fn round_down(value: f64, decimals: usize) -> f64 {
-    round_with(value, decimals, f64::floor)
-}
-
-/// `value` rounded at `decimals` by `direction`, except that a value within float noise of a
-/// shown step stays on it (5.0000000001 -> 5, not 5.1).
-fn round_with(value: f64, decimals: usize, direction: fn(f64) -> f64) -> f64 {
-    let scale = 10f64.powi(decimals as i32);
-    let steps = value * scale;
-    let nearest = steps.round();
-    (if (steps - nearest).abs() < 1e-6 { nearest } else { direction(steps) }) / scale
-}
-
-/// The currency columns of a remaining-spend row, joined as `fame/meso`; the trailing reset count is
-/// left out.
-pub fn money(session: &Session, values: &[f64]) -> String {
-    session.chart().currencies().iter().zip(values).map(|(c, v)| amount(*v, c)).collect::<Vec<_>>().join("/")
-}
-
-/// The reset-count column of a remaining-spend row.
-pub fn resets(values: &[f64]) -> String {
-    format!("{}회", grouped(&format!("{:.0}", round_up(values.last().copied().unwrap_or(0.0), 0))))
-}
-
-/// A probability in percent with three significant digits (at least two decimals), so a
-/// tiny chance still shows its size: 0.7722%, 0.0000123%.
-pub fn percent(p: f64) -> String {
-    let pct = p * 100.0;
-    if pct <= 0.0 {
-        return "0%".into();
-    }
-    let decimals = (2 - pct.log10().floor() as i32).max(2) as usize;
-    format!("{:.decimals$}%", round_down(pct, decimals))
-}
-
-/// "명성치 1만 = 500만 메소": an exchange rate as the player types it, both sides in 만.
-pub fn rate_text(currency: &str, meso_value: f64) -> String {
-    format!(
-        "{} 1만 = {}만 {}",
-        config::lookup(&CURRENCY_NAMES, currency),
-        grouped(&format!("{meso_value}")),
-        config::lookup(&CURRENCY_NAMES, Chart::base_currency())
-    )
 }
 
 /// What the setup screens know so far.
@@ -273,16 +195,6 @@ fn lock_text(offered: &[usize], kept: &State, had_locks: bool) -> String {
 fn released(s: &State, best: &State) -> Option<String> {
     let lines: Vec<String> = s.minus(best).hits().iter().map(|(line, _)| format!("{line}번")).collect();
     (!lines.is_empty()).then(|| format!("{} 줄 해제", lines.join(", ")))
-}
-
-/// The lock set to release to when even a reset that shows nothing new should drop a lock,
-/// or `None`. Also `None` when the shown (rounded-up) costs come out the same: then keeping
-/// the locks costs nothing visible, and a held target makes the character stronger
-/// meanwhile (user decision 2026-12-04).
-pub fn worth_releasing(session: &Session, s: &State) -> Option<State> {
-    let (_, best) = session.no_hit(s)?;
-    let visible = money(session, session.mean(&best)) != money(session, session.mean(s));
-    (best != *s && visible).then_some(best)
 }
 
 /// The release advice as three lines: the notice, the advice, and how the remaining spend

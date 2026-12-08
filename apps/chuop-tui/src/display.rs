@@ -1,60 +1,12 @@
 //! Rendering of a Report. Formats numbers; computes nothing.
 
 use chuop::config::MAX_EXPECTED_USES;
-use chuop::report::{Chance, Report};
+use chuop::format::{meso, meso_eok, num, percent};
+use chuop::report::Report;
 use maple_tui::table::{Cell, Justify, Table, grid};
 use maple_tui::theme::{EMPHASIS, LABEL, NOTE, Style, TEXT, VALUE, paint};
 
 const NUMBER: Style = Style::plain(TEXT);
-
-/// Whole number with thousands separators, e.g. 216811 -> "216,811".
-fn num(value: u128) -> String {
-    let digits = value.to_string();
-    let mut grouped = String::new();
-    for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    grouped
-}
-
-/// Percent with three significant digits below 1% ("0.844%", "0.00211%"), two decimals above.
-fn percent(chance: Chance) -> String {
-    let value = chance.probability() * 100.0;
-    if chance.numerator == 0 {
-        return "0%".to_string();
-    }
-    let decimals = if value >= 1.0 { 2 } else { 2 + (-value.log10().floor()) as usize };
-    format!("{value:.decimals$}%")
-}
-
-const MAN: u128 = 10_000;
-const EOK: u128 = 100_000_000;
-const JO: u128 = 1_000_000_000_000;
-
-/// `amount` in `unit`s, rounded to one decimal: "10.2억".
-fn one_decimal(amount: u128, unit: u128, name: &str) -> String {
-    let tenths = (amount * 10 + unit / 2) / unit;
-    format!("{}.{}{name}", num(tenths / 10), tenths % 10)
-}
-
-/// Meso in the largest of 조 / 억 with one decimal, or whole 만 below 1억.
-fn meso(amount: u128) -> String {
-    if amount >= JO {
-        one_decimal(amount, JO, "조")
-    } else if amount >= EOK {
-        one_decimal(amount, EOK, "억")
-    } else {
-        format!("{}만", num((amount + MAN / 2) / MAN))
-    }
-}
-
-/// Meso always in 억 with one decimal, so a column of them lines up on the decimal point.
-fn meso_eok(amount: u128) -> String {
-    one_decimal(amount, EOK, "억")
-}
 
 fn header(report: &Report) -> Vec<String> {
     let goal = &report.goal;
