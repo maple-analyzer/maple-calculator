@@ -1,8 +1,9 @@
 # CLAUDE.md
 
 MapleStory calculators in one Cargo workspace: `crates/chuop` (추가옵션), `crates/jh`
-(주문의 흔적), `crates/ability` (어빌리티). Each is a Rust TUI today; the plan towards shared
-crates and a website is [roadmap.md](roadmap.md). Each crate's own `CLAUDE.md` and `docs/`
+(주문의 흔적), `crates/ability` (어빌리티). Those crates only compute. `apps/<name>-tui` is each
+one's terminal program, built on the shared `crates/maple-tui` (colours, tables, prompts).
+The plan towards a website is [roadmap.md](roadmap.md). Each crate's own `CLAUDE.md` and `docs/`
 hold its model and rules; read them before touching that crate.
 
 ## Commands
@@ -15,8 +16,8 @@ just --list --list-submodules
 just demo-gif chuop       # re-record docs/demo/<app>.gif
 ```
 
-Release: push a tag `<package>-v<version>` (`jh-v0.1.3`); `.github/workflows/release.yml`
-builds only that program into a draft release.
+Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tui/Cargo.toml`);
+`.github/workflows/release.yml` builds only that program into a draft release.
 
 ## Hard rules
 
@@ -26,7 +27,9 @@ builds only that program into a draft release.
 - **`uv run python` only**, never bare `python`.
 - **Never hardcode game numbers.** They come from each crate's `data/*.csv`.
 - **Features a player uses are Rust.** Python is for verification and maintainer tools.
-- Compute code never touches the terminal; display code may read it, never the reverse.
+- Compute crates never touch the terminal; apps may read them, never the reverse.
+- A TUI behaviour shared by the calculators is changed in `crates/maple-tui`, never copied
+  into an app.
 - Shared settings live once at the root (`Cargo.toml` versions, `Cargo.lock`,
   `rustfmt.toml`, `ruff.toml`, release workflow). Do not add per-crate copies.
 

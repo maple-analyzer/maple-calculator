@@ -32,8 +32,8 @@ User-facing Korean (README, TUI, release notes) is written in 해요체.
 - **Never hardcode game numbers.** They come from `data/*.csv`.
 - **Integers until the last division** ([model.md](docs/model.md#exact-integer-arithmetic)).
 - Key on `option_key`, never on `option_ko`.
-- The TUI follows `../jh` and `../ability` (keys, colours, file layout);
-  `theme.rs`, `table.rs` and most of `prompt.rs` are copies of jh's.
+- This crate only computes. The TUI is `apps/chuop-tui`, on the shared `crates/maple-tui`
+  (keys, colours, prompts, tables); change shared behaviour there, once.
 - Figure colours come only from `plot/mocha.py`.
 
 ## Glossary

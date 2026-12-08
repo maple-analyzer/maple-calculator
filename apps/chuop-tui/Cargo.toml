@@ -1,0 +1,13 @@
+[package]
+name = "chuop-tui"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+chuop = { version = "0.1.0", path = "../../crates/chuop" }
+maple-tui = { version = "0.1.0", path = "../../crates/maple-tui" }
+
+# The executable people download and run. This package's version is the released one.
+[[bin]]
+name = "chuop"
+path = "src/main.rs"

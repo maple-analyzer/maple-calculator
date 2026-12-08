@@ -1,9 +1,9 @@
 //! Rendering of a Report. Formats numbers; computes nothing.
 
-use crate::report::Report;
-use crate::solver::{Action, INNOCENT_FREE, INNOCENT_PAID, SCROLL, WHITE_FREE, WHITE_PAID};
-use crate::table::{Cell, Justify, Table, grid};
-use crate::theme::{EMPHASIS, GREEN, LABEL, NOTE, OVERLAY0, RED, SKY, Style, TEXT, VALUE, paint};
+use jh::report::Report;
+use jh::solver::{Action, INNOCENT_FREE, INNOCENT_PAID, SCROLL, WHITE_FREE, WHITE_PAID};
+use maple_tui::table::{Cell, Justify, Table, grid};
+use maple_tui::theme::{EMPHASIS, GREEN, LABEL, NOTE, OVERLAY0, RED, SKY, Style, TEXT, VALUE, paint};
 
 const NUMBER: Style = Style::plain(TEXT);
 

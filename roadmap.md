@@ -23,22 +23,25 @@
 - Cargo workspace로 묶었어요. `Cargo.lock`, `rustfmt.toml`, 릴리스 설정은 루트에 하나만 있어요.
 - 데모 GIF는 `docs/demo/`에 모았고, `just demo-gif <이름>`으로 다시 찍어요.
 
-### 1. 공용 파일 정리 — Python만 남았어요
+### 1. 공용 파일 정리 — 거의 끝났어요
 
 - 끝난 것
   - `Cargo.toml`: edition과 의존성 버전을 루트에 모았어요.
   - `ruff.toml`, 릴리스 workflow, `README.md`, `CLAUDE.md`: 루트에 하나씩 있어요.
   - `justfile`: 루트에서 `just jh tui`처럼 계산기별 명령을 부를 수 있어요.
+  - `pyproject.toml`, `uv.lock`, `.venv`: 루트에 하나로 합쳤어요. JAX는 `sim` 그룹이에요.
 - 남은 것
-  - `pyproject.toml`, `uv.lock`, `.venv`를 루트에 하나로 합쳐요. `uv` 명령을 실행해 주셔야 해요.
   - 어빌리티 Python 코드를 루트 `ruff.toml`에 맞춰 다시 정리해요. (20건, 18개 파일)
 
-### 2. 계산과 화면 나누기
+### 2. 계산과 화면 나누기 — 절반 왔어요
 
-- 프로그램마다 계산만 담은 core를 분리해요. 숫자 표기(억/만, 올림)도 core로 옮겨요.
-- `theme`, `table`, `prompt`를 공용 TUI 코드 하나로 합쳐요.
-- 주흔작과 추옵이 같이 쓰는 입력 흐름(질문 → 결과 → 수정)도 공용으로 올려요.
-- 단계마다 `cargo test`가 통과하는지 확인해요.
+- 끝난 것
+  - 계산은 `crates/<이름>`, 화면은 `apps/<이름>-tui`로 나눴어요.
+  - `theme`, `table`, `prompt`를 `crates/maple-tui` 하나로 합쳤어요. 세 프로그램이 같이 써요.
+- 남은 것
+  - 주흔작과 추옵이 같이 쓰는 입력 흐름(질문 → 결과 → 수정)을 공용으로 올려요.
+  - 숫자 표기(억/만, 올림)를 계산 쪽으로 옮겨요. 웹과 TUI가 같은 글자를 보여주게 돼요.
+  - 추옵의 CSV 만들기와 파일 저장을 나눠요. 웹에서는 파일 대신 다운로드로 줘요.
 
 ### 3. 웹 준비
 

@@ -8,18 +8,18 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
-use crate::config::{
+use crate::display::print_report;
+use chuop::config::{
     COMPONENTS, DEFAULT_ATTACK_TIER, DEMON_AVENGER_REQUIRED_LABEL, Goal, Kind, WEAPON_REQUIRED_LABEL, default_weight,
     weight_components,
 };
-use crate::data;
-use crate::display::print_report;
-use crate::export::{DEFAULT_PATH, write_curve};
-use crate::fixed::Milli;
-use crate::prompt::{self, Answer};
-use crate::report::build_report;
-use crate::table::{Cell, grid, width};
-use crate::theme::{NOTE, paint};
+use chuop::data;
+use chuop::export::{DEFAULT_PATH, write_curve};
+use chuop::fixed::Milli;
+use chuop::report::build_report;
+use maple_tui::prompt::{self, Answer};
+use maple_tui::table::{Cell, grid, width};
+use maple_tui::theme::{NOTE, paint};
 
 /// One answer. Each step stores the variant its options carry.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -183,7 +183,7 @@ fn ask_step(step: &Step, answers: &Answers, align: usize, erase: bool, back: boo
     let message = format!("{}{}", step.message, " ".repeat(align.saturating_sub(width(&step.message))));
     let current = answers.get(step.key).copied();
     match step.input {
-        Input::Decimal => Ok(match prompt::decimal(&message, decimal(answers, step.key), erase)? {
+        Input::Decimal => Ok(match prompt::decimal(&message, &decimal(answers, step.key), Milli::parse, erase)? {
             Answer::Value(value) => Answer::Value(Value::Decimal(value)),
             Answer::Back => Answer::Back,
         }),

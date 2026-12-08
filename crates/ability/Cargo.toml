@@ -7,7 +7,3 @@ edition.workspace = true
 crossterm.workspace = true
 unicode-width.workspace = true
 
-# The executable people download and run; the library keeps the short crate name `ability`.
-[[bin]]
-name = "ability-guide"
-path = "src/main.rs"

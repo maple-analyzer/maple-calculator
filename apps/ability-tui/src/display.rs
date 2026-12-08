@@ -1,12 +1,12 @@
 //! What the TUI prints: the setup box, the board, the summary, the "이번에 뜨면" table and the
 //! boxed lock choices. Formats numbers; computes nothing.
 
-use crate::chart::Chart;
-use crate::config::{self, CURRENCY_NAMES, GRADE_NAMES, RESET_TYPE_NAMES, UNITS};
-use crate::guide::{Choice, Session, SingleHit};
-use crate::strategy::State;
-use crate::table::{Cell, Justify, Table, grid, width};
-use crate::theme::{EMPHASIS, GREEN, LABEL, MAUVE, NOTE, RED, SKY, SUBTEXT0, Style, TEXT, VALUE, YELLOW};
+use ability::chart::Chart;
+use ability::config::{self, CURRENCY_NAMES, GRADE_NAMES, RESET_TYPE_NAMES, UNITS};
+use ability::guide::{Choice, Session, SingleHit};
+use ability::strategy::State;
+use maple_tui::table::{Cell, Justify, Table, grid, width};
+use maple_tui::theme::{EMPHASIS, GREEN, LABEL, MAUVE, NOTE, RED, SKY, SUBTEXT0, Style, TEXT, VALUE, YELLOW};
 
 /// An unlocked line on a board.
 pub const EMPTY_LINE: &str = "·";

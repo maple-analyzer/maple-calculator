@@ -1,26 +1,26 @@
 # Interactive calculator (the release binary, built if needed)
 tui:
-    cargo run --release
+    cargo run --release -p chuop-tui
 
 # Reference values and model properties
 check:
-    cargo test --release
+    cargo test --release -p chuop -p chuop-tui
 
 # Draw a goal without the TUI, e.g. `just plot kind=armor level=160 str=1 attack=3 all_stat=10 target=120`.
 # With no arguments: redraw the out/curve.csv last saved from the TUI.
 plot *args:
-    {{ if args == "" { "" } else { "cargo run --release --quiet -- export " + args } }}
+    {{ if args == "" { "" } else { "cargo run --release --quiet -p chuop-tui -- export " + args } }}
     uv run python -m plot.curve
     uv run python -m plot.uses
 
 # Brute force and Monte Carlo against the Rust numbers; writes verify/results.md (~40 s)
 verify:
-    cargo build --release
+    cargo build --release -p chuop-tui
     uv run python -m verify.run
 
 # ruff + rustfmt + clippy
 format:
     uv run ruff check --fix .
     uv run ruff format .
-    cargo fmt
-    cargo clippy --all-targets
+    cargo fmt -p chuop -p chuop-tui
+    cargo clippy -p chuop -p chuop-tui --all-targets

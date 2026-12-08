@@ -95,7 +95,7 @@ is on `sys.path`. The work lives in the `ability/` package, imported by absolute
 Dependencies point one way (config → chart → stages/pricing → strategy → selection →
 render → entry points); nothing imports an entry point.
 
-The Rust lock guide (`src/`, `just tui`) is the downloadable TUI for per-target goals; its modules and parity test are in [docs/tui.md](docs/tui.md). Its
+The Rust lock guide (`src/` computes, `apps/ability-tui` is the screens, `just tui`) is the downloadable TUI for per-target goals; its modules and parity test are in [docs/tui.md](docs/tui.md). Its
 dependencies are added by the user with `cargo add`, never by an agent. After changing the
 strategy, a CSV or a value `src/config.rs` mirrors, run `just goldens` and `just test`.
 

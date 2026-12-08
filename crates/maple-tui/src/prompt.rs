@@ -1,4 +1,4 @@
-//! Inline prompts drawn with crossterm, as in `../jh`: a list question, a typed number, a
+//! Inline prompts drawn with crossterm: a list question, a typed number or decimal, a
 //! pick-several list, and a list of boxed multi-line choices.
 //!
 //! Each prompt redraws its own lines in place (no alternate screen). Raw mode is held only
@@ -10,8 +10,10 @@
 //!              Esc and Left also go back, so it works with the Hangul IME on
 //!     several: Space toggles the pointed item
 //!     number:  digits and Backspace edit, Enter answers, Esc goes back
+//!     decimal: digits, '.' and Backspace edit, Enter answers, Esc goes back
 //!     all:     Ctrl+C quits (raw mode swallows SIGINT, so it arrives as a key)
 
+use std::fmt::Display;
 use std::io::{self, Write};
 
 use crossterm::cursor::{Hide, MoveToColumn, MoveToPreviousLine, Show};
@@ -20,7 +22,7 @@ use crossterm::terminal::{self, Clear, ClearType};
 use crossterm::{execute, queue};
 
 use crate::table::width;
-use crate::theme::{MAUVE, NOTE, ROSEWATER, SUBTEXT0, Style, TEXT, VALUE, paint};
+use crate::theme::{LABEL, MAUVE, NOTE, ROSEWATER, SUBTEXT0, Style, TEXT, VALUE, paint};
 
 const QMARK: &str = "›";
 const POINTER: &str = "»";
@@ -130,7 +132,7 @@ impl Block {
         out.flush()
     }
 
-    /// Replace the block with its answered line, or with nothing.
+    /// Replace the block with its answered line, or with nothing when there is none.
     fn finish(&mut self, out: &mut impl Write, answered: Option<String>) -> io::Result<()> {
         self.clear(out)?;
         if let Some(line) = answered {
@@ -151,6 +153,11 @@ impl Block {
 
 fn question_line(message: &str) -> String {
     format!("{} {}", paint(QMARK, Style::bold(MAUVE)), paint(message, Style::bold(TEXT)))
+}
+
+/// Same roles as a result header (label, then value), so answers read like its rows.
+fn answered_line(message: &str, answer: &str) -> String {
+    format!("{} {} {}", paint(QMARK, Style::bold(MAUVE)), paint(message, LABEL), paint(answer, VALUE))
 }
 
 /// Terminal rows a prompt may use for its items.
@@ -196,9 +203,15 @@ fn back_hint(back: bool) -> &'static str {
 
 /// One list question. Returns the chosen value, or `Back` on h when `back` is allowed.
 ///
-/// `default` preselects that index. The block leaves no answered line behind.
+/// `default` preselects that index. `erase` leaves no answered line behind.
 /// l also answers (the forward twin of h) but only Enter is advertised.
-pub fn select<T: Clone>(message: &str, options: &[(String, T)], default: usize, back: bool) -> io::Result<Answer<T>> {
+pub fn select<T: Clone>(
+    message: &str,
+    options: &[(String, T)],
+    default: usize,
+    erase: bool,
+    back: bool,
+) -> io::Result<Answer<T>> {
     let mut out = io::stdout();
     let _raw = RawMode::enter()?;
     queue!(out, Hide)?;
@@ -229,8 +242,8 @@ pub fn select<T: Clone>(message: &str, options: &[(String, T)], default: usize, 
         }
         match code {
             KeyCode::Enter | KeyCode::Char('l') => {
-                let (_, value) = &options[pointed];
-                block.finish(&mut out, None)?;
+                let (label, value) = &options[pointed];
+                block.finish(&mut out, (!erase).then(|| answered_line(message, label)))?;
                 return Ok(Answer::Value(value.clone()));
             }
             KeyCode::Char('h') | KeyCode::Left | KeyCode::Esc if back => {
@@ -366,9 +379,10 @@ pub fn select_blocks<T: Clone>(message: &str, blocks: &[(Vec<String>, T)], defau
 }
 
 /// One typed integer in 0..=`max`, prefilled with `default`. Returns it, or `Back` on Esc.
+/// Unless `erase`, the answered line shows the number followed by `unit` (e.g. "장").
 /// Only digits can be typed, so Enter on an empty field simply does nothing. The first digit
 /// typed replaces the prefill, and the text is kept without leading zeros (0 then 5 gives 5).
-pub fn number(message: &str, default: usize, max: usize) -> io::Result<Answer<usize>> {
+pub fn number(message: &str, default: usize, max: usize, unit: &str, erase: bool) -> io::Result<Answer<usize>> {
     let mut out = io::stdout();
     let _raw = RawMode::enter()?;
     let mut text = default.to_string();
@@ -395,7 +409,7 @@ pub fn number(message: &str, default: usize, max: usize) -> io::Result<Answer<us
             }
             KeyCode::Enter => {
                 if let Ok(value) = text.parse() {
-                    block.finish(&mut out, None)?;
+                    block.finish(&mut out, (!erase).then(|| answered_line(message, &format!("{text}{unit}"))))?;
                     return Ok(Answer::Value(value));
                 }
             }
@@ -406,6 +420,59 @@ pub fn number(message: &str, default: usize, max: usize) -> io::Result<Answer<us
             _ => {}
         }
     }
+}
+
+/// One typed non-negative decimal, prefilled with `default`. Returns it, or `Back` on Esc.
+/// `parse` decides what a decimal is (how many places, how large): only text it accepts can
+/// be typed, so Enter on an empty field simply does nothing. The first key typed replaces
+/// the prefill.
+pub fn decimal<T: Display>(
+    message: &str,
+    default: &T,
+    parse: impl Fn(&str) -> Option<T>,
+    erase: bool,
+) -> io::Result<Answer<T>> {
+    let mut out = io::stdout();
+    let _raw = RawMode::enter()?;
+    let mut text = default.to_string();
+    let mut prefilled = true;
+    let mut block = Block::new();
+    loop {
+        let hint = paint("(Enter 확인 · Esc 이전)", NOTE);
+        block.draw(&mut out, &[format!("{} {hint} {text}", question_line(message))])?;
+
+        match block.next_key(&mut out)?.code {
+            KeyCode::Char(ch) if ch.is_ascii_digit() || ch == '.' => {
+                let typed = if prefilled { ch.to_string() } else { format!("{text}{ch}") };
+                // "." alone becomes "0.", so a fraction can be typed without the zero.
+                let typed = if typed == "." { "0.".to_string() } else { typed };
+                if parse(&typed).is_some() {
+                    text = typed;
+                    prefilled = false;
+                }
+            }
+            KeyCode::Backspace => {
+                prefilled = false;
+                text.pop();
+            }
+            KeyCode::Enter => {
+                if let Some(value) = parse(&text) {
+                    block.finish(&mut out, (!erase).then(|| answered_line(message, &value.to_string())))?;
+                    return Ok(Answer::Value(value));
+                }
+            }
+            KeyCode::Esc => {
+                block.finish(&mut out, None)?;
+                return Ok(Answer::Back);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Remove the line above the cursor (an answered question), leaving the cursor there.
+pub fn erase_previous_line() -> io::Result<()> {
+    execute!(io::stdout(), MoveToPreviousLine(1), Clear(ClearType::CurrentLine))
 }
 
 /// Clear the screen and the scrollback, so earlier screens do not linger above.

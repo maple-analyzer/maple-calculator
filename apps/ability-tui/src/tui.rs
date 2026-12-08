@@ -6,16 +6,16 @@
 
 use std::io;
 
-use crate::chart::Chart;
-use crate::config::{self, CURRENCY_NAMES, MAX_RATE};
 use crate::display::{
     self, Mark, SetupView, board_box, choice_blocks, dotted, grade_text, progress_box, setup_box, single_hit_table,
     summary,
 };
-use crate::guide::{self, Goal, Session};
-use crate::prompt::{self, Answer};
-use crate::strategy::State;
-use crate::theme::{NOTE, PEACH, Style, TEXT, paint};
+use ability::chart::Chart;
+use ability::config::{self, CURRENCY_NAMES, MAX_RATE};
+use ability::guide::{self, Goal, Session};
+use ability::strategy::State;
+use maple_tui::prompt::{self, Answer};
+use maple_tui::theme::{NOTE, PEACH, Style, TEXT, paint};
 
 fn print_lines(lines: impl IntoIterator<Item = String>) {
     for line in lines {
@@ -132,7 +132,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             let options: Vec<(String, &'static str)> = offered.iter().map(|g| (grade_text(g), *g)).collect();
             let default = chosen[i].and_then(|m| offered.iter().position(|g| *g == m)).unwrap_or(0);
             let question = format!("{}: 등급은?", chart.names[targets[i]]);
-            match prompt::select(&question, &options, default, true)? {
+            match prompt::select(&question, &options, default, true, true)? {
                 Answer::Value(grade) => {
                     chosen[i] = Some(grade);
                     step = next_step(step, count);
@@ -152,7 +152,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             ]);
             let options: Vec<(String, bool)> = labels.into_iter().zip([true, false]).collect();
             let default = usize::from(event == Some(false));
-            match prompt::select("반값 이벤트 기간인가요?", &options, default, true)? {
+            match prompt::select("반값 이벤트 기간인가요?", &options, default, true, true)? {
                 Answer::Back => {
                     step = count;
                     forward = false;
@@ -184,7 +184,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
                     config::lookup(&CURRENCY_NAMES, currency),
                     config::lookup(&CURRENCY_NAMES, Chart::base_currency())
                 );
-                match prompt::number(&question, current.round() as usize, MAX_RATE)? {
+                match prompt::number(&question, current.round() as usize, MAX_RATE, "", true)? {
                     Answer::Value(value) => answers.push((currency, value as f64)),
                     Answer::Back => {
                         backed = true;
@@ -259,7 +259,7 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
         let options = target_options(session, NOT_LOCKED, session.fitting(line, |t| !picks.contains(&Some(t))));
         let earlier = memory[picks.len()].unwrap_or_else(|| current.and_then(|s| s.on_line(line)));
         let default = options.iter().position(|(_, t)| *t == earlier).unwrap_or(0);
-        match prompt::select(&format!("{line}번 줄에 잠근 옵션은?"), &options, default, true)? {
+        match prompt::select(&format!("{line}번 줄에 잠근 옵션은?"), &options, default, true, true)? {
             Answer::Value(t) => {
                 memory[picks.len()] = Some(t);
                 picks.push(t);
@@ -353,7 +353,7 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             let fitting = session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t)));
             let options = target_options(session, "목표 옵션이 아님 (또는 등급이 다름)", fitting);
             let default = memory[picks.len()].and_then(|m| options.iter().position(|(_, t)| *t == m)).unwrap_or(0);
-            match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, default, true)? {
+            match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, default, true, true)? {
                 Answer::Value(t) => {
                     memory[picks.len()] = Some(t);
                     picks.push(t);
@@ -419,7 +419,7 @@ fn session_loop() -> io::Result<()> {
                 ("목표 다시 설정".to_string(), Next::Setup),
                 ("종료".to_string(), Next::Quit),
             ]);
-            let Answer::Value(next) = prompt::select("다음", &menu, 0, false)? else {
+            let Answer::Value(next) = prompt::select("다음", &menu, 0, true, false)? else {
                 continue; // h is disabled here
             };
             match next {

@@ -1,0 +1,13 @@
+[package]
+name = "ability-tui"
+version = "0.1.1"
+edition.workspace = true
+
+[dependencies]
+ability = { version = "0.1.1", path = "../../crates/ability" }
+maple-tui = { version = "0.1.0", path = "../../crates/maple-tui" }
+
+# The executable people download and run. This package's version is the released one.
+[[bin]]
+name = "ability-guide"
+path = "src/main.rs"

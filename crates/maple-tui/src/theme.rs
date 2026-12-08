@@ -12,8 +12,8 @@ pub const ROSEWATER: Color = rgb(0xf5e0dc);
 pub const MAUVE: Color = rgb(0xcba6f7);
 pub const RED: Color = rgb(0xf38ba8);
 pub const PEACH: Color = rgb(0xfab387);
-pub const GREEN: Color = rgb(0xa6e3a1);
 pub const YELLOW: Color = rgb(0xf9e2af);
+pub const GREEN: Color = rgb(0xa6e3a1);
 pub const SKY: Color = rgb(0x89dceb);
 pub const LAVENDER: Color = rgb(0xb4befe);
 pub const TEXT: Color = rgb(0xcdd6f4);
@@ -38,11 +38,11 @@ impl Style {
 }
 
 // Roles shared by the prompts and the result screen, so the same thing looks the same in both.
-/// Name of an input field or a row ("목표 옵션", "남은 재설정").
+/// Name of an input field or a row ("부위", "목표 옵션").
 pub const LABEL: Style = Style::plain(SUBTEXT0);
-/// An entered or derived value ("고급 재설정"), in prompts and in the header alike.
+/// An entered or derived value ("방어구", "Lv.250"), in prompts and in the header alike.
 pub const VALUE: Style = Style::bold(ROSEWATER);
-/// The one thing to look at: the remaining expected cost.
+/// The one thing to look at: the expected cost or number of uses.
 pub const EMPHASIS: Style = Style::bold(PEACH);
 /// Hints, legends and footnotes.
 pub const NOTE: Style = Style::plain(OVERLAY1);

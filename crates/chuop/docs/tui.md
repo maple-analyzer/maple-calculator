@@ -2,18 +2,21 @@
 
 ## Follow `../jh` and `../ability`
 
-- crossterm only, drawn by hand: `prompt.rs`, `theme.rs` (Catppuccin Mocha), `table.rs`
-  (`unicode-width`), `main.rs` (panic hook restores the terminal). No ratatui.
+The terminal code is not in this crate: the screens are `apps/chuop-tui` (`main.rs`, `tui.rs`,
+`display.rs`), built on the shared `crates/maple-tui` (`prompt.rs`, `theme.rs`, `table.rs`).
+
+- crossterm only, drawn by hand (`maple-tui`); `main.rs` has the panic hook that restores
+  the terminal. No ratatui.
 - Same keys (j/k/arrows move, Enter/l answer, h/Left/Esc back, Ctrl+C quits), same colour
   roles (`LABEL`, `VALUE`, `EMPHASIS`, `NOTE`), same form flow as `jh/src/tui.rs`: ask the
   steps once, show the result, then 입력값 수정 / 처음부터 다시 입력 / 종료.
-- Same `[profile.release]` and `rustfmt.toml`. Copy the files; do not share a crate yet
-  (a shared TUI crate is a later, separate decision).
+- The form flow itself (`run_form`, `edit_form`) is still a copy of jh's in each app; sharing
+  it is the next step of [roadmap.md](../../../roadmap.md).
 - Compute side (`data`, `config`, `model`, `report`) never touches the terminal; the
   display side may read it, never the reverse.
 
-One new prompt: a typed **decimal** (digits, one `.`, at most 3 decimals), in the style of
-jh's `number`.
+One prompt of its own: a typed **decimal** (digits, one `.`, at most 3 decimals),
+`maple_tui::prompt::decimal` with `Milli::parse` deciding what can be typed.
 
 ## Steps
 

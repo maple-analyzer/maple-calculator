@@ -1,0 +1,13 @@
+[package]
+name = "jh-tui"
+version = "0.1.2"
+edition.workspace = true
+
+[dependencies]
+jh = { version = "0.1.2", path = "../../crates/jh" }
+maple-tui = { version = "0.1.0", path = "../../crates/maple-tui" }
+
+# The executable people download and run. This package's version is the released one.
+[[bin]]
+name = "jh-optimizer"
+path = "src/main.rs"

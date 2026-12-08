@@ -12,11 +12,11 @@ weights:
 
 # Lock guide TUI (the Rust release binary, built if needed)
 tui:
-    cargo run --release
+    cargo run --release -p ability-tui
 
 # Rust checks: the port against the Python strategy (tests/parity)
 test:
-    cargo test --release
+    cargo test --release -p ability -p ability-tui
 
 # Regenerate tests/parity/cases.rs from the Python strategy
 goldens:
@@ -26,8 +26,8 @@ goldens:
 format:
     uv run ruff check --fix .
     uv run ruff format .
-    cargo fmt
-    cargo clippy --all-targets
+    cargo fmt -p ability -p ability-tui
+    cargo clippy -p ability -p ability-tui --all-targets
 
 # The lock guide in the real, board-remembering game, every goal it offers: exact solve +
 # Bellman check (~30 s; goals run in parallel, one BLAS thread each)

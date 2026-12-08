@@ -7,13 +7,13 @@
 use std::collections::HashMap;
 use std::io;
 
-use crate::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
-use crate::data;
 use crate::display::{print_policy_grid, print_report};
-use crate::prompt::{self, Answer};
-use crate::report::{SolvedItem, build_report};
-use crate::table::{Cell, grid, width};
-use crate::theme::{NOTE, paint};
+use jh::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
+use jh::data;
+use jh::report::{SolvedItem, build_report};
+use maple_tui::prompt::{self, Answer};
+use maple_tui::table::{Cell, grid, width};
+use maple_tui::theme::{NOTE, paint};
 
 /// One answer. Each step stores the variant its options carry.
 #[derive(Debug, Clone, Copy, PartialEq)]

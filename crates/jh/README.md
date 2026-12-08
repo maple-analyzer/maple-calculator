@@ -55,17 +55,19 @@ macOS(Apple Silicon)용 실행 파일을 빌드해서 **draft 릴리스**를 만
 ## 구조
 
 ```
-src/
-  main.rs        진입점 (인자 없이 TUI 실행)
+src/                              계산 (터미널을 건드리지 않아요)
   data.rs        CSV 로딩 (data/*.csv를 실행 파일에 포함)
   config.rs      아이템 설정 → 계산 파라미터 (반값 올림 등)
   solver.rs      최적 전략 계산 (MDP, 정책 반복)
   report.rs      화면에 보여 줄 값 계산
+../../apps/jh-tui/src/            실행 파일 jh-optimizer
+  main.rs        진입점 (인자 없이 TUI 실행)
+  display.rs     결과 출력
+  tui.rs         대화형 흐름
+../maple-tui/src/                 계산기들이 같이 쓰는 TUI 코드
   theme.rs       색 팔레트 (Catppuccin Mocha)
   table.rs       표 그리기 (한글 폭 맞춤)
-  display.rs     결과 출력
   prompt.rs      crossterm 목록 / 숫자 입력
-  tui.rs         대화형 흐름
 tests/
   parity.rs         Python 구현과 결과 일치 (parity/cases.rs는 Python에서 생성)
   solver_checks.rs  닫힌 해, 규칙 비교, 몬테카를로 검증

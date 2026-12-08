@@ -2,7 +2,7 @@
 # separately (tags `chuop-v*`, `jh-v*`, `ability-v*`).
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["apps/ability-tui","apps/chuop-tui", "apps/jh-tui","crates/*"]
 
 # Shared by every member (`edition.workspace = true`, `crossterm.workspace = true`), so a
 # version is bumped in one place.

@@ -9,8 +9,9 @@ below are the user's, 2026-12-02.
 
 Follow `../jh` (the scroll-trace calculator):
 
-- crossterm only, drawn by hand: `prompt.rs`, `theme.rs` (Catppuccin Mocha), `table.rs`
-  (`unicode-width`), `main.rs` (panic hook restores the terminal). No inquire, no ratatui.
+- crossterm only, drawn by hand, in the shared `crates/maple-tui` (`prompt.rs`, `theme.rs`
+  (Catppuccin Mocha), `table.rs` (`unicode-width`)); the app's `main.rs` has the panic hook
+  that restores the terminal. No inquire, no ratatui.
 - Same keys (j/k/arrows move, Enter/l answer, h/←/Esc back, Ctrl+C quits) and colours —
   the list cursor is jh's bold Mauve. Add a multi-select prompt in jh's style for the targets.
 - CSVs embedded in the binary. Same `[profile.release]`, same `rustfmt.toml`.
@@ -71,9 +72,8 @@ Follow `../jh` (the scroll-trace calculator):
 | `chart.rs` | `Chart::load`, prices per lock count |
 | `strategy.rs` | `ability/strategy.py` for per-target goals: the roll as a recursive walk, policy iteration, remaining spend |
 | `guide.rs` | `Goal` → `Session`; target and grade choices, single-hit outcomes, ranked lock choices |
-| `theme.rs`, `table.rs` | from `../jh` (adds `YELLOW` for unique) |
-| `prompt.rs` | jh's `select`, plus `multi_select` and `select_blocks`; lists scroll to fit the terminal |
-| `display.rs`, `tui.rs` | the screens; `main.rs` the panic hook |
+| `apps/ability-tui`: `display.rs`, `tui.rs` | the screens; `main.rs` the panic hook |
+| `crates/maple-tui`: `theme.rs`, `table.rs`, `prompt.rs` | shared with the other calculators: `select`, `number`, `multi_select`, `select_blocks`; lists scroll to fit the terminal |
 
 Parity: `tools/rust_goldens.py` (`just goldens`) writes `tests/parity/cases.rs` from the
 Python strategy; `tests/parity.rs` compares every state's value and remaining means at 1e-9.

@@ -1,9 +1,9 @@
 //! Rendering of a Report. Formats numbers; computes nothing.
 
-use crate::config::MAX_EXPECTED_USES;
-use crate::report::{Chance, Report};
-use crate::table::{Cell, Justify, Table, grid};
-use crate::theme::{EMPHASIS, LABEL, NOTE, Style, TEXT, VALUE, paint};
+use chuop::config::MAX_EXPECTED_USES;
+use chuop::report::{Chance, Report};
+use maple_tui::table::{Cell, Justify, Table, grid};
+use maple_tui::theme::{EMPHASIS, LABEL, NOTE, Style, TEXT, VALUE, paint};
 
 const NUMBER: Style = Style::plain(TEXT);
 
