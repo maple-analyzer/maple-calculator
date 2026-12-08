@@ -10,6 +10,7 @@ import {
   calculator,
   el,
   keepFocus,
+  note,
   pairs,
   panel,
   showResult,
@@ -32,15 +33,17 @@ function policyTable(report: JhReport, pick: (succ: number, fail: number) => voi
   const rows = Array.from({ length: size }, (_, fail) => {
     const cells = Array.from({ length: size }, (_, succ) => {
       const cell = policy[fail * size + succ];
-      if (!cell.action) return el("td");
+      const { action, text, marked, label } = cell;
+      cell.free();
+      if (!action) return el("td");
       const current = succ === atSucc && fail === atFail;
       // Under the text sits the cell as it reads when current, unseen: it gives every cell the
       // width of its widest form, so the columns stay put as the current state moves.
-      const widest = el("span", "widest", [cell.marked], { "aria-hidden": "true" });
-      const button = el("button", current ? "" : actionClass(cell.action), [cell.text, widest], {
+      const widest = el("span", "widest", [marked], { "aria-hidden": "true" });
+      const button = el("button", current ? "" : actionClass(action), [text, widest], {
         type: "button",
         "aria-current": String(current),
-        "aria-label": cell.label,
+        "aria-label": label,
       });
       button.addEventListener("click", () => pick(succ, fail));
       return el("td", "", [button]);
@@ -68,13 +71,18 @@ function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: 
     : [
         table(
           report.option_headers.map((text, index) => ({ text, className: index > 0 ? "right" : "" })),
-          report.options.map((row) => ({
-            cells: [
-              { text: row.label, className: row.available ? actionClass(row.action) : "dim" },
-              { text: row.total, className: row.available ? "right" : "right dim" },
-              { text: row.versus, className: `right ${row.available ? (row.best ? "good" : "bad") : "dim"}` },
-            ],
-          })),
+          report.options.map((row) => {
+            const [label, total, versus] = row.available
+              ? [actionClass(row.action), "right", `right ${row.best ? "good" : "bad"}`]
+              : ["dim", "right dim", "right dim"];
+            return {
+              cells: [
+                { text: row.label, className: label },
+                { text: row.total, className: total },
+                { text: row.versus, className: versus },
+              ],
+            };
+          }),
         ),
       ];
   const legend = el("dl", "legend", [
@@ -92,7 +100,7 @@ function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: 
     panel(report.policy_title, [
       policyTable(report, pick),
       legend,
-      ...(report.note ? [el("p", "note", [report.note])] : []),
+      ...(report.note ? [note(report.note)] : []),
     ]),
   );
 }

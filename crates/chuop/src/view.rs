@@ -22,7 +22,7 @@ pub const DEMON_AVENGER: &str = "데몬 어벤져";
 pub const DEMON_AVENGER_CHOICES: [(&str, bool); 2] = [("X", false), ("O", true)];
 /// The score to reach: the weighted sum of the option values.
 pub const TARGET: &str = "목표 추가옵션 값";
-pub const ANY_TIER: &str = "상관없음";
+const ANY_TIER: &str = "상관없음";
 
 /// What the required options (`config::WEAPON_REQUIRED`, `DEMON_AVENGER_REQUIRED`) are called.
 const WEAPON_REQUIRED_LABEL: &str = "공격력/마력";
@@ -50,9 +50,16 @@ pub fn attack_tier_choices() -> Vec<(String, i64)> {
     data::tier_range().into_iter().rev().map(|tier| (attack_at_least(tier), tier)).collect()
 }
 
-/// The answers to the HP question on an item of `level`, highest first, as (label, tier).
-pub fn hp_tier_choices(level: u32) -> Vec<(String, i64)> {
-    data::tier_range().into_iter().rev().map(|tier| (hp_at_least(level, tier), tier)).collect()
+/// The answers to the HP question on an item of `level`, highest first, as (label, tier);
+/// the last one, without a tier, is that HP need not appear.
+pub fn hp_tier_choices(level: u32) -> Vec<(String, Option<i64>)> {
+    let tiers = data::tier_range().into_iter().rev().map(|tier| (hp_at_least(level, tier), Some(tier)));
+    tiers.chain([(ANY_TIER.to_string(), None)]).collect()
+}
+
+/// The answers to the level question, highest first: players mostly ask about the top end.
+pub fn level_choices() -> Vec<(String, u32)> {
+    data::levels().into_iter().rev().map(|level| (level.to_string(), level)).collect()
 }
 
 /// What the weights are called: how much one unit of a component is worth, in main stat.
@@ -127,7 +134,7 @@ pub struct HeaderRow {
 }
 
 /// What a header row says when the goal has no such thing.
-pub const NONE: &str = "없음";
+const NONE: &str = "없음";
 
 /// The goal without its target, in words, as (label, value) rows; always the same rows, a
 /// value being None when the goal has no such thing.
@@ -206,17 +213,16 @@ pub fn sources_notes(report: &Report) -> Vec<String> {
     let priced = report.sources.iter().filter(|entry| {
         entry.source.meso_per_use.is_some() && entry.chance(report.goal.target).expected_uses().is_some()
     });
-    priced
-        .map(|entry| {
-            let name = entry.source.name;
-            match twin(report, entry) {
-                Some(twin) => {
-                    format!("{name}: {} 줄과 같은 횟수의 메소예요.", twin.source.name)
-                }
-                None => format!("{name}: 평균 횟수의 메소예요."),
-            }
-        })
-        .collect()
+    priced.map(|entry| cost_note(entry.source.name, twin(report, entry).map(|twin| twin.source.name), "줄")).collect()
+}
+
+/// Says whose uses a shown cost is for. `own` and `twin` are the sources as the table names
+/// them, `place` its word for where the twin's uses stand.
+fn cost_note(own: &str, twin: Option<&str>, place: &str) -> String {
+    match twin {
+        Some(twin) => format!("{own}: {twin} {place}과 같은 횟수의 메소예요."),
+        None => format!("{own}: 평균 횟수의 메소예요."),
+    }
 }
 
 /// Expected uses for targets around the goal's (the cost, for a source that is bought);
@@ -235,7 +241,7 @@ pub fn nearby(report: &Report) -> Option<Table> {
             let mut cells = vec![Cell::new(format!("{mark}{target} 이상"), role)];
             for entry in &report.sources {
                 let chance = entry.chance(target);
-                cells.push(match chance.expected_uses().filter(|_| chance.shown()) {
+                cells.push(match chance.shown_uses() {
                     None => Cell::new(PAST_CUTOFF, Role::Note),
                     Some(uses) => Cell::new(
                         match entry.cost(uses) {
@@ -262,11 +268,7 @@ pub fn nearby_notes(report: &Report) -> Vec<String> {
         entry.source.meso_per_use.is_some() && report.nearby.iter().any(|&target| entry.chance(target).shown())
     };
     for entry in report.sources.iter().filter(costed) {
-        let short = entry.source.short;
-        notes.push(match twin(report, entry) {
-            Some(twin) => format!("{short}: {} 칸과 같은 횟수의 메소예요.", twin.source.short),
-            None => format!("{short}: 평균 횟수의 메소예요."),
-        });
+        notes.push(cost_note(entry.source.short, twin(report, entry).map(|twin| twin.source.short), "칸"));
     }
     notes
 }

@@ -13,6 +13,7 @@ import {
   drawForm,
   el,
   keepFocus,
+  note,
   pairs,
   panel,
   questions,
@@ -222,7 +223,7 @@ export function abilityPage(host: HTMLElement): () => void {
     result.replaceChildren(
       panel(session.goal_title(), [goal]),
       panel(session.locks_title(), [el("div", "stack", [...said, locksForm, summary, ...notice])]),
-      panel(board.hits_title, [hits, ...(board.note ? [el("p", "note", [board.note])] : [])]),
+      panel(board.hits_title, [hits, ...(board.note ? [note(board.note)] : [])]),
       panel(session.outcome_title(), [el("div", "stack", [shownForm, ...choices])]),
     );
   };

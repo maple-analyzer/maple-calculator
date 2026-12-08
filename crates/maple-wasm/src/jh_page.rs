@@ -3,12 +3,12 @@
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use jh::config::{MAX_FREE_ITEMS, kind_labels};
+use jh::config::MAX_FREE_ITEMS;
 use jh::report::{SolvedItem, build_report};
 use jh::solver::Action;
 use jh::view;
 
-use crate::field::{Field, Pair, answer, answer_lines};
+use crate::field::{Field, Pair, answer, answer_lines, is_on, parsed};
 use crate::jh_config;
 
 /// The name the page styles an action by.
@@ -31,7 +31,7 @@ fn bonus(cap_key: &str) -> Vec<(String, String)> {
 
 /// The number answered for `key`; 0 when it is missing or not a number.
 fn number<T: std::str::FromStr + Default>(pairs: &[(&str, &str)], key: &str) -> T {
-    answer(pairs, key).and_then(|text| text.parse().ok()).unwrap_or_default()
+    parsed(pairs, key).unwrap_or_default()
 }
 
 /// The questions in order. Two lists depend on earlier answers: the levels on `part`, the
@@ -45,20 +45,19 @@ pub fn jh_fields(answers: &str) -> Vec<Field> {
     let part = answer(&pairs, "part").and_then(|text| parts.iter().copied().find(|name| *name == text));
     let loaded = jh::data::load_part(part.unwrap_or(parts[0]));
     let n_slots = loaded.n_slots;
-    let succ = Some(number::<usize>(&pairs, "succ")).filter(|succ| *succ <= n_slots).unwrap_or(0);
+    let succ = parsed(&pairs, "succ").filter(|succ| *succ <= n_slots).unwrap_or(0);
     let top = n_slots - succ;
     vec![
         Field::pick("part", view::PART, parts.iter().map(|name| (name.to_string(), name.to_string()))),
-        // Lists the player usually picks from the top end are shown highest first, as in the TUI.
         Field::pick(
             "level",
             view::LEVEL,
-            jh::data::levels(&loaded).into_iter().rev().map(|level| (level.to_string(), level.to_string())),
+            view::level_choices(&loaded).into_iter().map(|(label, level)| (label, level.to_string())),
         ),
         Field::pick(
             "kind",
             view::KIND,
-            kind_labels().into_iter().rev().map(|kind| (view::kind_label(kind), kind.to_string())),
+            view::kind_choices().into_iter().map(|(label, kind)| (label, kind.to_string())),
         ),
         Field::pick("fever", view::FEVER, flags()),
         Field::pick("half", view::HALF, flags()),
@@ -156,7 +155,7 @@ impl JhItem {
     #[wasm_bindgen(constructor)]
     pub fn new(answers: &str) -> Result<JhItem, String> {
         let pairs = answer_lines(answers);
-        let flag = |key: &str| answer(&pairs, key) == Some("true");
+        let flag = |key: &str| is_on(&pairs, key);
         let config = jh_config(
             answer(&pairs, "part").unwrap_or_default(),
             number(&pairs, "level"),

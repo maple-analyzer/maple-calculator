@@ -10,7 +10,6 @@ use crate::display::print_report;
 use crate::save::write_chart;
 use chuop::chart::charts;
 use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
-use chuop::data;
 use chuop::fixed::Milli;
 use chuop::report::{Report, build_report};
 use chuop::view;
@@ -68,10 +67,6 @@ fn decimal(answers: &Answers, key: &str) -> Milli {
     }
 }
 
-fn tiers(choices: Vec<(String, i64)>) -> Options {
-    choices.into_iter().map(|(label, tier)| (label, Value::Tier(Some(tier)))).collect()
-}
-
 fn list(options: fn(&Answers) -> Options) -> Input<Value> {
     Input::Select { options, preselected: None }
 }
@@ -96,7 +91,7 @@ fn steps() -> Vec<Step<Value>> {
         Step::new(
             "level",
             view::LEVEL,
-            list(|_| data::levels().into_iter().rev().map(|lv| (lv.to_string(), Value::Level(lv))).collect()),
+            list(|_| view::level_choices().into_iter().map(|(label, lv)| (label, Value::Level(lv))).collect()),
         ),
         Step::new(
             "demon_avenger",
@@ -109,7 +104,12 @@ fn steps() -> Vec<Step<Value>> {
             "attack_tier",
             view::attack_tier_label(),
             Input::Select {
-                options: |_| tiers(view::attack_tier_choices()),
+                options: |_| {
+                    view::attack_tier_choices()
+                        .into_iter()
+                        .map(|(label, tier)| (label, Value::Tier(Some(tier))))
+                        .collect()
+                },
                 preselected: Some(Value::Tier(Some(DEFAULT_ATTACK_TIER))),
             },
         )
@@ -118,9 +118,7 @@ fn steps() -> Vec<Step<Value>> {
             "hp_tier",
             view::HP_TIER,
             list(|a| {
-                let mut options = tiers(view::hp_tier_choices(level(a)));
-                options.push((view::ANY_TIER.into(), Value::Tier(None)));
-                options
+                view::hp_tier_choices(level(a)).into_iter().map(|(label, tier)| (label, Value::Tier(tier))).collect()
             }),
         )
         .when(|a, _| flag(a, "demon_avenger")),

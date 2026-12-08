@@ -8,16 +8,26 @@ use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Kind, default_weight, weigh
 use chuop::fixed::Milli;
 use chuop::view::{self, Role};
 
-use crate::field::{Field, Pair, TextCell, TextTable, answer, answer_lines};
+use crate::field::{Field, Pair, TextCell, TextTable, answer, answer_lines, parsed};
 
-fn tiers(choices: Vec<(String, i64)>) -> Vec<(String, String)> {
-    choices.into_iter().map(|(label, tier)| (label, tier.to_string())).collect()
+/// What the page calls a tier that need not appear; `chuop::export` has no such value, the
+/// key is left out instead.
+const ANY_TIER: &str = "any";
+
+/// The key of the target question. A weapon and other equipment are aimed at different
+/// targets, so each kind has its own question and the page keeps both answers.
+fn target_key(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Weapon => "target_weapon",
+        Kind::Armor => "target_armor",
+    }
 }
 
-/// Whether some weight that applies to this item is set. `pairs` are the page's answers.
-fn weighted(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> bool {
+/// Whether some weight among `components`, those that apply to the item, is set. `pairs` are
+/// the page's answers.
+fn weighted(components: &[&'static str], pairs: &[(&str, &str)]) -> bool {
     // Text that is not a number yet counts as a weight: the target stays while it is typed.
-    weight_components(kind, level).into_iter().any(|component| match answer(pairs, component) {
+    components.iter().any(|component| match answer(pairs, component) {
         Some(text) => Milli::parse(text).is_none_or(|weight| !weight.is_zero()),
         None => !default_weight(component).is_zero(),
     })
@@ -27,15 +37,10 @@ fn weighted(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> bool {
 /// last when a weight is set.
 fn decimal_questions(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> Vec<(&'static str, String)> {
     let components = weight_components(kind, level);
-    let mut questions: Vec<(&'static str, String)> = COMPONENTS
-        .into_iter()
-        .filter(|component| components.contains(component))
-        .map(|component| (component, view::weight_label(view::component_unit(component))))
-        .collect();
-    if weighted(kind, level, pairs) {
-        questions.push(("target", view::TARGET.to_string()));
-    }
-    questions
+    let target = weighted(&components, pairs).then(|| (target_key(kind), view::TARGET.to_string()));
+    let weights =
+        components.into_iter().map(|component| (component, view::weight_label(view::component_unit(component))));
+    weights.chain(target).collect()
 }
 
 /// What the page's answers say about the item; anything missing or unknown is the first choice.
@@ -44,7 +49,7 @@ fn item(pairs: &[(&str, &str)]) -> (Kind, u32, bool) {
     let kind = get("kind").and_then(Kind::from_key).unwrap_or(Kind::ALL[0]);
     let levels = chuop::data::levels();
     let top = *levels.last().expect("a level");
-    let level = get("level").and_then(|text| text.parse().ok()).filter(|level| levels.contains(level)).unwrap_or(top);
+    let level = parsed(pairs, "level").filter(|level| levels.contains(level)).unwrap_or(top);
     (kind, level, get("demon_avenger") == Some("1"))
 }
 
@@ -55,26 +60,28 @@ fn item(pairs: &[(&str, &str)]) -> (Kind, u32, bool) {
 pub fn chuop_fields(answers: &str) -> Vec<Field> {
     let pairs = answer_lines(answers);
     let (kind, level, demon_avenger) = item(&pairs);
-    let mut hp_tiers = tiers(view::hp_tier_choices(level));
-    hp_tiers.push((view::ANY_TIER.to_string(), "any".to_string()));
+    let tier = |tier: i64| tier.to_string();
+    let attack_tiers = view::attack_tier_choices().into_iter().map(|(label, at_least)| (label, tier(at_least)));
+    let hp_tiers = view::hp_tier_choices(level)
+        .into_iter()
+        .map(|(label, at_least)| (label, at_least.map_or(ANY_TIER.to_string(), tier)));
     let mut fields = vec![
         Field::pick(
             "kind",
             view::KIND,
             Kind::ALL.into_iter().map(|kind| (view::kind_label(kind).to_string(), kind.key().to_string())),
         ),
-        // Highest first, as in the TUI.
         Field::pick(
             "level",
             view::LEVEL,
-            chuop::data::levels().into_iter().rev().map(|level| (level.to_string(), level.to_string())),
+            view::level_choices().into_iter().map(|(label, level)| (label, level.to_string())),
         ),
         Field::pick(
             "demon_avenger",
             view::DEMON_AVENGER,
             view::DEMON_AVENGER_CHOICES.into_iter().map(|(label, on)| (label.to_string(), u8::from(on).to_string())),
         ),
-        Field::pick("attack_tier", &view::attack_tier_label(), tiers(view::attack_tier_choices()))
+        Field::pick("attack_tier", &view::attack_tier_label(), attack_tiers)
             .starting_at(DEFAULT_ATTACK_TIER.to_string())
             .asked_when(kind == Kind::Weapon),
         Field::pick("hp_tier", view::HP_TIER, hp_tiers).asked_when(demon_avenger),
@@ -85,8 +92,8 @@ pub fn chuop_fields(answers: &str) -> Vec<Field> {
         let field = Field::decimal(component, view::component_unit(component), default_weight(component).to_string());
         fields.push(field.half().asked_when(components.contains(&component)));
     }
-    let target = Field::decimal("target", view::TARGET, Milli::ZERO.to_string());
-    fields.push(target.asked_when(weighted(kind, level, &pairs)));
+    let target = Field::decimal(target_key(kind), view::TARGET, Milli::ZERO.to_string());
+    fields.push(target.asked_when(weighted(&components, &pairs)));
     fields
 }
 
@@ -131,7 +138,7 @@ pub struct ChuopChart {
     pub svg: String,
 }
 
-/// The result for the page's answers (`key=value` lines, one per question shown).
+/// The result for the page's answers (`key=value` lines, one per question asked).
 #[wasm_bindgen]
 pub fn chuop_report(answers: &str) -> Result<ChuopReport, String> {
     let pairs = answer_lines(answers);
@@ -142,9 +149,12 @@ pub fn chuop_report(answers: &str) -> Result<ChuopReport, String> {
             return Err(view::bad_number(&label));
         }
     }
-    // "any" is the page's word for a tier that need not appear: the key is left out.
-    let args: Vec<String> =
-        pairs.iter().filter(|(_, value)| *value != "any").map(|(key, value)| format!("{key}={value}")).collect();
+    // The parser knows one target, and a tier that need not appear by its key being left out.
+    let args: Vec<String> = pairs
+        .iter()
+        .filter(|(_, value)| *value != ANY_TIER)
+        .map(|(key, value)| format!("{}={value}", if *key == target_key(kind) { "target" } else { key }))
+        .collect();
     let (goal, _path) = chuop::export::parse_args(&args)?;
     let report = chuop::report::build_report(goal);
     Ok(ChuopReport {

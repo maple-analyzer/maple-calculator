@@ -1,6 +1,7 @@
 //! What the result screen says, as plain text: every label, title and formatted number, once.
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
+use crate::config::kind_labels;
 use crate::data;
 use crate::format::num;
 use crate::report::Report;
@@ -26,8 +27,19 @@ pub fn kind_label(kind: &str) -> String {
     format!("{kind}작")
 }
 
-pub fn bonus_label(points: usize) -> String {
+fn bonus_label(points: usize) -> String {
     format!("{points}%p")
+}
+
+/// The answers to the level question for `part`, highest first: players mostly ask about the
+/// top end. The scroll kinds below are listed the same way.
+pub fn level_choices(part: &data::Part) -> Vec<(String, u32)> {
+    data::levels(part).into_iter().rev().map(|level| (level.to_string(), level)).collect()
+}
+
+/// The answers to the scroll question, as (label, the kind's name in the data).
+pub fn kind_choices() -> Vec<(String, &'static str)> {
+    kind_labels().into_iter().rev().map(|kind| (kind_label(kind), kind)).collect()
 }
 
 /// The answers to an on/off question, on first: upgrading is usually done only during fever

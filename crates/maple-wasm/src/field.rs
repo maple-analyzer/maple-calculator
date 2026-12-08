@@ -122,3 +122,13 @@ pub fn answer_lines(answers: &str) -> Vec<(&str, &str)> {
 pub fn answer<'a>(pairs: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
     pairs.iter().find(|(found, _)| *found == key).map(|(_, value)| *value)
 }
+
+/// The answer to `key` read as a `T`; None when it is missing or is not one.
+pub fn parsed<T: std::str::FromStr>(pairs: &[(&str, &str)], key: &str) -> Option<T> {
+    answer(pairs, key).and_then(|text| text.parse().ok())
+}
+
+/// Whether the on/off question `key` was answered with on.
+pub fn is_on(pairs: &[(&str, &str)], key: &str) -> bool {
+    answer(pairs, key) == Some("true")
+}

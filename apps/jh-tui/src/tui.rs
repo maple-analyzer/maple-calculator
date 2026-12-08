@@ -7,7 +7,7 @@
 use std::io;
 
 use crate::display::{print_policy_grid, print_report};
-use jh::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
+use jh::config::{ItemConfig, MAX_FREE_ITEMS};
 use jh::data;
 use jh::report::{SolvedItem, build_report};
 use jh::view;
@@ -87,17 +87,14 @@ fn steps() -> Vec<Step<Value>> {
             "level",
             view::LEVEL,
             list(|a| {
-                let part = data::load_part(text(a, "part"));
-                let levels = data::levels(&part);
-                levels.into_iter().rev().map(|lv| (lv.to_string(), Value::Number(lv as usize))).collect()
+                let levels = view::level_choices(&data::load_part(text(a, "part")));
+                levels.into_iter().map(|(label, lv)| (label, Value::Number(lv as usize))).collect()
             }),
         ),
         Step::new(
             "kind",
             view::KIND,
-            list(|_| {
-                kind_labels().into_iter().rev().map(|label| (view::kind_label(label), Value::Text(label))).collect()
-            }),
+            list(|_| view::kind_choices().into_iter().map(|(label, kind)| (label, Value::Text(kind))).collect()),
         ),
         Step::new("fever", view::FEVER, list(on_off)),
         Step::new("half", view::HALF, list(on_off)),

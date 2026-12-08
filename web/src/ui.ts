@@ -105,21 +105,29 @@ export function table(headers: Cell[], rows: { cells: Cell[]; className?: string
   return el("div", "scroll", [el("table", "", [...head, body])]);
 }
 
-/** A table whose words and cell roles come from wasm, in a titled box. Columns after the
- * first `leftColumns` are right-aligned. */
-export function textTable(source: TextTable, leftColumns: number): HTMLElement {
-  const titles = source.headers; // each read copies the list out of wasm
+/** A line of small print under a table. */
+export function note(text: string): HTMLElement {
+  return el("p", "note", [text]);
+}
+
+/** A table whose words and cell roles come from wasm, in a titled box with `notes` under it.
+ * Columns after the first `leftColumns` are right-aligned. The table is copied out of wasm
+ * and given back. */
+export function textTable(source: TextTable, leftColumns: number, notes: string[] = []): HTMLElement {
+  const { title, headers: titles, cells } = source; // each read copies out of wasm
+  source.free();
   const width = titles.length;
   const side = (column: number) => (column < leftColumns ? "" : "right");
-  const cells = source.cells;
-  const rows = Array.from({ length: cells.length / width }, (_, row) => ({
-    cells: cells.slice(row * width, (row + 1) * width).map((cell, column) => ({
-      text: cell.text,
-      className: `${cell.role} ${side(column)}`,
-    })),
+  const plain = cells.map((cell, index) => {
+    const { text, role } = cell;
+    cell.free();
+    return { text, className: `${role} ${side(index % width)}` };
+  });
+  const rows = Array.from({ length: plain.length / width }, (_, row) => ({
+    cells: plain.slice(row * width, (row + 1) * width),
   }));
   const headers = titles.map((text, column) => ({ text, className: side(column) }));
-  return panel(source.title, [table(headers, rows)]);
+  return panel(title, [table(headers, rows), ...notes.map(note)]);
 }
 
 // --- The form --------------------------------------------------------------------------------

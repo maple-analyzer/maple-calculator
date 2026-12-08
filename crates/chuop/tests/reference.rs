@@ -162,5 +162,5 @@ fn uses_needed_to_be_sure_follow_the_geometric_distribution() {
     assert_eq!(half.uses_to_be(0.9), 4); // 1 - 0.5^4 = 0.9375
     assert_eq!(half.uses_to_be(0.99), 7); // 1 - 0.5^7 = 0.992
     assert_eq!(Chance { numerator: 1, denominator: 1 }.uses_to_be(0.99), 1);
-    assert!((half.done_within(3) - 0.875).abs() < 1e-12);
+    assert!((half.done_within(3.0) - 0.875).abs() < 1e-12);
 }

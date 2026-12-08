@@ -33,10 +33,15 @@ impl Chance {
         self.numerator as u128 * MAX_EXPECTED_USES as u128 >= self.denominator as u128
     }
 
+    /// Expected uses, when the goal is within the cutoff.
+    pub fn shown_uses(self) -> Option<u64> {
+        self.expected_uses().filter(|_| self.shown())
+    }
+
     /// The chance of having succeeded within `uses` uses: the count of uses until the first
-    /// success is geometric.
-    pub fn done_within(self, uses: u64) -> f64 {
-        1.0 - (1.0 - self.probability()).powf(uses as f64)
+    /// success is geometric. `uses` may be a fraction, for a curve drawn between whole uses.
+    pub fn done_within(self, uses: f64) -> f64 {
+        1.0 - (1.0 - self.probability()).powf(uses)
     }
 
     /// Fewest uses that succeed with a chance of at least `sure`: smallest n with

@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use ability::guide::{self as ability_guide, Session};
-use chuop::config::{COMPONENTS, Kind, weight_components};
+use chuop::config::{Kind, weight_components};
 use jh::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
 use jh::report::SolvedItem;
 
@@ -44,12 +44,12 @@ fn jh_config(
     free_whites: usize,
     free_innocents: usize,
 ) -> Result<ItemConfig, String> {
-    let part = known_text(&jh::data::part_names(), part, "부위")?;
+    let part = known_text(&jh::data::part_names(), part, jh::view::PART)?;
     let levels = jh::data::levels(&jh::data::load_part(part));
     if !levels.contains(&level) {
         return Err(jh::view::bad_level(level, &levels));
     }
-    let kind = known_text(&kind_labels(), kind, "주문서")?;
+    let kind = known_text(&kind_labels(), kind, jh::view::KIND)?;
     let cap = jh::data::bonus_cap_total();
     if bonus > cap {
         return Err(jh::view::bad_bonus(bonus, cap));
@@ -154,7 +154,7 @@ pub fn chuop_dump(args: &str) -> Result<String, String> {
         let _ = write!(out, "nearby {target}");
         for entry in &report.sources {
             let chance = entry.chance(target);
-            let uses = chance.expected_uses().filter(|_| chance.shown());
+            let uses = chance.shown_uses();
             let cost = uses.and_then(|uses| entry.cost(uses)).map(meso_eok);
             let _ = write!(
                 out,
@@ -310,9 +310,9 @@ fn sweep_chuop() -> String {
         for level in chuop::data::levels() {
             let components = weight_components(kind, level);
             // The first stat and the first attack-like component, when this item scores them.
-            let extra: Vec<String> = COMPONENTS
+            let extra: Vec<String> = components
                 .into_iter()
-                .filter(|key| components.contains(key) && ["str", "attack"].contains(key))
+                .filter(|key| ["str", "attack"].contains(key))
                 .zip(["1", "3.5"])
                 .map(|(key, weight)| format!(" {key}={weight}"))
                 .collect();
