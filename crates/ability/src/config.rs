@@ -18,6 +18,10 @@ pub fn per_target_reset_type(top_targets: usize) -> &'static str {
     if top_targets <= NORMAL_MAX_TOP_TARGETS { "normal" } else { "advanced" }
 }
 
+/// The identical-result reroll is modelled only where a reset rerolls this many lines
+/// (`REROLL_FREE_LINES`; user decision, 2026-12-08; docs/domain.md §3.3).
+pub const REROLL_FREE_LINES: usize = 1;
+
 /// Cost multiplier per (reset type, currency) during the 반값 이벤트 (`EVENT_MULTIPLIER`).
 pub const EVENT_MULTIPLIER: [(&str, &str, f64); 3] =
     [("normal", "fame", 0.5), ("advanced", "fame", 0.5), ("advanced", "meso", 1.0)];

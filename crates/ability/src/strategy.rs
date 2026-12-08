@@ -7,12 +7,13 @@
 //! found by policy iteration: evaluate a policy with one linear solve, improve it greedily,
 //! repeat.
 //!
-//! The identical-result reroll (A2) is modelled with every lock state entered on an empty
-//! board (docs/strategy.md#the-identical-result-reroll-a2).
+//! The identical-result reroll (A2) is modelled in the lock states that reroll one line, each
+//! entered on an empty board (docs/strategy.md#the-identical-result-reroll-a2).
 
 use std::collections::{BTreeMap, HashMap};
 
 use crate::chart::Chart;
+use crate::config::REROLL_FREE_LINES;
 
 /// (line, target position).
 pub type Hit = (usize, usize);
@@ -71,6 +72,9 @@ impl State {
 /// Line -> `[target position][grade]`: 1 where that grade counts for that target there.
 pub type Accept = BTreeMap<usize, Vec<Vec<f64>>>;
 
+/// Per target position: the lowest value that counts, `None` for any.
+pub type Floors = Vec<Option<i64>>;
+
 /// Per-target goals: target `t` counts only at `grades[t]`, on every line.
 pub fn exact_grades(chart: &Chart, grades: &[&str]) -> Accept {
     let rows: Vec<Vec<f64>> =
@@ -78,52 +82,90 @@ pub fn exact_grades(chart: &Chart, grades: &[&str]) -> Accept {
     chart.lines().into_iter().map(|line| (line, rows.clone())).collect()
 }
 
-/// Whether `option` can show on `line` at a grade in `mask`.
+/// `accept` thinned by each target's lowest wanted value: per line, per (target position,
+/// grade), the share of the target's values that count there.
+pub fn counting(chart: &Chart, accept: &Accept, targets: &[usize], floors: &[Option<i64>]) -> Accept {
+    let share: Vec<Vec<f64>> = targets.iter().zip(floors).map(|(&o, &floor)| chart.share(o, floor)).collect();
+    accept
+        .iter()
+        .map(|(&line, rows)| {
+            let thinned =
+                rows.iter().zip(&share).map(|(mask, s)| mask.iter().zip(s).map(|(m, s)| m * s).collect()).collect();
+            (line, thinned)
+        })
+        .collect()
+}
+
+/// Whether `option` can show on `line` at a grade (and value) `mask` counts.
 pub fn placeable(chart: &Chart, line: usize, option: usize, mask: &[f64]) -> bool {
     chart.line_grade[&line].iter().zip(mask).zip(&chart.option[option]).map(|((w, m), q)| w * m * q).sum::<f64>() > 0.0
 }
 
-/// One reset from a state, cell by cell: entry `k` is board `board[k]` (numbered from 0; a
-/// board is the free lines' option types as a tuple) showing outcome `outcome[k]` (an index
-/// into the state's `Problem::shown` row) with probability `mass[k]`.
-pub struct Boards {
-    pub board: Vec<usize>,
-    pub outcome: Vec<usize>,
-    pub mass: Vec<f64>,
+/// P(the free lines show exactly these target hits) for one reset from `state`.
+///
+/// `counts[line][t][g]` is the share of target `t`'s values that count on `line` at grade
+/// `g`. Free lines resolve in line order, each excluding the locked options and every option
+/// an earlier free line drew, renormalised at the drawing line's grade (docs/domain.md §3).
+pub fn roll_outcomes(chart: &Chart, counts: &Accept, targets: &[usize], state: &State) -> Vec<(State, f64)> {
+    let mut excluded: Vec<usize> = state.hits().iter().map(|&(_, t)| targets[t]).collect();
+    let free: Vec<usize> = chart.lines().into_iter().filter(|l| state.on_line(*l).is_none()).collect();
+    let mut out: HashMap<State, f64> = HashMap::new();
+    let mut hits = Vec::new();
+    let mut walker = Walk { chart, counts, targets, out: &mut out };
+    walker.walk(&free, &mut excluded, 1.0, &mut hits);
+    let mut out: Vec<(State, f64)> = out.into_iter().collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }
 
-/// P(board, hit set) for one reset from `state`.
-///
-/// Free lines resolve in line order, each excluding the locked options and every option an
-/// earlier free line drew, renormalised at the drawing line's grade (docs/domain.md §3).
-pub fn roll_cells(chart: &Chart, accept: &Accept, targets: &[usize], state: &State) -> Vec<((Vec<usize>, State), f64)> {
-    let locked: Vec<usize> = state.hits().iter().map(|&(_, t)| targets[t]).collect();
+/// Per hit set of a state with one free line: P(two resets show it on the same board). The
+/// board is the free line's option and value, and a value names its grade, so a board shows
+/// either one hit or none (`roll_repeats` in `ability/strategy.py`).
+pub fn roll_repeats(
+    chart: &Chart,
+    accept: &Accept,
+    targets: &[usize],
+    floors: &[Option<i64>],
+    state: &State,
+) -> Vec<(State, f64)> {
+    let excluded: Vec<usize> = state.hits().iter().map(|&(_, t)| targets[t]).collect();
     let free: Vec<usize> = chart.lines().into_iter().filter(|l| state.on_line(*l).is_none()).collect();
-    let mut out: HashMap<(Vec<usize>, State), f64> = HashMap::new();
-    let n_locked = locked.len();
-    let mut excluded = locked;
-    let mut hits = Vec::new();
-    let mut walker = Walk { chart, accept, targets, n_locked, out: &mut out };
-    walker.walk(&free, &mut excluded, 1.0, &mut hits);
-    let mut out: Vec<((Vec<usize>, State), f64)> = out.into_iter().collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    let [line] = free[..] else { panic!("one free line, got {free:?}") };
+    let n_grade = chart.grades.len();
+    let grade = &chart.line_grade[&line];
+    let den: Vec<f64> = (0..n_grade).map(|g| 1.0 - excluded.iter().map(|&e| chart.option[e][g]).sum::<f64>()).collect();
+    // P(the line shows option `o` at grade `g`), squared
+    let cell = |o: usize, g: usize| if den[g] > 0.0 { (grade[g] * chart.option[o][g] / den[g]).powi(2) } else { 0.0 };
+    let mut none = 0.0;
+    let mut out = Vec::new();
+    for o in (0..chart.keys.len()).filter(|o| !excluded.contains(o)) {
+        let again = chart.share_repeat(o, None);
+        none += (0..n_grade).map(|g| cell(o, g) * again[g]).sum::<f64>();
+        if let Some(t) = targets.iter().position(|&x| x == o) {
+            let counted = chart.share_repeat(o, floors[t]);
+            let hit: f64 = (0..n_grade).map(|g| cell(o, g) * accept[&line][t][g] * counted[g]).sum();
+            if hit > 0.0 {
+                none -= hit;
+                out.push((State::new([(line, t)]), hit));
+            }
+        }
+    }
+    out.push((State::empty(), none));
     out
 }
 
 struct Walk<'a> {
     chart: &'a Chart,
-    accept: &'a Accept,
+    counts: &'a Accept,
     targets: &'a [usize],
-    n_locked: usize,
-    out: &'a mut HashMap<(Vec<usize>, State), f64>,
+    out: &'a mut HashMap<State, f64>,
 }
 
 impl Walk<'_> {
     fn walk(&mut self, free: &[usize], excluded: &mut Vec<usize>, prob: f64, hits: &mut Vec<Hit>) {
         let chart = self.chart;
         let Some((&line, rest)) = free.split_first() else {
-            let key = (excluded[self.n_locked..].to_vec(), State::new(hits.iter().copied()));
-            *self.out.entry(key).or_default() += prob;
+            *self.out.entry(State::new(hits.iter().copied())).or_default() += prob;
             return;
         };
         let n_grade = chart.grades.len();
@@ -144,7 +186,7 @@ impl Walk<'_> {
                 let p = grade[g] * weights[g] / den[g];
                 match target {
                     Some(t) => {
-                        let counts = self.accept[&line][t][g];
+                        let counts = self.counts[&line][t][g];
                         hit += p * counts;
                         miss += p * (1.0 - counts);
                     }
@@ -205,19 +247,25 @@ fn permutations<T: Clone + PartialEq>(items: &[T], size: usize) -> Vec<Vec<T>> {
 pub struct Problem {
     pub chart: Chart,
     pub accept: Accept,
+    pub floors: Floors,
+    /// `accept` thinned by `floors` (`counting`).
+    pub counts: Accept,
     pub targets: Vec<usize>,
     pub lockable_lines: Vec<usize>,
     /// Every lock set the player could hold, terminal ones included.
     pub states: Vec<State>,
     /// Non-terminal state -> (locks ∪ hits, P).
     pub shown: HashMap<State, Vec<(State, f64)>>,
-    /// Non-terminal state -> its reset cell by cell, for A2.
-    pub boards: HashMap<State, Boards>,
+    /// A2: state rerolling `REROLL_FREE_LINES` lines -> per entry of its `shown` row, P(two
+    /// resets show that outcome on the same board).
+    pub repeat: HashMap<State, Vec<f64>>,
 }
 
 impl Problem {
-    pub fn build(chart: Chart, accept: Accept, targets: Vec<usize>) -> Self {
+    pub fn build(chart: Chart, accept: Accept, floors: Floors, targets: Vec<usize>) -> Self {
         assert!(targets.len() <= chart.line_grade.len(), "more targets than lines");
+        assert_eq!(floors.len(), targets.len(), "one floor per target");
+        let counts = counting(&chart, &accept, &targets, &floors);
         let lockable_lines = chart.lines();
         let positions: Vec<usize> = (0..targets.len()).collect();
         let mut states = Vec::new();
@@ -228,45 +276,34 @@ impl Problem {
                 if !terminal && s.hits().iter().any(|(l, _)| !lockable_lines.contains(l)) {
                     continue;
                 }
-                if s.hits().iter().all(|&(l, t)| placeable(&chart, l, targets[t], &accept[&l][t])) {
+                if s.hits().iter().all(|&(l, t)| placeable(&chart, l, targets[t], &counts[&l][t])) {
                     states.push(s);
                 }
             }
         }
         let mut shown = HashMap::new();
-        let mut boards = HashMap::new();
+        let mut repeat = HashMap::new();
         for s in &states {
             if s.len() < targets.len() {
-                let cells = roll_cells(&chart, &accept, &targets, s);
-                let mut board_ids: HashMap<&[usize], usize> = HashMap::new();
-                let mut outcome_ids: HashMap<&State, usize> = HashMap::new();
-                let mut row: Vec<(State, f64)> = Vec::new();
-                let mut entry = Boards { board: Vec::new(), outcome: Vec::new(), mass: Vec::new() };
-                for ((board, hits), p) in &cells {
-                    let next_board = board_ids.len();
-                    entry.board.push(*board_ids.entry(board.as_slice()).or_insert(next_board));
-                    let j = *outcome_ids.entry(hits).or_insert_with(|| {
-                        row.push((s.union(hits), 0.0));
-                        row.len() - 1
-                    });
-                    row[j].1 += p;
-                    entry.outcome.push(j);
-                    entry.mass.push(*p);
+                let hits = roll_outcomes(&chart, &counts, &targets, s);
+                if chart.line_grade.len() - s.len() == REROLL_FREE_LINES {
+                    let again = roll_repeats(&chart, &accept, &targets, &floors, s);
+                    let of = |h: &State| again.iter().find(|(x, _)| x == h).map_or(0.0, |(_, r)| *r);
+                    repeat.insert(s.clone(), hits.iter().map(|(h, _)| of(h)).collect());
                 }
-                shown.insert(s.clone(), row);
-                boards.insert(s.clone(), entry);
+                shown.insert(s.clone(), hits.into_iter().map(|(h, p)| (s.union(&h), p)).collect());
             }
         }
-        Self { chart, accept, targets, lockable_lines, states, shown, boards }
+        Self { chart, accept, floors, counts, targets, lockable_lines, states, shown, repeat }
     }
 
     pub fn terminal(&self, s: &State) -> bool {
         s.len() == self.targets.len()
     }
 
-    /// Whether target position `t` can show on `line` at a grade that counts.
+    /// Whether target position `t` can show on `line` at a grade and value that count.
     pub fn fits(&self, line: usize, t: usize) -> bool {
-        placeable(&self.chart, line, self.targets[t], &self.accept[&line][t])
+        placeable(&self.chart, line, self.targets[t], &self.counts[&line][t])
     }
 
     /// Next lock sets after seeing `shown`: any subset on lockable lines; a complete board
@@ -331,46 +368,21 @@ fn solve_dense(mut a: Vec<Vec<f64>>, mut b: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
     b
 }
 
-fn ratio(num: f64, den: f64) -> f64 {
-    if den == 0.0 { 0.0 } else { num / den }
-}
-
-/// Resets spent in `s` before the lock set changes, and P(each next lock set), with `s`
+/// Resets spent in `s` before the lock set changes, and P(each next lock set): `1 / leave`
+/// and `P(g) / leave`, and where A2 is modelled `(1 - R_stay) / leave` resets, with `s`
 /// entered on an empty board (`_lock_chain` in `ability/strategy.py`).
 fn lock_chain(problem: &Problem, policy: &Policy, s: &State) -> (f64, Vec<(State, f64)>) {
     let outcomes = &problem.shown[s];
     let next: Vec<&State> = outcomes.iter().map(|(shown, _)| &policy[s][shown]).collect();
-    let stays: Vec<bool> = next.iter().map(|n| *n == s).collect();
-    let cells = &problem.boards[s];
-    let n_board = cells.board.iter().max().map_or(0, |b| b + 1);
-    let (mut total, mut stay) = (vec![0.0; n_board], vec![0.0; n_board]);
-    for ((&b, &j), &m) in cells.board.iter().zip(&cells.outcome).zip(&cells.mass) {
-        total[b] += m;
-        if stays[j] {
-            stay[b] += m;
-        }
-    }
-    let (mut rate, mut held) = (0.0, 0.0);
-    for b in 0..n_board {
-        let leave = total[b] - stay[b];
-        rate += ratio(leave * (1.0 - total[b]), 1.0 - leave);
-        held += ratio(stay[b] * (1.0 - total[b]), 1.0 - leave);
-    }
+    let rate: f64 = outcomes.iter().zip(&next).filter(|(_, n)| **n != s).map(|((_, p), _)| p).sum();
     assert!(rate > 0.0, "the policy never leaves {s:?}");
-    let mut weight = vec![0.0; outcomes.len()];
-    for ((&b, &j), &m) in cells.board.iter().zip(&cells.outcome).zip(&cells.mass) {
-        if !stays[j] {
-            weight[j] += ratio(1.0 - total[b], 1.0 - (total[b] - stay[b])) * m / rate;
-        }
-    }
-    let moves = next
-        .iter()
-        .zip(&weight)
-        .zip(&stays)
-        .filter(|(_, stay)| !**stay)
-        .map(|((n, w), _)| ((*n).clone(), *w))
-        .collect();
-    (1.0 + held / rate, moves)
+    let kept: f64 = problem
+        .repeat
+        .get(s)
+        .map_or(0.0, |repeat| repeat.iter().zip(&next).filter(|(_, n)| **n == s).map(|(r, _)| r).sum());
+    let moves =
+        outcomes.iter().zip(&next).filter(|(_, n)| **n != s).map(|((_, p), n)| ((*n).clone(), p / rate)).collect();
+    ((1.0 - kept) / rate, moves)
 }
 
 /// `V = n c + Q V` over every non-terminal state, with `n` and `Q` from `lock_chain`;

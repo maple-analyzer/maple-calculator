@@ -269,7 +269,7 @@ impl AbilityGuide {
             grades.push(grade);
         }
         let event = get("event") == Some("true");
-        let goal = Goal { targets, grades, event, rates: Vec::new() }.ordered(chart);
+        let goal = Goal { floors: vec![None; targets.len()], targets, grades, event, rates: Vec::new() }.ordered(chart);
         let mut rates = Vec::new();
         for (currency, default) in guide::rate_currencies(goal.reset_type()) {
             let rate = match get(&format!("rate_{currency}")) {

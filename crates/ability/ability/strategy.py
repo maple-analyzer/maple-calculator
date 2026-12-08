@@ -6,9 +6,10 @@ lines now show, and picks the next lock set from those. The expected cost of the
 policy solves a Bellman equation over the (few dozen) states, found here by policy
 iteration: evaluate a policy exactly with one linear solve, improve it greedily, repeat.
 
-The identical-result reroll (A2) is modelled with every lock state entered on an empty
-board (docs/strategy.md#the-identical-result-reroll-a2): the free lines' options are
-unknown on entry, and blocked exactly while the lock set stays the same.
+The identical-result reroll (A2) is modelled in the lock states that reroll one line, each
+entered on an empty board (docs/strategy.md#the-identical-result-reroll-a2): the free
+line's option and value are unknown on entry, and blocked exactly while the lock set stays
+the same.
 
 This module only computes. It takes a `Chart` and plain dicts; game numbers still come from
 `data/*.csv` through `ability.chart.load_chart`.
@@ -22,11 +23,14 @@ from itertools import chain, combinations, permutations
 
 import numpy as np
 from ability.chart import Chart, safe_div
+from ability.config import REROLL_FREE_LINES
 from ability.pricing import Prices, to_meso
 
 State = frozenset[tuple[int, int]]  # (line, index into `targets`)
 # line -> (target position, grade) acceptance; docs/strategy.md#inputs
 Accept = dict[int, np.ndarray]
+# per target position: the lowest value that counts, `None` for any (docs/strategy.md#inputs)
+Floors = tuple[int | None, ...]
 
 EMPTY: State = frozenset()
 TIE = 1e-12  # relative margin a new choice must beat to replace the current one
@@ -51,27 +55,22 @@ def exact_grades(chart: Chart, grades: tuple[str, ...]) -> Accept:
 # --- One reset ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Boards:
-    """One reset from a state, cell by cell: per (board, hit set) the probability.
-
-    A board is the free lines' option types as a tuple, every grade summed (A2 compares
-    nothing else). Entry `k` is board `board[k]` (numbered from 0) showing hit set
-    `hits[k]` with probability `mass[k]`.
-    """
-
-    board: np.ndarray  # (entries,) int
-    hits: list[State]
-    mass: np.ndarray  # (entries,)
+def counting(chart: Chart, accept: Accept, targets: tuple[int, ...], floors: Floors) -> Accept:
+    """Per line, per (target position, grade): the share of the target's values that
+    count there, `accept` thinned by each target's lowest wanted value."""
+    share = np.array([chart.share(o, floor) for o, floor in zip(targets, floors)])
+    return {line: mask * share for line, mask in accept.items()}
 
 
-def roll_boards(chart: Chart, accept: Accept, targets: tuple[int, ...], state: State) -> Boards:
-    """The joint of one reset from `state` over (board, hit set).
+def roll_outcomes(chart: Chart, counts: Accept, targets: tuple[int, ...], state: State) -> dict[State, float]:
+    """P(the free lines show exactly these target hits) for one reset from `state`.
 
-    A hit is (line, target position): a free line showing a not-yet-locked target at a grade
-    `accept` counts for that target on that line. Free lines resolve in line order, each
-    excluding the locked options and every option an earlier free line drew (docs/domain.md
-    §3), so the joint is built one free line at a time as an (o, accepted?) pair per line.
+    A hit is (line, target position): a free line showing a not-yet-locked target at a
+    grade and value that count for it there; `counts[line][t][g]` is the share of the
+    target's values that do (an `Accept` mask asks no value). Free lines resolve in line
+    order, each excluding the locked options and every option an earlier free line drew
+    (docs/domain.md §3), so the joint is built one free line at a time as an (o, counted?)
+    pair per line.
     """
     q = chart.option
     n_opt, n_grade = q.shape
@@ -80,23 +79,23 @@ def roll_boards(chart: Chart, accept: Accept, targets: tuple[int, ...], state: S
     excluded = list(locked.values())
     base = chart.remaining(excluded)
 
-    joint = np.ones(())  # axes: (o, accepted) per free line drawn so far
+    joint = np.ones(())  # axes: (o, counted) per free line drawn so far
     removed = np.zeros(n_grade)  # axes: o per earlier free line, then grade
     for i, line in enumerate(free):
         den = base - removed
-        # per option, the grades that count: its target's row; a non-target never counts
+        # per option, the share of each grade that counts; a non-target never counts
         m = np.zeros_like(q)
         for t, o in enumerate(targets):
-            m[o] = accept[line][t]
+            m[o] = counts[line][t]
         draw = safe_div(chart.line_grade[line], den)
-        # axes: earlier o's, new o, accepted
+        # axes: earlier o's, new o, counted
         cond = np.stack([draw @ (q * m).T, draw @ (q * (1 - m)).T], axis=-1)
         cond[..., excluded, :] = 0.0
         for j in range(i):  # the new line cannot repeat an earlier free line's option
             shape = [1] * (i + 1)
             shape[j] = shape[i] = n_opt
             cond = np.where(np.eye(n_opt, dtype=bool).reshape(shape)[..., None], 0.0, cond)
-        # line cond's earlier-o axes up with joint's (o, accepted) pairs
+        # line cond's earlier-o axes up with joint's (o, counted) pairs
         for j in range(i):
             cond = np.expand_dims(cond, 2 * j + 1)
         joint = joint[..., None, None] * cond
@@ -106,35 +105,42 @@ def roll_boards(chart: Chart, accept: Accept, targets: tuple[int, ...], state: S
     label = np.full((n_opt, 2), none)
     for t, o in enumerate(targets):
         if o not in excluded:
-            label[o, 0] = t  # accepted grade only; axis 1 index 0 is "accepted"
+            label[o, 0] = t  # counted only; axis 1 index 0 is "counted"
     code = np.zeros(joint.shape, dtype=np.int64)
-    tuple_id = np.zeros(joint.shape, dtype=np.int64)
     for i in range(len(free)):
         shape = [1] * joint.ndim
         shape[2 * i], shape[2 * i + 1] = n_opt, 2
         code = code + label.reshape(shape) * (none + 1) ** i
-        ids = np.repeat(np.arange(n_opt)[:, None], 2, axis=1) * n_opt**i
-        tuple_id = tuple_id + ids.reshape(shape)
-
-    live = joint.ravel() > 0
-    n_codes = (none + 1) ** len(free)
-    key = tuple_id.ravel()[live] * n_codes + code.ravel()[live]
-    keys, inverse = np.unique(key, return_inverse=True)
-    mass = np.bincount(inverse, weights=joint.ravel()[live], minlength=len(keys))
-    _, board = np.unique(keys // n_codes, return_inverse=True)
-    hits = []
-    for c in keys % n_codes:
-        digits = [(c // (none + 1) ** i) % (none + 1) for i in range(len(free))]
-        hits.append(frozenset((line, int(t)) for line, t in zip(free, digits) if t != none))
-    return Boards(board.astype(int), hits, mass)
-
-
-def roll_outcomes(chart: Chart, accept: Accept, targets: tuple[int, ...], state: State) -> dict[State, float]:
-    """P(the free lines show exactly these target hits) for one reset from `state`."""
-    boards = roll_boards(chart, accept, targets, state)
+    mass = np.bincount(code.ravel(), weights=joint.ravel(), minlength=(none + 1) ** len(free))
     out: dict[State, float] = {}
-    for hits, p in zip(boards.hits, boards.mass):
-        out[hits] = out.get(hits, 0.0) + float(p)
+    for c in np.flatnonzero(mass > 0):
+        digits = [(c // (none + 1) ** i) % (none + 1) for i in range(len(free))]
+        out[frozenset((line, int(t)) for line, t in zip(free, digits) if t != none)] = float(mass[c])
+    return out
+
+
+def roll_repeats(
+    chart: Chart, accept: Accept, targets: tuple[int, ...], floors: Floors, state: State
+) -> dict[State, float]:
+    """Per hit set of a state with one free line: P(two resets show it on the same board).
+
+    The board is the free line's option and value (docs/domain.md §3.3). A value names
+    its grade, so a board is one (option, grade, value) cell, and it shows either a hit
+    or none: `Σ P(board)²` splits cleanly by hit set.
+    """
+    locked = {line: targets[t] for line, t in state}
+    (line,) = (ln for ln in chart.lines if ln not in locked)
+    excluded = list(locked.values())
+    cell = safe_div(chart.line_grade[line], chart.remaining(excluded))[None, :] * chart.option
+    cell[excluded] = 0.0  # (o, g): P(the line shows option o at grade g)
+    out = {EMPTY: float((cell**2 * chart.repeat).sum())}
+    for t, o in enumerate(targets):
+        if o in excluded:
+            continue
+        hit = float((cell[o] ** 2 * accept[line][t] * chart.share_repeat(o, floors[t])).sum())
+        if hit > 0:
+            out[frozenset({(line, t)})] = hit
+            out[EMPTY] -= hit
     return out
 
 
@@ -142,7 +148,7 @@ def roll_outcomes(chart: Chart, accept: Accept, targets: tuple[int, ...], state:
 
 
 def placeable(chart: Chart, line: int, option: int, mask: np.ndarray) -> bool:
-    """Whether `option` can show on `line` at a grade in `mask`."""
+    """Whether `option` can show on `line` at a grade (and value) `mask` counts."""
     return bool((chart.line_grade[line] * mask * chart.option[option]).sum() > 0)
 
 
@@ -150,22 +156,24 @@ def placeable(chart: Chart, line: int, option: int, mask: np.ndarray) -> bool:
 class Problem:
     chart: Chart
     accept: Accept
+    floors: Floors
+    counts: Accept  # `accept` thinned by `floors` (`counting`)
     targets: tuple[int, ...]
     lockable_lines: tuple[int, ...]
     # every lock set the player could hold, terminal ones included
     states: tuple[State, ...]
     # non-terminal state -> (locks ∪ hits, P)
     shown: dict[State, list[tuple[State, float]]]
-    # non-terminal state -> per (board, outcome) entry: board number, index into
-    # `shown[s]`, probability; `None` when A2 is left out (`reroll=False`)
-    boards: dict[State, tuple[np.ndarray, np.ndarray, np.ndarray]] | None
+    # A2: state rerolling `REROLL_FREE_LINES` lines -> per entry of `shown[s]`,
+    # P(two resets show that outcome on the same board); empty with `reroll=False`
+    repeat: dict[State, np.ndarray]
 
     def terminal(self, s: State) -> bool:
         return len(s) == len(self.targets)
 
     def fits(self, line: int, t: int) -> bool:
         """Whether target position `t` can show on `line` at a grade that counts."""
-        return placeable(self.chart, line, self.targets[t], self.accept[line][t])
+        return placeable(self.chart, line, self.targets[t], self.counts[line][t])
 
     def options(self, shown: State) -> list[State]:
         """Next lock sets after seeing `shown`: any subset, keeping only lockable lines.
@@ -195,13 +203,17 @@ def build(
     targets: tuple[int, ...],
     lockable_lines: tuple[int, ...] | None = None,
     reroll: bool = True,
+    floors: Floors | None = None,
 ) -> Problem:
-    """Every state and its one-reset outcomes; `reroll=False` leaves A2 out."""
+    """Every state and its one-reset outcomes; `reroll=False` leaves A2 out, `floors`
+    asks each target for a lowest value."""
     if len(set(targets)) != len(targets):
         raise ValueError(f"duplicate targets: {targets}")
     if len(targets) > len(chart.lines):
         raise ValueError(f"{len(targets)} targets for {len(chart.lines)} lines")
     lockable_lines = chart.lines if lockable_lines is None else lockable_lines
+    floors = (None,) * len(targets) if floors is None else floors
+    counts = counting(chart, accept, targets, floors)
 
     states = []
     for lines in _subsets(chart.lines):
@@ -210,25 +222,26 @@ def build(
             terminal = len(s) == len(targets)
             if not terminal and any(ln not in lockable_lines for ln in lines):
                 continue
-            if all(placeable(chart, ln, targets[t], accept[ln][t]) for ln, t in s):
+            if all(placeable(chart, ln, targets[t], counts[ln][t]) for ln, t in s):
                 states.append(s)
-    shown, boards = {}, {}
+    shown, repeat = {}, {}
     for s in states:
         if len(s) < len(targets):
-            cells = roll_boards(chart, accept, targets, s)
-            index = {h: i for i, h in enumerate(dict.fromkeys(cells.hits))}
-            outcome = np.array([index[h] for h in cells.hits], dtype=int)
-            marginal = np.bincount(outcome, weights=cells.mass, minlength=len(index))
-            shown[s] = [(s | h, float(marginal[i])) for h, i in index.items()]
-            boards[s] = (cells.board, outcome, cells.mass)
+            hits = roll_outcomes(chart, counts, targets, s)
+            shown[s] = [(s | h, p) for h, p in hits.items()]
+            if reroll and len(chart.lines) - len(s) == REROLL_FREE_LINES:
+                again = roll_repeats(chart, accept, targets, floors, s)
+                repeat[s] = np.array([again.get(h, 0.0) for h in hits])
     return Problem(
         chart,
         accept,
+        floors,
+        counts,
         targets,
         tuple(lockable_lines),
         tuple(states),
         shown,
-        boards if reroll else None,
+        repeat,
     )
 
 
@@ -300,41 +313,25 @@ def _solve_linear(
 def _lock_chain(problem: Problem, policy: Policy, s: State) -> tuple[float, dict[State, float]]:
     """Resets spent in `s` before the lock set changes, and P(each next lock set).
 
-    docs/strategy.md#the-identical-result-reroll-a2: `s` is entered on an empty board. With
-    `P(y)` a board's mass, `stay(y)` / `leave(y)` its part whose outcome keeps / changes
-    the lock set, `a(y) = stay(y) / (1 - leave(y))`, the expected resets are
-    `1 + Σ a(y)(1 - P(y)) / (1 - A)` and an outcome leaving from board `y` carries weight
-    `P(y, g)(1 - P(y)) / (1 - leave(y)) / (1 - A)`, where
-    `1 - A = Σ leave(y)(1 - P(y)) / (1 - leave(y))` (written so that nothing cancels).
-    Without A2 these are `1 / (1 - stay)` and `P(g) / (1 - stay)`.
+    With `leave` the mass of the outcomes whose pick changes the lock set, the expected
+    resets are `1 / leave` and outcome `g` moves on with weight `P(g) / leave`. Where A2 is
+    modelled (docs/strategy.md#the-identical-result-reroll-a2) `s` is entered on an empty
+    board and a board it stays on cannot come straight back: `(1 - R_stay) / leave` resets,
+    `R_stay` the chance two resets show the same staying board; the weights do not change.
     """
     outcomes = problem.shown[s]
     nxt = [policy[s][shown] for shown, _ in outcomes]
     stays = np.array([n == s for n in nxt])
-    if problem.boards is None:
-        p = np.array([q for _, q in outcomes])
-        rate = p[~stays].sum()
-        weight = p / rate
-    else:
-        board, outcome, mass = problem.boards[s]
-        n_board = board.max() + 1
-        staying = stays[outcome]
-        total = np.bincount(board, weights=mass, minlength=n_board)
-        stay = np.bincount(board, weights=mass * staying, minlength=n_board)
-        leave = total - stay
-        kept = 1.0 - leave
-        rate = safe_div(leave * (1.0 - total), kept).sum()
-        held = safe_div(stay * (1.0 - total), kept).sum()
-        share = safe_div(1.0 - total, kept)[board] * mass * ~staying
-        weight = np.bincount(outcome, weights=share, minlength=len(outcomes)) / rate
-        weight = weight * (rate > 0)
+    p = np.array([q for _, q in outcomes])
+    rate = p[~stays].sum()
     if rate <= 0:
         raise ValueError(f"the policy never leaves {sorted(s)}")
-    rolls = 1.0 / rate if problem.boards is None else 1.0 + held / rate
+    repeat = problem.repeat.get(s)
+    rolls = (1.0 - (0.0 if repeat is None else repeat[stays].sum())) / rate
     moves: dict[State, float] = {}
-    for n, w, stay_here in zip(nxt, weight, stays):
+    for n, q, stay_here in zip(nxt, p, stays):
         if not stay_here:
-            moves[n] = moves.get(n, 0.0) + float(w)
+            moves[n] = moves.get(n, 0.0) + float(q / rate)
     return float(rolls), moves
 
 

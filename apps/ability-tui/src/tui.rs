@@ -220,7 +220,13 @@ fn next_step(step: usize, count: usize) -> usize {
 }
 
 fn goal_of(targets: &[usize], chosen: &[Option<&'static str>], event: bool, rates: &[(&'static str, f64)]) -> Goal {
-    Goal { targets: targets.to_vec(), grades: chosen.iter().flatten().copied().collect(), event, rates: rates.to_vec() }
+    Goal {
+        floors: vec![None; targets.len()],
+        targets: targets.to_vec(),
+        grades: chosen.iter().flatten().copied().collect(),
+        event,
+        rates: rates.to_vec(),
+    }
 }
 
 // --- The board ---------------------------------------------------------------------------

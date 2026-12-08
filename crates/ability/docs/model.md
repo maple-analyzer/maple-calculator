@@ -36,44 +36,31 @@ $d(\cdot \mid g, E)$ is a proper distribution over $O \setminus E$.
 
 ### Expected cost
 
-Each stage below computes $p$, the success probability of one roll from a fresh board.
-Without the identical-result reroll that would be the whole answer, $E[\text{cost}] = c / p$.
-With it ([domain.md §3.3](domain.md#33-identical-result-reroll), A2) the next roll depends on
-the **board** $x$: the option types the stage's free lines show now, as a tuple.
+Each stage below computes $p$, the success probability of one roll from a fresh board, and
+$E[\text{cost}] = c \cdot n$ with $n$ the expected number of rolls. For stages one and two,
+which reroll more than one line, $n = 1/p$: the identical-result reroll is left out there
+([domain.md §3.3](domain.md#33-identical-result-reroll), A2).
 
-For one stage, over every board $x$ of its free lines:
+Stage three rerolls one line, and there the next roll depends on the **board** $x$: the
+option and value the free line shows now. A value names its grade, so a board is one
+(option, grade, value) cell,
 
-| symbol | meaning |
-| --- | --- |
-| $P(x)$ | $P(\text{one roll shows board } x)$, every grade summed |
-| $s(x)$ | the part of $P(x)$ that succeeds (the target at an accepted grade) |
-| $f(x)$ | $P(x) - s(x)$ |
+$$P(x) = w[1][g]\; d(o \mid g, K)\; v(x), \qquad v(x) = P(\text{value} \mid o, g)
+\text{ from } \texttt{option\_value.csv},$$
 
-A roll from board $x$ draws board $y \ne x$ with probability $P(y) / (1 - P(x))$, at the
-grades it would have had. A board that repeats in option types is rerolled whatever its
-grades, so a board showing the target at an unaccepted grade blocks it on the next roll
-(that is the $s(x)$ in the denominator below). Expected rolls from a failed board:
+and it either shows the target or does not. A roll from board $x$ draws board $y \ne x$ with
+probability $P(y) / (1 - P(x))$. With $F$ the failed boards and $S = \sum_{y \in F} P(y)\,n(y)$,
+the expected rolls from a failed board are $n(x) = 1 + (S - P(x)\,n(x)) / (1 - P(x))$, that is
+$n(x) = 1 - P(x) + S$. The stage **starts on an empty board** (user decision, 2026-12-04):
+what the free line shows is unknown when it begins, so nothing blocks its first roll, and
 
-$$n(x) = \frac{1 - P(x) + S}{1 - s(x)}, \qquad S = \sum_y f(y)\, n(y).$$
+$$n = 1 + S = \frac{1 - R_F}{p}, \qquad R_F = \sum_{x \in F} P(x)^2
+= \sum_{o \ne T} \sum_g \big(w[1][g]\, d(o \mid g, K)\big)^2 \sum_{\text{values}} v^2 .$$
 
-$S$ is one number, so substituting gives it in closed form. The stage **starts on an empty
-board** (user decision, 2026-12-04): the options on the stage's free lines are unknown when
-it begins, so nothing blocks its first roll, and the expected number of rolls is
-
-$$n = 1 + S, \qquad S = \frac{1 - R - \sum_x \frac{s(x)\,(1 - P(x))^2}{1 - s(x)}}{\sum_x \frac{s(x)\,(1 - P(x))}{1 - s(x)}}, \qquad E[\text{cost}] = c \cdot n,$$
-
-with $R = \sum_x P(x)^2$, the chance one roll repeats the board before it. This is the
-strategy's rule too: every lock state is entered on an empty board
-([strategy.md](strategy.md#the-identical-result-reroll-a2)), so a fixed-order plan costs
-exactly the sum of its stages. Starting instead on a failed board drawn like one roll
-(weights $f(x)/(1-p)$) would give $S/(1-p)$; the two differ by under 0.1% on the real charts.
-
-Only boards with $s(x) > 0$ enter the two sums, and $R$ does not depend on the target.
-With every $P(x) \to 0$ (no reroll), $n = 1/p$. Derivation, from the first line: multiply by
-$1 - P(x)$ and move $f(x)\,n(x)$ across to get $n(x)(1 - s(x)) = 1 - P(x) + S$; summing
-$f(x)\,n(x)$ gives $S(1 - B) = A$ with $A = \sum_x f(x)(1 - P(x))/(1 - s(x))$ and
-$B = \sum_x f(x)/(1 - s(x))$, both rewritten (using $\sum_x P(x) = 1$) so that no
-$1 - (\approx 1)$ cancels.
+$R_F$ is the chance two rolls show the same failed board. With every $P(x) \to 0$ (no
+reroll), $n = 1/p$. This is the strategy's rule too: a lock state that rerolls one line is
+entered on an empty board ([strategy.md](strategy.md#the-identical-result-reroll-a2)), so a
+fixed-order plan costs exactly the sum of its stages.
 
 ---
 
@@ -92,7 +79,7 @@ $$h_2(o_1) = \sum_{g_2 \in G^+} w[2][g_2]\, d(T \mid g_2, \{o_1\})$$
 
 $$h_3(o_1) = \sum_{g_2 \in G} w[2][g_2] \sum_{o_2 \notin \{T, o_1\}} d(o_2 \mid g_2, \{o_1\}) \sum_{g_3 \in G^+} w[3][g_3]\, d(T \mid g_3, \{o_1, o_2\})$$
 
-$$E_1 = c(0) \cdot n_1 \qquad (n \text{ from } p_1\text{'s boards: lines 1, 2, 3})$$
+$$E_1 = c(0) \cdot n_1, \qquad n_1 = 1 / p_1$$
 
 - $o_1 \ne T$: if line 1 already took $T$, no other line can have it — that roll fails.
 - $h_2$ requires $g_2 \in G^+$; a line 2 that draws $T$ at an unaccepted grade is a failure
@@ -111,7 +98,7 @@ then $f$.
 
 $$p_2 = \sum_{g_1} w[1][g_1] \sum_{o_1 \ne T} d(o_1 \mid g_1, K) \sum_{g_f \in G^+} w[f][g_f]\, d(T \mid g_f, K \cup \{o_1\})$$
 
-$$E_2 = c(1) \cdot n_2 \qquad (\text{boards: line 1 and } f)$$
+$$E_2 = c(1) \cdot n_2, \qquad n_2 = 1 / p_2$$
 
 $f$ ranges over the non-first lines, and which one is locked is the player's choice, so both
 assignments are evaluated. $w[2][\cdot]$ and $w[3][\cdot]$ are identical rows under both reset types
@@ -128,7 +115,7 @@ given $K$, $p_3$ is the same for both).
 
 $$p_3 = \sum_{g \in G} w[1][g]\, d(T \mid g, K)$$
 
-$$E_3 = c(2) \cdot n_3 \qquad (\text{boards: line 1})$$
+$$E_3 = c(2) \cdot n_3, \qquad n_3 = (1 - R_F) / p_3 \quad (\text{boards: line 1's option and value})$$
 
 With $K = \emptyset$ and no reroll this collapses to $c(2) / q[T][\text{legendary}]$.
 

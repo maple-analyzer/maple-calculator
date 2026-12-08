@@ -78,7 +78,7 @@ Follow `../jh` (the scroll-trace calculator):
 Parity: `tools/rust_goldens.py` (`just goldens`) writes `tests/parity/cases.rs` from the
 Python strategy; `tests/parity.rs` compares every state's value and remaining means at 1e-9.
 Regenerate it after changing the strategy, the CSVs or the mirrored config. Values include
-A2 the way the Python strategy does: every lock state entered on an empty board
+A2 the way the Python strategy does: where one line is rerolled, entered on an empty board
 ([strategy.md](strategy.md#the-identical-result-reroll-a2)).
 
 Release, as in jh: pushing an `ability-v*` tag runs the root `.github/workflows/release.yml`, which tests and

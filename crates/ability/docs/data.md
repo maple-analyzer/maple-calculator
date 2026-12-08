@@ -69,8 +69,7 @@ Two tiers may show the same value (their probabilities add up), and an option ma
 value only. The loader rejects a duplicate key, tiers that do not sum to 100, a value where
 the option chart has no weight (or the reverse), and an option whose values at a higher
 grade are not all above those at a lower one: a value then names its grade (confirmed by
-the user, 2026-12-08). A higher value is not always the better one (`level_attack` counts
-levels per point), so nothing may assume a direction.
+the user, 2026-12-08).
 
 Options that pair a second stat (`str_dex`, …) publish a second value in parentheses; it
 moves with the first and is not stored. The four options only circulators roll (점프력,

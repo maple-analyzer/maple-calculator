@@ -13,7 +13,7 @@ to them; each is stated where its subject is explained.
 | id | assumption | where |
 | --- | --- | --- |
 | A1 | an excluded option subtracts its 표기확률 at the grade of the line being drawn | [§3.2](#32-renormalization) |
-| A2 | the identical-result reroll compares the free lines' option types as a tuple | [§3.3](#33-identical-result-reroll) |
+| A2 | the identical-result reroll compares the free lines' options **and values** as a tuple, and is modelled only where one line is rerolled | [§3.3](#33-identical-result-reroll) |
 | A3 | *retired*: columns were renormalized after loading | [§5](#5-rounding) |
 | A4 | an `advanced` reset follows the same option-type mechanics as a `normal` one | [§1](#1-structure-of-an-ability) |
 | A5 | every line can be locked, line 1 included | [strategy.md](strategy.md#assumptions) |
@@ -105,30 +105,35 @@ proper probability distribution.
 
 > 재설정 결과로 기존과 완전히 동일한 옵션이 선택될 경우, 동일한 결과가 등장하지 않도록 재설정됩니다.
 
-"Identical" compares option types only, not their values: holding 메소 획득량 18%, a reset
-never shows 메소 획득량 15% on that line (confirmed by the user, 2026-12-02).
+"Identical" means the same option **and the same value** on every rerolled line: holding 메소
+획득량 18%, a reset can show 메소 획득량 19% on that line, but not 18% again (corrected by
+the user, 2026-12-08; the note of 2026-12-02 read it as option types only). The values an
+option shows at a grade, and their odds, are `option_value.csv` ([data.md](data.md)). An
+option's values at different grades never overlap, so a value names its grade.
 
-**Assumption (A2).** The rule conditions each roll on "the free lines' option types, as a
-tuple, differ from the ones on display". Every locked line repeats by definition, so only
-the free lines are compared. The odds of the next roll therefore depend on the **board**:
-the option types the free lines show now (their grades do not matter).
+**Assumption (A2).** The rule conditions each roll on "the free lines' (option, value)
+pairs, as a tuple, differ from the ones on display". Every locked line repeats by
+definition, so only the free lines are compared. The odds of the next roll therefore depend
+on the **board**: the option and value each free line shows now.
 
-It mostly helps the player: a failed board cannot come straight back. It can also hurt:
-a board that shows a target at a grade that does not count (e.g. `abnormal_status_damage` at
-`epic` when `unique` is wanted) cannot come back at the counting grade either. Only the whole
-tuple is blocked, and only for the next roll: with several free lines the target can still
-show beside a different option, but when that line is the only free line, the next roll
-cannot show the target at all.
-Measured on the stage tables (normal and advanced, 2026-12-02):
+A failed board cannot come straight back, which helps the player a little. How much, as the
+chance that one roll repeats the board before it (2026-12-08, lock choices among
+`TARGET_OPTIONS`, both reset types):
 
-| lines rerolled | P(board repeats) | effect on the expected cost |
+| lines rerolled | P(board repeats), options only (the old reading) | P(board repeats), options and values |
 | --- | --- | --- |
-| 3 (stage one) | $\sim 10^{-5}$ | negligible |
-| 2 (stage two) | $\sim 10^{-3}$ | $\sim -0.1\%$ |
-| 1 (stage three) | $\sim 3\%$ | $\sim -3\%$; less when the free line can show the target at an unaccepted grade |
+| 1 | 2.9–3.6% | 0.57–0.71% |
+| 2 | 0.10–0.13% | 0.003–0.004% |
+| 3 | $\sim 10^{-5}$ | smaller still |
 
-The stage tables and the strategy model it the same way: each stage, or each lock state,
-starts on an empty board, and A2 applies exactly while the locks stay
+With one line rerolled this chance is exactly the share of expected rolls the rule saves
+([model.md](model.md#expected-cost)); with more it bounds it. So the rule is **modelled only
+where one line is rerolled** (`REROLL_FREE_LINES`, user decision, 2026-12-08) and left out
+elsewhere. Over the 1,020 lock-guide goals, leaving it out everywhere would have cost
+0.03–0.48% (median 0.08%).
+
+Where it is modelled, the stage tables and the strategy do it the same way: the stage, or
+the lock state, starts on an empty board, and A2 applies exactly while the locks stay
 ([model.md](model.md#expected-cost), [strategy.md](strategy.md#the-identical-result-reroll-a2)).
 
 ## 4. Cost

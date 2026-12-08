@@ -8,8 +8,8 @@ Stages, in the order a player rolls them:
 
 The stage number is the number of locked lines plus one, which is exactly how
 `reset_cost.csv` is indexed. `stage_*` give one roll's success probability `p`; `rolls_*`
-give the expected number of rolls with the identical-result reroll (docs/model.md
-#expected-cost), which is what the tables price.
+give the expected number of rolls (docs/model.md#expected-cost), which is what the tables
+price: `1 / p`, less the identical-result reroll where it is modelled.
 """
 
 from __future__ import annotations
@@ -38,26 +38,14 @@ def _reduce_rolls(n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.nanmin(n, axis=0), np.nanmax(n, axis=0)
 
 
-def expected_rolls(
-    repeat: np.ndarray,
-    success: np.ndarray,
-    board: np.ndarray,
-    axes: tuple[int, ...],
-) -> np.ndarray:
-    """docs/model.md#expected-cost: expected rolls from an empty board, with A2.
+def expected_rolls(p: np.ndarray, repeat: np.ndarray | float = 0.0) -> np.ndarray:
+    """docs/model.md#expected-cost: expected rolls from an empty board.
 
-    `repeat` is `R = Σ_x P(x)²` over every board; `success` holds `s(x)` and `board` the
-    matching `P(x)` on the boards where the target can succeed, summed over `axes`. Both
-    broadcast to the result's shape once `axes` are summed out. Unreachable is `inf`.
+    `p` is one roll's success probability and `repeat` the chance two rolls show the same
+    failed board (0 where the identical-result reroll is not modelled). Unreachable is
+    `inf`.
     """
-    left = 1.0 - board
-    blocked = 1.0 - success
-    cut = safe_div(success * left**2, blocked).sum(axis=axes)
-    rate = safe_div(success * left, blocked).sum(axis=axes)  # 1 − B, without cancelling
-    p = success.sum(axis=axes)
-    rolls = 1.0 + safe_div(1.0 - repeat - cut, rate)  # the first roll, then S
-    rolls = np.where(p >= 1.0, 1.0, rolls)  # every board succeeds: one roll
-    return np.where(p > 0, rolls, np.inf)
+    return np.where(p > 0, safe_div(np.asarray(1.0 - repeat), p), np.inf)
 
 
 def lock_pool(chart: Chart, line: int, accepted: np.ndarray, candidates: np.ndarray) -> np.ndarray:
@@ -165,70 +153,34 @@ def stage_three_range(chart: Chart, accepted: np.ndarray, candidates: np.ndarray
     return _reduce_rolls(np.where(locked_target, np.nan, n))
 
 
-# --- Expected rolls with the identical-result reroll (A2) ------------------------------
+# --- Expected rolls (docs/model.md#expected-cost) ---------------------------------------
+# The identical-result reroll (A2) is modelled where one line is rerolled
+# (`REROLL_FREE_LINES`): stage three. Stages one and two reroll more.
 
 
 def rolls_one(chart: Chart, accepted: np.ndarray) -> np.ndarray:
-    """Expected rolls per target for stage one; boards are (o1, o2, o3)."""
-    q = chart.option
-    n_opt = len(q)
-    w1, w2, w3 = (chart.line_grade[i] for i in chart.lines)
-    after_one = 1.0 - q
-    after_two = after_one[:, None, :] - q[None, :, :]
-    same = np.eye(n_opt, dtype=bool)
-
-    first = q @ w1  # P1[o1]
-    second = safe_div(w2[None, :], after_one) @ q.T  # P2[o1, o2], every grade
-    second_hit = safe_div((w2 * accepted)[None, :], after_one) @ q.T  # accepted only
-    second[same] = 0.0
-    second_hit[same] = 0.0
-    third = safe_div(w3[None, None, :], after_two) @ q.T  # P3[o1, o2, o3]
-    third_hit = safe_div((w3 * accepted)[None, None, :], after_two) @ q.T
-    clash = same[:, :, None] | same[:, None, :] | same[None, :, :]  # repeated option
-    third[clash] = 0.0
-    third_hit[clash] = 0.0
-
-    board = first[:, None, None] * second[:, :, None] * third  # P(o1, o2, o3)
-    repeat = (board**2).sum()
-    # target T on line 2: axes (o1, T, o3)
-    on_two = first[:, None, None] * second_hit[:, :, None] * third
-    # target T on line 3: axes (o1, o2, T)
-    on_three = first[:, None, None] * second[:, :, None] * third_hit
-    # line them up as (target, o_a, o_b)
-    success = np.concatenate([on_two.transpose(1, 0, 2), on_three.transpose(2, 0, 1)], axis=1)
-    boards = np.concatenate([board.transpose(1, 0, 2), board.transpose(2, 0, 1)], axis=1)
-    return expected_rolls(repeat, success, boards, axes=(1, 2))
+    """Expected rolls per target for stage one."""
+    return expected_rolls(stage_one(chart, accepted))
 
 
 def rolls_two(chart: Chart, locked: list[int], free_line: int, accepted: np.ndarray) -> np.ndarray:
-    """Expected rolls per target for stage two; boards are (o1, o_free)."""
-    q = chart.option
-    first = stage_three(chart, locked)  # P1[o1]
-    remaining = chart.remaining(locked)[None, :] - q  # indexed by o1
-    w = chart.line_grade[free_line]
-    then = safe_div(w[None, :], remaining) @ q.T  # P(o_free | o1), every grade
-    hit = safe_div((w * accepted)[None, :], remaining) @ q.T
-    for m in (then, hit):
-        m[locked, :] = 0.0
-        m[:, locked] = 0.0
-        np.fill_diagonal(m, 0.0)
-    board = first[:, None] * then  # (o1, o_free)
-    repeat = (board**2).sum()
-    success = first[:, None] * hit  # target = o_free
-    return expected_rolls(repeat, success, board, axes=(0,))
+    """Expected rolls per target for stage two."""
+    return expected_rolls(stage_two(chart, locked, free_line, accepted))
 
 
 def rolls_three(chart: Chart, locked: np.ndarray) -> np.ndarray:
     """Expected rolls per target for stage three, per lock set: `locked` is (combos, k).
 
-    The board is line 1 alone and every grade it rolls counts, so `s = P` on the target.
+    The board is line 1's option and value, and every grade and value of the target
+    counts, so a failed board is any cell of another option.
     """
     q = chart.option
     denom = 1.0 - q[locked, :].sum(axis=1)  # (combos, |G|)
-    board = safe_div(chart.line_grade[FIRST_LINE][None, :], denom) @ q.T
-    np.put_along_axis(board, locked, 0.0, axis=1)
-    repeat = (board**2).sum(axis=1, keepdims=True)
-    return expected_rolls(repeat, board[..., None], board[..., None], axes=(2,))
+    cell = safe_div(chart.line_grade[FIRST_LINE][None, :], denom)[:, None, :] * q[None]  # (combos, o, g)
+    np.put_along_axis(cell, locked[:, :, None], 0.0, axis=1)
+    again = (cell**2 * chart.repeat[None]).sum(axis=2)  # (combos, o): the option, same value
+    failed = again.sum(axis=1, keepdims=True) - again
+    return expected_rolls(cell.sum(axis=2), failed)
 
 
 # --- All three, as the tables show them --------------------------------------------------
@@ -236,7 +188,7 @@ def rolls_three(chart: Chart, locked: np.ndarray) -> np.ndarray:
 
 @dataclass(frozen=True)
 class Stage:
-    """One stage's expected rolls (A2 included) at the cheapest and dearest lock choice."""
+    """One stage's expected rolls at the cheapest and dearest lock choice."""
 
     locks: int  # lines locked while rolling it, which picks the price row
     best: np.ndarray  # fewest expected rolls (cheapest); inf: unreachable

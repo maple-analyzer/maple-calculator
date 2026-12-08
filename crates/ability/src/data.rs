@@ -11,6 +11,7 @@ fn csv_text(name: &str) -> &'static str {
     match name {
         "option_weight.csv" => include_str!("../data/option_weight.csv"),
         "option_probability.csv" => include_str!("../data/option_probability.csv"),
+        "option_value.csv" => include_str!("../data/option_value.csv"),
         "line_grade_probability.csv" => include_str!("../data/line_grade_probability.csv"),
         "reset_cost.csv" => include_str!("../data/reset_cost.csv"),
         _ => panic!("no embedded CSV named {name:?}"),

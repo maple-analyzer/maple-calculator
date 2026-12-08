@@ -2,7 +2,8 @@
 
 Run with `just goldens` after a change to the strategy, the CSVs or the config the TUI
 mirrors (`MESO_VALUE`, `EVENT_MULTIPLIER`, the per-target reset rule). Every case is a
-per-target goal as the TUI builds it: three targets, an exact grade each, the event flag.
+per-target goal as the TUI builds it: three targets, an exact grade each, the event flag;
+each goal once asking no value and once asking a value from the middle of each range.
 Per state it records the meso-equivalent value and the expected remaining spend (per
 currency, then the reset count) under the optimal policy, everywhere, as the TUI shows it.
 """
@@ -49,8 +50,14 @@ def chart_of(reset_type: str):
     return load_chart(ABILITY_GRADE, reset_type)
 
 
+def middle_floors(chart, targets: tuple[int, ...], grades: tuple[str, ...]) -> tuple[int | None, ...]:
+    """Per target, a value from the middle of its range at its grade."""
+    rows = (chart.value.get((chart.keys[o], g), ()) for o, g in zip(targets, grades))
+    return tuple(row[len(row) // 2][0] if row else None for row in rows)
+
+
 @cache
-def problem_of(keys: tuple[str, ...], grades: tuple[str, ...]) -> st.Problem | None:
+def problem_of(keys: tuple[str, ...], grades: tuple[str, ...], floored: bool) -> st.Problem | None:
     """The goal's problem, shared by both event flags (only the prices differ)."""
     top = sum(m == TARGET_GRADES[0] for m in grades)
     chart = chart_of(per_target_reset_type(top))
@@ -58,11 +65,12 @@ def problem_of(keys: tuple[str, ...], grades: tuple[str, ...]) -> st.Problem | N
     for o, m in zip(targets, grades):
         if chart.option[o, chart.grades.index(m)] == 0:
             return None  # the TUI never offers a grade the option cannot roll
-    return st.build(chart, st.exact_grades(chart, grades), targets)
+    floors = middle_floors(chart, targets, grades) if floored else None
+    return st.build(chart, st.exact_grades(chart, grades), targets, floors=floors)
 
 
-def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | None:
-    problem = problem_of(keys, grades)
+def case(keys: tuple[str, ...], grades: tuple[str, ...], floored: bool, event: bool) -> str | None:
+    problem = problem_of(keys, grades, floored)
     if problem is None:
         return None
     chart = problem.chart
@@ -80,6 +88,7 @@ def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | N
     return f"""    Golden {{
         keys: {rust_list(keys)},
         grades: {rust_list(grades)},
+        floors: [{", ".join("None" if f is None else f"Some({f})" for f in problem.floors)}],
         event: {str(event).lower()},
         reset_type: "{chart.reset_type}",
         states: &[
@@ -90,8 +99,9 @@ def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | N
 
 def main() -> None:
     cases = []
-    for keys, grades, event in product(COMBOS, product(TARGET_GRADES, repeat=3), (True, False)):
-        text = case(keys, grades, event)
+    goals = product(COMBOS, product(TARGET_GRADES, repeat=3), (False, True), (True, False))
+    for keys, grades, floored, event in goals:
+        text = case(keys, grades, floored, event)
         if text is not None:
             cases.append(text)
     OUT.parent.mkdir(parents=True, exist_ok=True)

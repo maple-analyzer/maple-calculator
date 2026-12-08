@@ -21,7 +21,7 @@ import shutil
 import tempfile
 from dataclasses import replace
 from fractions import Fraction
-from itertools import combinations, permutations, product
+from itertools import combinations, pairwise, permutations, product
 from pathlib import Path
 
 import numpy as np
@@ -33,8 +33,11 @@ from ability.config import (
     FIRST_LINE,
     GOALS,
     MESO_VALUE,
+    REROLL_FREE_LINES,
     ROOT,
+    TARGET_GRADES,
     TARGET_OPTIONS,
+    per_target_reset_type,
 )
 from ability.pricing import price_table, to_meso
 from ability.stages import (
@@ -147,31 +150,18 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
 # --- The identical-result reroll, from its definition (docs/model.md#expected-cost) -------
 
 
-def brute_boards(chart: Chart, locked: list[int], counts: dict[int, np.ndarray], target):
-    """Walk the free lines (the keys of `counts`, in line order) cell by cell: per board (the
-    free lines' option tuple), P(board) and the part where `target` shows on a line at a
-    grade `counts[line]` accepts."""
+def brute_boards(chart: Chart, locked: list[int], line: int, target: int):
+    """Walk the one free `line` cell by cell: per board (its option and value), P(board)
+    and whether it shows `target`."""
     q, w = chart.option, chart.line_grade
-    free = sorted(counts)
     mass, success = {}, {}
-
-    def walk(i, excluded, board, p, hit):
-        if p == 0:
-            return
-        if i == len(free):
-            mass[board] = mass.get(board, 0.0) + p
-            success[board] = success.get(board, 0.0) + (p if hit else 0.0)
-            return
-        line = free[i]
-        for g in range(len(chart.grades)):
-            if w[line][g] == 0:
-                continue
-            for o in range(len(chart.keys)):
-                step = w[line][g] * brute_draw(q, o, g, excluded)
-                ok = hit or (o == target and counts[line][g] > 0)
-                walk(i + 1, excluded + [o], board + (o,), p * step, ok)
-
-    walk(0, list(locked), (), 1.0, False)
+    for g, grade in enumerate(chart.grades):
+        for o, key in enumerate(chart.keys):
+            for value, share in chart.value.get((key, grade), ()):
+                p = w[line][g] * brute_draw(q, o, g, locked) * share
+                if p > 0:
+                    mass[o, value] = mass.get((o, value), 0.0) + p
+                    success[o, value] = mass[o, value] if o == target else 0.0
     return mass, success
 
 
@@ -187,18 +177,6 @@ def chain_rolls(mass: dict, success: dict) -> float:
     np.fill_diagonal(step, 0.0)
     n = np.linalg.solve(np.eye(len(boards)) - step, np.ones(len(boards)))
     return float(1.0 + (f * n).sum())
-
-
-def board_rolls(mass: dict, success: dict) -> float:
-    """The same, through the derivation's first form (one unknown `S`), for boards too many
-    to solve as a system: `n(x)(1 − s(x)) = 1 − P(x) + S`, `S = Σ f(x) n(x)`. `P` is
-    `show_prob` and `S` is `later_rolls` below."""
-    show_prob = np.array(list(mass.values()))
-    s = np.array([success[b] for b in mass])
-    f = show_prob - s
-    total = f / (1 - s)
-    later_rolls = (total * (1 - show_prob)).sum() / (1 - total.sum())
-    return float(1.0 + later_rolls)
 
 
 def rel(a: float, b: float) -> float:
@@ -234,49 +212,106 @@ PER_TARGET = (
     ("legendary", "legendary", "unique"),
     ("unique", "legendary", "unique"),
 )
+FLOORED = "floored"  # a `PER_TARGET` goal with this appended also asks each target a value
 
 
-def brute_cells(chart: Chart, accept, targets, state) -> dict:
-    """P(board, hit set) for one reset, by walking every (grade, option) of every free
-    line; the board is the free lines' option tuple."""
+def middle_value(chart: Chart, option: int, grade: str, step: int = 0) -> int | None:
+    """A value from the middle of the option's range at `grade` (`step` moves up from
+    it), `None` where it has none."""
+    values = chart.value.get((chart.keys[option], grade), ())
+    return values[max(0, min(len(values) // 2 + step, len(values) - 1))][0] if values else None
+
+
+def goal_inputs(chart: Chart, goal, targets):
+    """(positional masks or `None`, acceptance, floors or `None`) of a checked goal."""
+    if goal in GOALS:
+        masks = chart.goal_masks(goal)
+        return masks, st.positional(masks, len(targets)), None
+    if goal[-1] != FLOORED:
+        return None, st.exact_grades(chart, goal), None
+    grades = goal[:-1]
+    floors = tuple(middle_value(chart, o, g) for o, g in zip(targets, grades))
+    return None, st.exact_grades(chart, grades), floors
+
+
+CHECKED_GOALS = (*GOALS, *PER_TARGET, *((*g, FLOORED) for g in PER_TARGET))
+
+
+def floor_counts(chart: Chart, option: int, grade: int, floor) -> list[tuple[bool, float]]:
+    """(the value counts?, its share) per value of `option` at `grade`."""
+    return [(floor is None or v >= floor, p) for v, p in chart.value[chart.keys[option], chart.grades[grade]]]
+
+
+def brute_cells(chart: Chart, accept, targets, state, floors=None, values: bool = False) -> dict:
+    """P(board, hit set) for one reset, by walking every (grade, option) of every free line.
+
+    With `values` the walk goes value by value and the board is the free lines'
+    (option, value) tuple; without, the board is `None` and a target's values are only
+    split into counting or not.
+    """
     q, w = chart.option, chart.line_grade
+    floors = floors or (None,) * len(targets)
     locked = {line: targets[t] for line, t in state}
     free = [line for line in chart.lines if line not in locked]
     out: dict = {}
 
     def walk(i, excluded, prob, board, hits):
         if i == len(free):
-            key = (board, frozenset(hits))
+            key = (board if values else None, frozenset(hits))
             out[key] = out.get(key, 0.0) + prob
             return
         line = free[i]
-        for g in range(len(chart.grades)):
+        for g, grade in enumerate(chart.grades):
             if w[line][g] == 0:
                 continue
             for o in range(len(chart.keys)):
                 p = brute_draw(q, o, g, excluded)
                 if p == 0:
                     continue
-                hit = [(line, targets.index(o))] if o in targets and accept[line][targets.index(o)][g] else []
-                step = prob * w[line][g] * p
-                walk(i + 1, excluded + [o], step, board + (o,), hits + hit)
+                t = targets.index(o) if o in targets else None
+                counted = t is not None and bool(accept[line][t][g])
+                if values:
+                    cells = [
+                        (v, counted and (floors[t] is None or v >= floors[t]), share)
+                        for v, share in chart.value[chart.keys[o], grade]
+                    ]
+                elif counted:
+                    split = floor_counts(chart, o, g, floors[t])
+                    cells = [(None, ok, sum(share for k, share in split if k == ok)) for ok in (True, False)]
+                else:
+                    cells = [(None, False, 1.0)]
+                for v, ok, share in cells:
+                    if share > 0:
+                        step = prob * w[line][g] * p * share
+                        walk(i + 1, excluded + [o], step, board + ((o, v),), hits + ([(line, t)] if ok else []))
 
     walk(0, list(locked.values()), 1.0, (), [])
     return out
 
 
-def brute_roll(chart: Chart, accept, targets, state) -> dict:
+def brute_roll(chart: Chart, accept, targets, state, floors=None) -> dict:
     """P(hit set) for one reset: `brute_cells` with the board summed out."""
     out: dict = {}
-    for (_, hits), p in brute_cells(chart, accept, targets, state).items():
+    for (_, hits), p in brute_cells(chart, accept, targets, state, floors).items():
         out[hits] = out.get(hits, 0.0) + p
     return out
 
 
-def lock_residual(problem: st.Problem, policy, price: dict[int, float], value) -> float:
-    """Max relative gap of docs/strategy.md's A2 equations, as literal loops per state `L`.
+def rerolled(problem: st.Problem, s) -> bool:
+    """Whether A2 is modelled in state `s` (docs/strategy.md#the-identical-result-reroll-a2)."""
+    return len(problem.chart.lines) - len(s) == REROLL_FREE_LINES
 
-    With `S = V(L) - c` and, per board `x`, `P(x)`, `leave(x)` and `Σ_leave P(x, g) V(next)`:
+
+def model_cells(problem: st.Problem, s) -> dict:
+    """`brute_cells` of the problem's own goal, value by value where A2 is modelled."""
+    return brute_cells(problem.chart, problem.accept, problem.targets, s, problem.floors, rerolled(problem, s))
+
+
+def lock_residual(problem: st.Problem, policy, price: dict[int, float], value) -> float:
+    """Max relative gap of docs/strategy.md's equations, as literal loops per state `L`.
+
+    Without A2: `V(L) = c + Σ P(g) V(next)`, staying included. With it, from a walk over
+    every board `x` (the free line's option and value), with `S = V(L) - c`:
     `W(L, x) = [c (1 - P(x)) + S - Σ_leave P(x, g) V(next)] / (1 - leave(x))`, and `S` must
     equal `Σ_stay P(y, g) W(L, y) + Σ_leave P(y, g) V(next)`. A complete board costs 0.
     `S` is `after_reset` and `W` is `board_value` below.
@@ -286,22 +321,23 @@ def lock_residual(problem: st.Problem, policy, price: dict[int, float], value) -
         if problem.terminal(s):
             continue
         c = price[len(s)]
-        nxt = [policy[s][shown] for shown, _ in problem.shown[s]]
-        after = [0.0 if problem.terminal(n) else value[n] for n in nxt]
-        mass, leave, leave_value = {}, {}, {}
-        board, outcome, cell = problem.boards[s]
-        for b, j, m in zip(board.tolist(), outcome.tolist(), cell.tolist()):
-            mass[b] = mass.get(b, 0.0) + m
-            if nxt[j] != s:
-                leave[b] = leave.get(b, 0.0) + m
-                leave_value[b] = leave_value.get(b, 0.0) + m * after[j]
+        worth = lambda n: 0.0 if problem.terminal(n) else value[n]
         after_reset = value[s] - c
+        if not rerolled(problem, s):
+            total = sum(p * worth(policy[s][shown]) for shown, p in problem.shown[s])
+            worst = max(worst, abs(after_reset - total) / value[s])
+            continue
+        cells = [(b, policy[s][s | hits], m) for (b, hits), m in model_cells(problem, s).items()]
+        mass, leave, leave_value = {}, {}, {}
+        for b, nxt, m in cells:
+            mass[b] = mass.get(b, 0.0) + m
+            if nxt != s:
+                leave[b] = leave.get(b, 0.0) + m
+                leave_value[b] = leave_value.get(b, 0.0) + m * worth(nxt)
         board_value = {
             b: (c * (1 - mass[b]) + after_reset - leave_value.get(b, 0.0)) / (1 - leave.get(b, 0.0)) for b in mass
         }
-        total = 0.0
-        for b, j, m in zip(board.tolist(), outcome.tolist(), cell.tolist()):
-            total += m * (board_value[b] if nxt[j] == s else after[j])
+        total = sum(m * (board_value[b] if nxt == s else worth(nxt)) for b, nxt, m in cells)
         worst = max(worst, abs(after_reset - total) / value[s])
     return worst
 
@@ -341,26 +377,26 @@ def toy_chart(base: Chart, keys: tuple[str, ...]) -> Chart:
 def board_chain(problem: st.Problem, policy, price: dict[int, float], states) -> dict:
     """V(L) and the mean reset count of the fresh-entry model, solved over (lock set, board).
 
-    Built from its rules alone, no closed form: lock set `L` entered on no board; from board
-    `b` a reset shows `(y, hits)` with `P(y, hits) / (1 - P(b))` for `y ≠ b`; the policy's
-    pick is a complete board (done), `L` again (now on board `y`) or a new lock set (entered
-    on no board). Values by one linear solve; the reset count by the survival sum
-    `Σ_n P(T > n)`, a second method. Only `states` are solved: the policy must not lead
-    out of them.
+    Built from its rules alone, no closed form: lock set `L` entered on no board; where A2
+    is modelled, from board `b` a reset shows `(y, hits)` with `P(y, hits) / (1 - P(b))`
+    for `y ≠ b`, and elsewhere there is no board (`None`) and nothing is blocked; the
+    policy's pick is a complete board (done), `L` again (now on board `y`) or a new lock
+    set (entered on no board). Values by one linear solve; the reset count by the survival
+    sum `Σ_n P(T > n)`, a second method. Only `states` are solved: the policy must not
+    lead out of them.
     """
-    chart, accept, targets = problem.chart, problem.accept, problem.targets
-    cells = {s: brute_cells(chart, accept, targets, s) for s in states if not problem.terminal(s)}
+    cells = {s: model_cells(problem, s) for s in states if not problem.terminal(s)}
     nodes = []
     for s, dist in cells.items():
         nodes.append((s, None))
-        nodes.extend((s, y) for y in dict.fromkeys(y for y, _ in dist))
+        nodes.extend((s, y) for y in dict.fromkeys(y for y, _ in dist) if y is not None)
     index = {n: i for i, n in enumerate(nodes)}
     move = np.zeros((len(nodes), len(nodes)))
     for (s, b), i in index.items():
         dist = cells[s]
-        repeat = sum(p for (y, _), p in dist.items() if y == b)
+        repeat = 0.0 if b is None else sum(p for (y, _), p in dist.items() if y == b)
         for (y, hits), p in dist.items():
-            if y == b:
+            if b is not None and y == b:
                 continue
             nxt = policy[s][s | hits]
             if problem.terminal(nxt):
@@ -379,7 +415,7 @@ def board_chain(problem: st.Problem, policy, price: dict[int, float], states) ->
 def stage_sum(chart: Chart, masks, targets, order, prices) -> float:
     """The stage tables chained: a, then b on the other non-first line, then c on line 1.
 
-    Each stage's expected rolls with A2, from an empty board, times its price.
+    Each stage's expected rolls from an empty board, times its price.
     """
     a, b, c = (targets[t] for t in order)
     accepted = masks[chart.other_lines[0]]
@@ -496,38 +532,29 @@ def main() -> None:
             f"max Δ = {worst:.2e}",
         )
 
-        # 1b. A2: expected rolls equal the reroll chain solved from its own equations
-        everything = np.ones(len(chart.grades))
-        nothing = np.zeros(len(chart.grades))
-        lock_line, free = chart.other_lines
+        # 1b. expected rolls: stage three equals the reroll chain solved from its own
+        #     equations, board by board; stages one and two leave A2 out
+        free = chart.other_lines[1]
         three = rolls_three(chart, np.array([locked]))[0]
-        two = rolls_two(chart, [locked[0]], free, accepted)
         gap = 0.0
         for t in probes:
             if t in locked:
                 continue
-            boards = brute_boards(chart, locked, {FIRST_LINE: everything}, t)
+            boards = brute_boards(chart, locked, FIRST_LINE, t)
             gap = max(gap, rel(chain_rolls(*boards), three[t]))
-        for t in probes[1:3]:
-            if t == locked[0]:
-                continue
-            counts = {FIRST_LINE: nothing, free: accepted}
-            boards = brute_boards(chart, [locked[0]], counts, t)
-            gap = max(gap, rel(chain_rolls(*boards), two[t]))
         check(
-            "A2: stages 2 and 3 equal the reroll chain solved board by board",
+            "A2: stage 3 equals the reroll chain solved board by board (option and value)",
             gap < 1e-9,
             f"max rel Δ = {gap:.2e}",
         )
-        if goal == next(iter(ACCEPTED)):  # 41³ boards: one goal per chart is enough
-            one = rolls_one(chart, accepted)
-            counts = {FIRST_LINE: nothing, lock_line: accepted, free: accepted}
-            gap = max(rel(board_rolls(*brute_boards(chart, [], counts, t)), one[t]) for t in probes[1:3])
-            check(
-                "A2: stage 1 equals the board-by-board sum",
-                gap < 1e-9,
-                f"max rel Δ = {gap:.2e}",
-            )
+        one, two = rolls_one(chart, accepted), rolls_two(chart, [locked[0]], free, accepted)
+        p_one, p_two = stage_one(chart, accepted), stage_two(chart, [locked[0]], free, accepted)
+        check(
+            "stages 1 and 2 cost 1/p rolls: A2 is modelled on one rerolled line only",
+            REROLL_FREE_LINES == 1
+            and all(rel(one[t] * p_one[t], 1.0) < 1e-12 for t in probes if p_one[t] > 0)
+            and all(rel(two[t] * p_two[t], 1.0) < 1e-12 for t in probes if p_two[t] > 0),
+        )
 
         # 2. the lockable set is derived, not listed
         counts = {line: len(chart.lockable(line, accepted)) for line in chart.other_lines}
@@ -610,21 +637,17 @@ def main() -> None:
         line_one_certain = chart.line_grade[FIRST_LINE].max() == 1.0
         sums, gaps, optimal_ok, bellman, mass = 0.0, 0.0, True, 0.0, 0.0
         roll_gap, recursion, greedy, beats_plain = 0.0, 0.0, 0.0, True
-        for goal, keys in product([*GOALS, *PER_TARGET], COMBOS):
+        for goal, keys in product(CHECKED_GOALS, COMBOS):
             targets = tuple(chart.index_of(keys))
-            if goal in GOALS:
-                masks = chart.goal_masks(goal)
-                accept = st.positional(masks, len(targets))
-            else:
-                masks, accept = None, st.exact_grades(chart, goal)
-            problem = st.build(chart, accept, targets)
+            masks, accept, floors = goal_inputs(chart, goal, targets)
+            problem = st.build(chart, accept, targets, floors=floors)
             mass = max([mass] + [abs(sum(p for _, p in o) - 1) for o in problem.shown.values()])
             for s in problem.shown:
                 if len(s) == 1 or (len(s) == 0 and label.startswith("real")):
-                    if len(s) == 0 and goal not in (next(iter(GOALS)), PER_TARGET[0]):
-                        continue  # two start states per chart keep the brute force fast
-                    want = brute_roll(chart, accept, targets, s)
-                    got = st.roll_outcomes(chart, accept, targets, s)
+                    if len(s) == 0 and goal not in (next(iter(GOALS)), PER_TARGET[0], (*PER_TARGET[0], FLOORED)):
+                        continue  # three start states per chart keep the brute force fast
+                    want = brute_roll(chart, accept, targets, s, floors)
+                    got = st.roll_outcomes(chart, problem.counts, targets, s)
                     roll_gap = max([roll_gap] + [abs(want.get(k, 0) - got.get(k, 0)) for k in set(want) | set(got)])
             sol = st.solve(problem, prices, MESO_VALUE)
             if sol is None:
@@ -638,7 +661,7 @@ def main() -> None:
                 price = {k: row.get(col, 1.0) for k, row in prices.items()}
                 column = {s: v[col] for s, v in left.items()}
                 recursion = max(recursion, lock_residual(problem, sol.policy, price, column))
-            plain = st.solve(replace(problem, boards=None), prices, MESO_VALUE)
+            plain = st.solve(replace(problem, repeat={}), prices, MESO_VALUE)
             again = st.evaluate(problem, plain.policy, prices, MESO_VALUE).start
             beats_plain &= sol.start <= again * (1 + TIE_CHECK)
             scalar = to_meso(sol.spend[st.EMPTY], MESO_VALUE)
@@ -698,13 +721,10 @@ def main() -> None:
         prices = price_table(toy, event=False)
         scalar_price = st.scalar_prices(prices, MESO_VALUE)
         value_gap, reset_gap, solved = 0.0, 0.0, 0
-        for goal, keys in product([*GOALS, *PER_TARGET], TOY_COMBOS):
+        for goal, keys in product(CHECKED_GOALS, TOY_COMBOS):
             targets = tuple(toy.index_of(keys))
-            if goal in GOALS:
-                accept = st.positional(toy.goal_masks(goal), len(targets))
-            else:
-                accept = st.exact_grades(toy, goal)
-            problem = st.build(toy, accept, targets)
+            _, accept, floors = goal_inputs(toy, goal, targets)
+            problem = st.build(toy, accept, targets, floors=floors)
             sol = st.solve(problem, prices, MESO_VALUE)
             if sol is None:
                 continue
@@ -768,6 +788,30 @@ def main() -> None:
         f"max rel Δ = {reduce_gap:.2e}",
     )
 
+    # 5c. a lowest wanted value: the lowest one a grade shows asks nothing, and a higher
+    # one never makes the goal cheaper
+    lowest_gap, dearer = 0.0, True
+    for grades, keys in product(PER_TARGET, COMBOS):
+        chart = load_chart(ABILITY_GRADE, per_target_reset_type(sum(g == TARGET_GRADES[0] for g in grades)))
+        prices = price_table(chart, event=True)
+        targets = tuple(chart.index_of(keys))
+        accept = st.exact_grades(chart, grades)
+        costs = []
+        for step in (None, -len(chart.keys), 0, 1):  # no floor, the lowest value, two higher
+            floors = None if step is None else tuple(middle_value(chart, o, g, step) for o, g in zip(targets, grades))
+            sol = st.solve(st.build(chart, accept, targets, floors=floors), prices, MESO_VALUE)
+            if sol is not None:
+                costs.append(sol.start)
+        if costs:
+            lowest_gap = max(lowest_gap, rel(costs[1], costs[0]))
+            dearer &= all(a <= b * (1 + TIE_CHECK) for a, b in pairwise(costs))
+    check(
+        "asking the lowest value of the grade equals asking no value",
+        lowest_gap < 1e-12,
+        f"max rel Δ = {lowest_gap:.2e}",
+    )
+    check("a higher wanted value is never cheaper", dearer)
+
     # 6. reset types: loader integrity and the cross-type identity
     print("\nreset types")
     first_rows = [c.line_grade[FIRST_LINE] for c in real.values()]
@@ -810,8 +854,8 @@ def main() -> None:
     check(
         "every (option, grade) with a weight has values summing to 1",
         all(
-            (c.option[o, g] > 0) == ((o, g) in c.value)
-            and abs(sum(p for _, p in c.value.get((o, g), [(0, 1.0)])) - 1) < 1e-12
+            (c.option[o, g] > 0) == ((c.keys[o], c.grades[g]) in c.value)
+            and abs(c.share(o, None)[g] - (c.option[o, g] > 0)) < 1e-12
             for c in real.values()
             for o in range(len(c.keys))
             for g in range(len(c.grades))

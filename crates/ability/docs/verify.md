@@ -1,5 +1,12 @@
 # Verification in the real game
 
+> **Out of date since 2026-12-08.** `verify/` still plays the identical-result reroll as it
+> was read before: option types only, on every rerolled line. The rule compares options
+> **and values** ([domain.md §3.3](domain.md#33-identical-result-reroll)), and the lock guide
+> now models it only where one line is rerolled. Until `verify/` is rebuilt on (option,
+> value) boards ([todo.md](todo.md)), its numbers below describe the old rule and
+> `just verify` compares the guide with the wrong game. `just check` is unaffected.
+
 The lock guide plans with the fresh-board model ([strategy.md](strategy.md)): every lock set
 starts on an empty board. The real game remembers the board across lock changes. `verify/`
 checks the guide against that real game, apart from the shipped program and from

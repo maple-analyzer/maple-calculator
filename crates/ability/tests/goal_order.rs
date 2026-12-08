@@ -10,6 +10,7 @@ fn ordered_goal_reads_top_grade_first_and_keeps_its_value() {
     let goal = Goal {
         targets: keys.iter().map(|k| chart.index_of(k)).collect(),
         grades: vec!["unique", "legendary", "unique"],
+        floors: vec![None; keys.len()],
         event: false,
         rates: Vec::new(),
     };

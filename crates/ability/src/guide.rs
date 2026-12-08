@@ -13,6 +13,8 @@ use crate::strategy::{self, Hit, Problem, Solution, State};
 pub struct Goal {
     pub targets: Vec<usize>,
     pub grades: Vec<&'static str>,
+    /// Each target's lowest wanted value, `None` for any value of its grade.
+    pub floors: Vec<Option<i64>>,
     pub event: bool,
     /// Meso value of one unit of a currency, where the player changed it from `MESO_VALUE`.
     pub rates: Vec<(&'static str, f64)>,
@@ -28,10 +30,12 @@ impl Goal {
     /// value does not depend on target order; this only makes 유/레/유 read 레/유/유.
     pub fn ordered(mut self, chart: &Chart) -> Self {
         let rank = |g: &str| TARGET_GRADES.iter().position(|t| *t == g).unwrap_or(TARGET_GRADES.len());
-        let mut pairs: Vec<(usize, &'static str)> =
-            self.targets.iter().copied().zip(self.grades.iter().copied()).collect();
-        pairs.sort_by(|a, b| rank(a.1).cmp(&rank(b.1)).then_with(|| chart.names[a.0].cmp(&chart.names[b.0])));
-        (self.targets, self.grades) = pairs.into_iter().unzip();
+        let mut rows: Vec<(usize, &'static str, Option<i64>)> =
+            (0..self.targets.len()).map(|t| (self.targets[t], self.grades[t], self.floors[t])).collect();
+        rows.sort_by(|a, b| rank(a.1).cmp(&rank(b.1)).then_with(|| chart.names[a.0].cmp(&chart.names[b.0])));
+        self.targets = rows.iter().map(|r| r.0).collect();
+        self.grades = rows.iter().map(|r| r.1).collect();
+        self.floors = rows.iter().map(|r| r.2).collect();
         self
     }
 }
@@ -96,7 +100,7 @@ impl Session {
         let prices = chart.prices(goal.event);
         let meso = chart.meso_values(&goal.rates);
         let names = goal.targets.iter().map(|&o| chart.names[o].clone()).collect();
-        let problem = Problem::build(chart, accept, goal.targets.clone());
+        let problem = Problem::build(chart, accept, goal.floors.clone(), goal.targets.clone());
         let solution = strategy::solve(&problem, &prices, &meso)?;
         Some(Self { goal, problem, solution, names })
     }

@@ -203,7 +203,14 @@ fn ability_session(targets: &str, grades: &str, event: bool) -> Result<Option<Se
         indices.push(option);
         chosen.push(grade);
     }
-    let goal = ability_guide::Goal { targets: indices, grades: chosen, event, rates: Vec::new() }.ordered(&chart);
+    let goal = ability_guide::Goal {
+        floors: vec![None; indices.len()],
+        targets: indices,
+        grades: chosen,
+        event,
+        rates: Vec::new(),
+    }
+    .ordered(&chart);
     Ok(Session::new(goal))
 }
 

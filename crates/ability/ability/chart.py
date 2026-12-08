@@ -7,7 +7,7 @@ grade set, the reset types and the reset costs all come from CSV at runtime.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, cached_property
 from pathlib import Path
 
 import numpy as np
@@ -34,8 +34,8 @@ class Chart:
     names: tuple[str, ...]
     option: np.ndarray  # (|O|, |G|), each column sums to exactly 1
     line_grade: dict[int, np.ndarray]  # line -> (|G|,)
-    # (option, grade) -> ((value, probability), ...), low value first; absent = unavailable
-    value: dict[tuple[int, int], tuple[tuple[int, float], ...]]
+    # (option_key, grade) -> ((value, probability), ...), low value first; absent = unavailable
+    value: dict[tuple[str, str], tuple[tuple[int, float], ...]]
     cost: dict[str, dict[int, int]]  # currency -> locked line count -> price
 
     @property
@@ -73,6 +73,23 @@ class Chart:
         if missing:
             raise ValueError(f"unknown option_key(s): {missing}")
         return [lookup[k] for k in keys]
+
+    def _value_sums(self, option: int, floor: int | None, power: int) -> np.ndarray:
+        rows = (self.value.get((self.keys[option], g), ()) for g in self.grades)
+        return np.array([sum(p**power for v, p in row if floor is None or v >= floor) for row in rows])
+
+    def share(self, option: int, floor: int | None) -> np.ndarray:
+        """Per grade, P(the option's value is at least `floor`); `None` asks nothing."""
+        return self._value_sums(option, floor, 1)
+
+    def share_repeat(self, option: int, floor: int | None) -> np.ndarray:
+        """Per grade, P(two draws of the option show the same value, at least `floor`)."""
+        return self._value_sums(option, floor, 2)
+
+    @cached_property
+    def repeat(self) -> np.ndarray:
+        """(|O|, |G|): P(two draws of an option at a grade show the same value)."""
+        return np.array([self.share_repeat(o, None) for o in range(len(self.keys))])
 
     def lockable(self, line: int, accepted: np.ndarray) -> np.ndarray:
         """Options a player would lock on `line`: ones it shows at an accepted grade.
@@ -156,7 +173,7 @@ def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
 
 def _option_values(
     keys: tuple[str, ...], grades: tuple[str, ...], q: np.ndarray, data: Path = DATA
-) -> dict[tuple[int, int], tuple[tuple[int, float], ...]]:
+) -> dict[tuple[str, str], tuple[tuple[int, float], ...]]:
     """`option_value.csv` as P(value | option, grade), equal values merged.
 
     Checked on load: one row per (option, tier), the same tiers for every option, tier
@@ -187,7 +204,7 @@ def _option_values(
             if below is not None and merged.index.min() <= below:
                 raise ValueError(f"option_value.csv: {name} at {grade} overlaps a lower grade's values")
             below = merged.index.max()
-            values[o, g] = tuple((int(v), float(p)) for v, p in merged.items())
+            values[name, grade] = tuple((int(v), float(p)) for v, p in merged.items())
     return values
 
 

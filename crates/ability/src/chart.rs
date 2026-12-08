@@ -2,6 +2,7 @@
 //!
 //! Option probabilities are the integer weights of `option_weight.csv` over their column
 //! totals, exact by construction; `option_probability.csv` supplies the Korean names.
+//! `option_value.csv` gives the values an option shows at a grade.
 
 use std::collections::BTreeMap;
 
@@ -22,6 +23,9 @@ pub struct Chart {
     pub names: Vec<String>,
     /// `option[o][g]`; each grade column sums to 1.
     pub option: Vec<Vec<f64>>,
+    /// `value[o][g]`: (value, probability) low value first, equal values merged; empty
+    /// where the option cannot roll at that grade.
+    pub value: Vec<Vec<Vec<(i64, f64)>>>,
     /// Line -> probability per grade.
     pub line_grade: BTreeMap<usize, Vec<f64>>,
     /// (currency, price per locked-line count), currencies in CSV column order.
@@ -31,6 +35,43 @@ pub struct Chart {
 /// Every grade column of the option charts, in order.
 fn grade_columns(header: &[String]) -> Vec<String> {
     header.iter().filter(|c| !ID_COLUMNS.contains(&c.as_str())).cloned().collect()
+}
+
+/// `option_value.csv` as P(value | option, grade), equal values merged. An option's tiers
+/// must sum to 100, give a value exactly where the option chart has a weight, and at a
+/// higher grade lie above every value of a lower one, so a value names its grade.
+fn option_values(keys: &[String], grades: &[String], option: &[Vec<f64>]) -> Vec<Vec<Vec<(i64, f64)>>> {
+    let (_, rows) = data::read("option_value.csv");
+    keys.iter()
+        .zip(option)
+        .map(|(key, weights)| {
+            let tiers: Vec<_> = rows.iter().filter(|r| field(r, "option_key") == key).collect();
+            let total: f64 = tiers.iter().map(|r| number(r, "probability")).sum();
+            assert!((total - 100.0).abs() < 1e-9, "option_value.csv: {key} tiers sum to {total}, not 100");
+            let mut below: Option<i64> = None;
+            grades
+                .iter()
+                .zip(weights)
+                .map(|(grade, weight)| {
+                    let mut merged: BTreeMap<i64, f64> = BTreeMap::new();
+                    for row in tiers.iter().filter(|r| !field(r, grade).trim().is_empty()) {
+                        let value = field(row, grade).trim().parse().expect("an integer value");
+                        *merged.entry(value).or_default() += number(row, "probability");
+                    }
+                    let filled = tiers.iter().filter(|r| !field(r, grade).trim().is_empty()).count();
+                    assert!(
+                        (filled > 0) == (*weight > 0.0) && (filled == 0 || filled == tiers.len()),
+                        "option_value.csv: {key} at {grade} does not match the option chart"
+                    );
+                    if let (Some(low), Some(under)) = (merged.keys().next(), below) {
+                        assert!(*low > under, "option_value.csv: {key} at {grade} overlaps a lower grade's values");
+                    }
+                    below = merged.keys().next_back().copied().or(below);
+                    merged.into_iter().map(|(v, p)| (v, p / 100.0)).collect()
+                })
+                .collect()
+        })
+        .collect()
 }
 
 impl Chart {
@@ -46,7 +87,10 @@ impl Chart {
         let weights: Vec<Vec<f64>> =
             weight_rows.iter().map(|r| grades.iter().map(|g| number(r, g)).collect()).collect();
         let totals: Vec<f64> = (0..grades.len()).map(|g| weights.iter().map(|w| w[g]).sum()).collect();
-        let option = weights.iter().map(|w| w.iter().zip(&totals).map(|(w, t)| w / t).collect()).collect();
+        let option: Vec<Vec<f64>> =
+            weights.iter().map(|w| w.iter().zip(&totals).map(|(w, t)| w / t).collect()).collect();
+
+        let value = option_values(&keys, &grades, &option);
 
         let (line_header, line_rows) = data::read("line_grade_probability.csv");
         let line_grades: Vec<String> =
@@ -85,7 +129,25 @@ impl Chart {
             cost.push((currency.to_string(), by_count.iter().map(|r| number(r, column)).collect()));
         }
 
-        Self { reset_type: reset_type.to_string(), grades, keys, names, option, line_grade, cost }
+        Self { reset_type: reset_type.to_string(), grades, keys, names, option, value, line_grade, cost }
+    }
+
+    fn value_sums(&self, option: usize, floor: Option<i64>, power: i32) -> Vec<f64> {
+        let counts = |v: i64| floor.is_none_or(|f| v >= f);
+        self.value[option]
+            .iter()
+            .map(|row| row.iter().filter(|(v, _)| counts(*v)).map(|(_, p)| p.powi(power)).sum())
+            .collect()
+    }
+
+    /// Per grade, P(the option's value is at least `floor`); `None` asks nothing.
+    pub fn share(&self, option: usize, floor: Option<i64>) -> Vec<f64> {
+        self.value_sums(option, floor, 1)
+    }
+
+    /// Per grade, P(two draws of the option show the same value, at least `floor`).
+    pub fn share_repeat(&self, option: usize, floor: Option<i64>) -> Vec<f64> {
+        self.value_sums(option, floor, 2)
     }
 
     pub fn lines(&self) -> Vec<usize> {
