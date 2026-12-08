@@ -80,6 +80,11 @@ pub fn options(kind: &str, level: u32) -> Vec<GameOption> {
         .collect()
 }
 
+/// What one tier of the 최대 HP option gives on an item of `level`. Only shown, never computed with.
+pub fn max_hp_per_tier(level: u32) -> i64 {
+    field(&find_row("values.csv", "level", &level.to_string()), "max_hp").parse().expect("max_hp")
+}
+
 /// Item levels, in file order (ascending).
 pub fn levels() -> Vec<u32> {
     read_rows("values.csv").iter().map(|row| field(row, "level").parse().expect("level")).collect()

@@ -26,10 +26,13 @@ A `weapon` / `armor` cell is one of:
 
 ## `values.csv`
 
-`level,single_stat,double_stat`: value per tier for the 8 item levels. Tabulated from the
+`level,single_stat,double_stat,max_hp`: value per tier for the 8 item levels. Tabulated from the
 formulas in [`notes/values_chart.md`](notes/values_chart.md) (single stat: `floor(level/20)+1` with 250 treated as 220;
-double stat: `floor(level/40)+1`, no substitution). HP/MP, defense and the other junk
-options are not tabulated because nothing uses their values.
+double stat: `floor(level/40)+1`, no substitution; max HP: `(level - level mod 10) * 3`, but
+exactly 700 at 250). `max_hp` does not enter the computation, where HP is aimed at by tier:
+it only lets the screens say the tier as the HP it gives (`4,900 이상`, user decision
+2026-12-08). MP, defense and the other junk options are not tabulated because nothing uses
+their values.
 
 ## `tiers.csv`
 

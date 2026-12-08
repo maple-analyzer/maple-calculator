@@ -3,6 +3,7 @@
 
 use crate::data::{self, Behaviour};
 use crate::fixed::Milli;
+use crate::format::num;
 
 /// Item kind; `key` is the options.csv column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,8 +93,14 @@ pub fn weight_components(kind: Kind, level: u32) -> Vec<&'static str> {
     COMPONENTS.iter().map(|(key, _)| *key).filter(|key| scored(key)).collect()
 }
 
-fn required_label(key: &str) -> &'static str {
-    if key == WEAPON_REQUIRED { WEAPON_REQUIRED_LABEL } else { DEMON_AVENGER_REQUIRED_LABEL }
+/// A lowest accepted tier in words: the attack tier as a tier (its value depends on the
+/// weapon), an HP tier as the HP it gives at `level`.
+pub fn attack_at_least(tier: i64) -> String {
+    format!("{tier}단계 이상")
+}
+
+pub fn hp_at_least(level: u32, tier: i64) -> String {
+    format!("{} 이상", num((tier * data::max_hp_per_tier(level)) as u128))
 }
 
 /// Build with `Goal::new`, which is what makes the field notes below true.
@@ -163,8 +170,13 @@ impl Goal {
     /// a value being None when the goal has no such thing.
     pub fn summary(&self) -> Vec<(String, Option<String>)> {
         let job = if self.demon_avenger { " · 데몬 어벤져" } else { "" };
-        let conditions: Vec<String> =
-            self.required().into_iter().map(|(key, tier)| format!("{} {tier}단계 이상", required_label(key))).collect();
+        let conditions: Vec<String> = self
+            .attack_tier
+            .map(|tier| format!("{WEAPON_REQUIRED_LABEL} {}", attack_at_least(tier)))
+            .into_iter()
+            .collect();
+        let hp = self.hp_tier.map(|tier| format!("{DEMON_AVENGER_REQUIRED_LABEL} {}", hp_at_least(self.level, tier)));
+        let conditions: Vec<String> = conditions.into_iter().chain(hp).collect();
         let weights: Vec<String> = self
             .weights
             .iter()

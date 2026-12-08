@@ -26,7 +26,7 @@ One prompt of its own: a typed **decimal** (digits, one `.`, at most 3 decimals)
 | 아이템 레벨 | 250 ... 130, highest first | always |
 | 데몬 어벤져 | X / O | always |
 | 공격력/마력 단계 | 7단계 이상 ... 3단계 이상, default 6 | weapon |
-| 최대 HP 단계 | 7단계 이상 ... 3단계 이상 / 상관없음 | 데몬 어벤져 |
+| 최대 HP | the tiers 7 ... 3 as the HP they give at the item's level (`4,900 이상` ... `2,100 이상` at 250; `values.csv` `max_hp`, user decision 2026-12-08) / 상관없음 | 데몬 어벤져 |
 | 스탯 효율 (the weights), one per component | typed decimal, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS`, user decision 2026-12-08) | always |
 | 목표 추가옵션 값 (the target score) | typed decimal, default 0 | some weight is non-zero |
 

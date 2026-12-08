@@ -68,8 +68,8 @@ fn decimal(answers: &Answers, key: &str) -> Milli {
     }
 }
 
-fn tiers_down() -> Options {
-    view::tier_choices().into_iter().map(|(label, tier)| (label, Value::Tier(Some(tier)))).collect()
+fn tiers(choices: Vec<(String, i64)>) -> Options {
+    choices.into_iter().map(|(label, tier)| (label, Value::Tier(Some(tier)))).collect()
 }
 
 fn list(options: fn(&Answers) -> Options) -> Input<Value> {
@@ -108,14 +108,17 @@ fn steps() -> Vec<Step<Value>> {
         Step::new(
             "attack_tier",
             view::attack_tier_label(),
-            Input::Select { options: |_| tiers_down(), preselected: Some(Value::Tier(Some(DEFAULT_ATTACK_TIER))) },
+            Input::Select {
+                options: |_| tiers(view::attack_tier_choices()),
+                preselected: Some(Value::Tier(Some(DEFAULT_ATTACK_TIER))),
+            },
         )
         .when(|a, _| kind(a) == Kind::Weapon),
         Step::new(
             "hp_tier",
-            view::hp_tier_label(),
-            list(|_| {
-                let mut options = tiers_down();
+            view::HP_TIER,
+            list(|a| {
+                let mut options = tiers(view::hp_tier_choices(level(a)));
                 options.push((view::ANY_TIER.into(), Value::Tier(None)));
                 options
             }),

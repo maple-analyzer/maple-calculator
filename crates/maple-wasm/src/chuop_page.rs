@@ -10,8 +10,8 @@ use chuop::view::{self, Role};
 
 use crate::field::{Field, Pair, TextCell, TextTable, answer, answer_lines};
 
-fn tiers_down() -> Vec<(String, String)> {
-    view::tier_choices().into_iter().map(|(label, tier)| (label, tier.to_string())).collect()
+fn tiers(choices: Vec<(String, i64)>) -> Vec<(String, String)> {
+    choices.into_iter().map(|(label, tier)| (label, tier.to_string())).collect()
 }
 
 /// Whether some weight that applies to this item is set. `pairs` are the page's answers.
@@ -55,7 +55,7 @@ fn item(pairs: &[(&str, &str)]) -> (Kind, u32, bool) {
 pub fn chuop_fields(answers: &str) -> Vec<Field> {
     let pairs = answer_lines(answers);
     let (kind, level, demon_avenger) = item(&pairs);
-    let mut hp_tiers = tiers_down();
+    let mut hp_tiers = tiers(view::hp_tier_choices(level));
     hp_tiers.push((view::ANY_TIER.to_string(), "any".to_string()));
     let mut fields = vec![
         Field::pick(
@@ -74,10 +74,10 @@ pub fn chuop_fields(answers: &str) -> Vec<Field> {
             view::DEMON_AVENGER,
             view::DEMON_AVENGER_CHOICES.into_iter().map(|(label, on)| (label.to_string(), u8::from(on).to_string())),
         ),
-        Field::pick("attack_tier", &view::attack_tier_label(), tiers_down())
+        Field::pick("attack_tier", &view::attack_tier_label(), tiers(view::attack_tier_choices()))
             .starting_at(DEFAULT_ATTACK_TIER.to_string())
             .asked_when(kind == Kind::Weapon),
-        Field::pick("hp_tier", &view::hp_tier_label(), hp_tiers).asked_when(demon_avenger),
+        Field::pick("hp_tier", view::HP_TIER, hp_tiers).asked_when(demon_avenger),
         Field::heading("weights", &view::weights_heading()),
     ];
     let components = weight_components(kind, level);

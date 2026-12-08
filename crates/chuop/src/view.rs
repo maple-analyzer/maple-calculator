@@ -1,7 +1,10 @@
 //! What the screens say, as plain text: every label, title and formatted number, once.
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
-use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL, WEIGHTS_LABEL};
+use crate::config::{
+    DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL, WEIGHTS_LABEL, attack_at_least,
+    hp_at_least,
+};
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
 use crate::format::{meso, meso_eok, num, percent};
@@ -20,17 +23,17 @@ pub fn attack_tier_label() -> String {
     format!("{WEAPON_REQUIRED_LABEL} 단계")
 }
 
-pub fn hp_tier_label() -> String {
-    format!("{DEMON_AVENGER_REQUIRED_LABEL} 단계")
+/// The HP question: its answers are tiers too, but read as the HP they give.
+pub const HP_TIER: &str = DEMON_AVENGER_REQUIRED_LABEL;
+
+/// The answers to the attack tier question, highest first, as (label, tier).
+pub fn attack_tier_choices() -> Vec<(String, i64)> {
+    data::tier_range().into_iter().rev().map(|tier| (attack_at_least(tier), tier)).collect()
 }
 
-/// The answers to a tier question, highest first.
-pub fn tier_choices() -> Vec<(String, i64)> {
-    data::tier_range().into_iter().rev().map(|tier| (tier_choice(tier), tier)).collect()
-}
-
-pub fn tier_choice(tier: i64) -> String {
-    format!("{tier}단계 이상")
+/// The answers to the HP question on an item of `level`, highest first, as (label, tier).
+pub fn hp_tier_choices(level: u32) -> Vec<(String, i64)> {
+    data::tier_range().into_iter().rev().map(|tier| (hp_at_least(level, tier), tier)).collect()
 }
 
 /// Written above the weight questions where they are shown together (the website).
