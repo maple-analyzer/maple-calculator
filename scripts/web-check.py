@@ -27,8 +27,9 @@ OUT = ROOT / "target" / "web-check"
 SITE_PORT = 41573  # web/vite.config.ts
 SITE = f"http://127.0.0.1:{SITE_PORT}/maple-calculator/"
 MARIONETTE_PORT = 41828  # set in the profile below; Firefox binds it to loopback only
-PAGES = ["jh", "chuop", "ability"]
+PAGES = ["jh", "chuop", "ability"]  # web/src/main.ts
 WIDTHS = {"wide": 1280, "narrow": 420}
+TEXT_WIDTH = "wide"  # the width the page text is read at
 READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
 
 
@@ -113,12 +114,12 @@ def look(client: Marionette, pages: list[str], action: str | None) -> None:
                 sys.exit(f"{page}: the page did not draw")
             if action:
                 client.script(action)
-            if name == "wide":
+            if name == TEXT_WIDTH:
                 text = client.script("return document.body.innerText")
                 (OUT / f"{page}.txt").write_text(str(text) + "\n", encoding="utf-8")
             shot = client.send("WebDriver:TakeScreenshot", {"full": True})
             (OUT / f"{page}-{name}.png").write_bytes(base64.b64decode(str(shot)))
-        print(f"{page}: target/web-check/{page}.txt, {page}-wide.png, {page}-narrow.png")
+        print(f"{page}: target/web-check/{page}.txt, " + ", ".join(f"{page}-{name}.png" for name in WIDTHS))
 
 
 def main() -> None:

@@ -2,28 +2,14 @@
 // the result comes from wasm (crates/maple-wasm/src/jh_page.rs).
 
 import { JhItem, jh_fields, type JhReport } from "../wasm/maple_wasm.js";
-import { type Answers, drawForm, el, pairs, panel, settle, table } from "../ui.ts";
-
-/** The answers that describe the item; while they stay the same the item is not solved again. */
-const ITEM_KEYS = [
-  "part",
-  "level",
-  "kind",
-  "fever",
-  "half",
-  "ark",
-  "dexterity",
-  "guild",
-  "free_whites",
-  "free_innocents",
-];
+import { type Answers, ask, calculator, el, keepFocus, pairs, panel, showResult, table } from "../ui.ts";
 
 /** The class an action is coloured by; "done" is also a page-wide class, hence the suffix. */
 const actionClass = (action: string) => (action === "done" ? "done-action" : action);
 
 function policyTable(report: JhReport, pick: (succ: number, fail: number) => void): HTMLElement {
-  const size = report.policy_size;
-  const policy = report.policy; // each read copies the list out of wasm
+  // Each read copies the value out of wasm, so what the loops need is read once.
+  const { policy_size: size, policy, succ: atSucc, fail: atFail, current_mark: mark } = report;
   const head = el("tr", "", [
     el("th", "label", [report.policy_corner]),
     ...Array.from({ length: size }, (_, succ) => el("th", "label", [String(succ)])),
@@ -32,8 +18,8 @@ function policyTable(report: JhReport, pick: (succ: number, fail: number) => voi
     const cells = Array.from({ length: size }, (_, succ) => {
       const cell = policy[fail * size + succ];
       if (!cell.action) return el("td");
-      const current = succ === report.succ && fail === report.fail;
-      const text = current ? `${report.current_mark}${cell.text}` : cell.text;
+      const current = succ === atSucc && fail === atFail;
+      const text = current ? `${mark}${cell.text}` : cell.text;
       const button = el("button", current ? "" : actionClass(cell.action), [text], {
         type: "button",
         "aria-current": String(current),
@@ -44,10 +30,11 @@ function policyTable(report: JhReport, pick: (succ: number, fail: number) => voi
     });
     return el("tr", "", [el("th", "", [String(fail)]), ...cells]);
   });
-  return el("div", "scroll", [el("table", "policy", [el("thead", "", [head]), el("tbody", "", rows)])]);
+  // By its id `keepFocus` finds the table drawn anew: a pressed cell hands focus to the current one.
+  return el("div", "scroll", [el("table", "policy", [el("thead", "", [head]), el("tbody", "", rows)], { id: "policy" })]);
 }
 
-function drawResult(host: HTMLElement, report: JhReport, pick: (succ: number, fail: number) => void): void {
+function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: number) => void): void {
   const summary = table(
     [],
     report.summary.map((row) => ({
@@ -58,8 +45,9 @@ function drawResult(host: HTMLElement, report: JhReport, pick: (succ: number, fa
       ],
     })),
   );
-  const options = report.complete
-    ? [el("p", "done", [report.complete])]
+  const complete = report.complete;
+  const options = complete
+    ? [el("p", "done", [complete])]
     : [
         table(
           report.option_headers.map((text, index) => ({ text, className: index > 0 ? "right" : "" })),
@@ -83,7 +71,7 @@ function drawResult(host: HTMLElement, report: JhReport, pick: (succ: number, fa
   host.replaceChildren(
     panel("", [pairs(report.header)]),
     panel(report.summary_title, [summary]),
-    panel(report.complete ? "" : report.options_title, options),
+    panel(complete ? "" : report.options_title, options),
     panel(report.policy_title, [
       policyTable(report, pick),
       legend,
@@ -92,33 +80,18 @@ function drawResult(host: HTMLElement, report: JhReport, pick: (succ: number, fa
   );
 }
 
-export function jhPage(host: HTMLElement): void {
-  const form = el("div", "form");
-  const result = el("div", "result");
-  host.append(el("div", "calculator", [panel("", [form]), result]));
-
+export function jhPage(host: HTMLElement): () => void {
+  const { form, result } = calculator(host);
   const answers: Answers = {};
   let item: JhItem | undefined;
   let itemKey = "";
 
-  const fields = () => jh_fields(answers.part ?? "", Number(answers.succ ?? 0));
-
-  const draw = () => {
-    // A changed answer can change a later list (part -> levels, succ -> failures), so settle
-    // until nothing moves.
-    let current = fields();
-    while (settle(current, answers)) current = fields();
-    drawForm(form, current, answers, (key, value) => {
-      answers[key] = value;
-      draw();
-    });
-
-    try {
-      const key = ITEM_KEYS.map((name) => answers[name]).join("|");
-      if (!item || key !== itemKey) {
-        item?.free();
-        item = undefined; // a failed solve must not leave the freed one in use
-        item = new JhItem(
+  const draw = (): void =>
+    keepFocus(host, () => {
+      ask(form, () => jh_fields(answers.part ?? "", Number(answers.succ ?? 0)), answers, draw);
+      showResult(result, (hold) => {
+        // The answers that describe the item; while they stay the same it is not solved again.
+        const described = [
           answers.part,
           Number(answers.level),
           answers.kind,
@@ -129,26 +102,26 @@ export function jhPage(host: HTMLElement): void {
           Number(answers.guild),
           Number(answers.free_whites),
           Number(answers.free_innocents),
-        );
-        itemKey = key;
-      }
-      const report = item.report(Number(answers.succ), Number(answers.fail));
-      // The table is drawn anew, so a cell that was pressed hands its focus to the current one.
-      const inTable = result.querySelector(".policy")?.contains(document.activeElement);
-      try {
-        drawResult(result, report, (succ, fail) => {
+        ] as const;
+        const key = described.join("|");
+        if (!item || key !== itemKey) {
+          item?.free();
+          item = undefined; // a failed solve must not leave the freed one in use
+          item = new JhItem(...described);
+          itemKey = key;
+        }
+        const report = hold(item.report(Number(answers.succ), Number(answers.fail)));
+        layOut(result, report, (succ, fail) => {
           answers.succ = String(succ);
           answers.fail = String(fail);
           draw();
         });
-      } finally {
-        report.free();
-      }
-      if (inTable) result.querySelector<HTMLElement>(`.policy [aria-current="true"]`)?.focus({ preventScroll: true });
-    } catch (error) {
-      result.replaceChildren(el("p", "error", [String(error)]));
-    }
-  };
+      });
+    });
 
   draw();
+  return () => {
+    item?.free();
+    item = undefined;
+  };
 }

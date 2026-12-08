@@ -5,8 +5,9 @@ import { abilityPage } from "./pages/ability.ts";
 import { chuopPage } from "./pages/chuop.ts";
 import { jhPage } from "./pages/jh.ts";
 
-/** A calculator: its tab and the function that fills the page. */
-type Page = { path: string; title: string; mount: (host: HTMLElement) => void };
+/** A calculator: its tab and the function that fills the page. `mount` may return what to
+ * do when the page is left (give a solved problem back to wasm). */
+type Page = { path: string; title: string; mount: (host: HTMLElement) => (() => void) | void };
 
 const pages: Page[] = [
   { path: "jh", title: "주문의 흔적", mount: jhPage },
@@ -15,6 +16,7 @@ const pages: Page[] = [
 ];
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
+let leave: (() => void) | void;
 
 /** Draw the frame and the page the address names (`#/jh`), the first page by default. */
 function route(): void {
@@ -27,12 +29,13 @@ function route(): void {
     }),
   );
   const main = el("main");
+  leave?.();
   app.replaceChildren(
     el("header", "topbar", [el("div", "brand", ["메이플 계산기"]), el("nav", "tabs", tabs)]),
     main,
   );
   document.title = `${page.title} · 메이플 계산기`;
-  page.mount(main);
+  leave = page.mount(main);
 }
 
 try {

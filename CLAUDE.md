@@ -40,7 +40,8 @@ Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tu
   the TUI and the website show the same text. `apps/` and `web/` add colour and layout only;
   `crates/maple-wasm` only hands `view` over to the page.
 - The website's servers (`vite`, `vite preview`, Firefox's Marionette) listen on 127.0.0.1
-  only, on fixed ports, and are stopped after a check. Never pass `--host`.
+  only, on fixed ports, and are stopped after a check. Never pass `--host`. A `just web-preview` the user left
+  running is theirs: `web-check` uses it and must not stop it.
 - Shared settings live once at the root (`Cargo.toml` versions, `Cargo.lock`,
   `rustfmt.toml`, `ruff.toml`, release workflow). Do not add per-crate copies.
 

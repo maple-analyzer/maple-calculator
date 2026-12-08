@@ -3,7 +3,21 @@
 // number comes from wasm (crates/maple-wasm/src/ability_page.rs).
 
 import { AbilityGuide, ability_fields, type AbilityTarget } from "../wasm/maple_wasm.js";
-import { type Answers, answerLines, drawForm, el, keepFocus, pairs, panel, settle } from "../ui.ts";
+import {
+  type Answers,
+  type Hold,
+  allAnswerLines,
+  answerLines,
+  ask,
+  calculator,
+  drawForm,
+  el,
+  keepFocus,
+  pairs,
+  panel,
+  questions,
+  showResult,
+} from "../ui.ts";
 
 /** Locks or shown targets by line: line -> target position. */
 type Board = Map<number, number>;
@@ -18,11 +32,8 @@ const boardText = (board: Board) =>
 const boardOf = (text: string): Board =>
   new Map(text.split(",").filter(Boolean).map((pair) => pair.split(":").map(Number) as [number, number]));
 
-export function abilityPage(host: HTMLElement): void {
-  const form = el("div", "form");
-  const result = el("div", "result");
-  host.append(el("div", "calculator", [panel("", [form]), result]));
-
+export function abilityPage(host: HTMLElement): () => void {
+  const { form, result } = calculator(host);
   const answers: Answers = {};
   let guide: AbilityGuide | undefined;
   let goalKey = "";
@@ -32,38 +43,31 @@ export function abilityPage(host: HTMLElement): void {
   /** Said once above the locks, after a board was completed. */
   let message = "";
 
-  // These are kept across redraws, and `drawBoard` gives a control in them its focus back
-  // after they are put into the new result.
+  // These are kept across redraws; `keepFocus` gives a control in them its focus back after
+  // they are put into the new result.
   const locksForm = el("div", "form");
   const shownForm = el("div", "form");
 
-  const fields = () => ability_fields(Object.entries(answers).map(([key, value]) => `${key}=${value}`).join("\n"));
-
-  const drawGoal = () => {
-    let current = fields();
-    while (settle(current, answers)) current = fields();
-    drawForm(form, current, answers, (key, value) => {
-      answers[key] = value;
-      drawGoal();
-    });
-
-    const key = answerLines(current, answers);
-    if (key !== goalKey) {
-      guide?.free();
-      guide = undefined;
-      goalKey = key;
-      locks = new Map();
-      shown = new Map();
-      message = "";
-      try {
-        guide = new AbilityGuide(key);
-      } catch (error) {
-        result.replaceChildren(el("p", "error", [String(error)]));
-        return;
+  const drawGoal = (): void =>
+    keepFocus(host, () => {
+      const asked = ask(form, () => ability_fields(allAnswerLines(answers)), answers, drawGoal);
+      const key = answerLines(asked, answers);
+      if (key !== goalKey) {
+        guide?.free();
+        guide = undefined;
+        goalKey = key;
+        locks = new Map();
+        shown = new Map();
+        message = "";
+        try {
+          guide = new AbilityGuide(key);
+        } catch (error) {
+          result.replaceChildren(el("p", "error", [String(error)]));
+          return;
+        }
       }
-    }
-    drawBoard();
-  };
+      drawBoard();
+    });
 
   /** Move to a lock state the page was handed, forgetting what was typed for this reset. */
   const moveTo = (state: string, said = "") => {
@@ -76,35 +80,24 @@ export function abilityPage(host: HTMLElement): void {
   const targetCell = (targets: AbilityTarget[], target: number) =>
     el("td", `${targets[target].grade} wrap`, [targets[target].name]);
 
-  const drawBoard = () => {
-    if (!guide) return;
+  const drawBoard = (): void => {
     const session = guide;
-    // What wasm hands over for this drawing is given back once it is drawn, also if that fails.
-    const held: { free(): void }[] = [];
-    const hold = <T extends { free(): void }>(value: T): T => {
-      held.push(value);
-      return value;
-    };
-    try {
-      keepFocus(() => drawSession(session, hold));
-    } catch (error) {
-      result.replaceChildren(el("p", "error", [String(error)]));
-    } finally {
-      for (const value of held) value.free();
-    }
+    if (session) keepFocus(host, () => showResult(result, (hold) => drawSession(session, hold)));
   };
 
-  const drawSession = (session: AbilityGuide, hold: <T extends { free(): void }>(value: T) => T) => {
+  const drawSession = (session: AbilityGuide, hold: Hold) => {
     const targets = session.targets();
     const lines = [...session.lines()];
     const state = boardText(locks);
 
-    const goal = el("dl", "pairs", [
-      ...targets.flatMap((target, index) => [
-        el("dt", "", [index === 0 ? session.targets_label() : ""]),
-        el("dd", target.grade, [`${target.name} · ${target.grade_text}`]),
-      ]),
-      ...session.info().flatMap((row) => [el("dt", "", [row.label]), el("dd", "", [row.value])]),
+    const targetsLabel = session.targets_label();
+    const goal = pairs([
+      ...targets.map((target, index) => ({
+        label: index === 0 ? targetsLabel : "",
+        value: target.label,
+        className: target.grade,
+      })),
+      ...session.info(),
     ]);
 
     // One answer per line; a board is read back from the answers of its form.
@@ -122,7 +115,7 @@ export function abilityPage(host: HTMLElement): void {
     const lockAnswers = lineAnswers("lock", locks);
     drawForm(
       locksForm,
-      lines.map((line) => session.lock_field(state, line)),
+      questions(lines.map((line) => session.lock_field(state, line))),
       lockAnswers,
       (key, value) => {
         locks = readBoard("lock", lockAnswers, key, value);
@@ -134,27 +127,28 @@ export function abilityPage(host: HTMLElement): void {
 
     const board = hold(session.board(state));
     const said = message ? [el("p", "done", [message])] : [];
-    if (board.complete) {
+    const alreadyComplete = board.complete;
+    if (alreadyComplete) {
       result.replaceChildren(
         panel(session.goal_title(), [goal]),
-        panel(session.locks_title(), [el("div", "stack", [...said, locksForm, el("p", "done", [board.complete])])]),
+        panel(session.locks_title(), [el("div", "stack", [...said, locksForm, el("p", "done", [alreadyComplete])])]),
       );
       return;
     }
     const complete = () => moveTo("", session.completed());
 
-    const summary = pairs(board.summary);
-    summary.querySelectorAll("dd").forEach((value, index) => {
-      // The remaining cost rows come first, one per currency; they are what to look at.
-      value.className = index < board.summary.length - 2 ? "emphasis" : "plain";
-    });
+    const summary = pairs(
+      board.summary.map((row) => ({
+        label: row.label,
+        value: row.value,
+        className: row.emphasis ? "emphasis" : "plain",
+      })),
+    );
     const release = board.release;
     const notice = release
       ? [
           el("div", "notice", [
-            el("p", "strong", [release.lines[0]]),
-            el("p", "strong", [release.lines[1]]),
-            el("p", "", [release.lines[2]]),
+            ...release.lines.map((line, index) => el("p", index < 2 ? "strong" : "", [line])),
             actionButton(release.button, "action primary", () => moveTo(release.state)),
           ]),
         ]
@@ -181,7 +175,7 @@ export function abilityPage(host: HTMLElement): void {
     const shownAnswers = lineAnswers("shown", shown);
     drawForm(
       shownForm,
-      free.map((line) => session.shown_field(state, shownText, line)),
+      questions(free.map((line) => session.shown_field(state, shownText, line))),
       shownAnswers,
       (key, value) => {
         shown = readBoard("shown", shownAnswers, key, value);
@@ -198,8 +192,9 @@ export function abilityPage(host: HTMLElement): void {
               "div",
               "choices",
               outcome.choices.map((choice) => {
+                const kept = choice.targets; // each read copies the list out of wasm
                 const rows = lines.flatMap((line, index) => {
-                  const target = choice.targets[index];
+                  const target = kept[index];
                   return [
                     el("span", "", [String(line)]),
                     target < 0 ? el("span", "dim", [emptyLine]) : el("span", targets[target].grade, [targets[target].name]),
@@ -233,6 +228,10 @@ export function abilityPage(host: HTMLElement): void {
   };
 
   drawGoal();
+  return () => {
+    guide?.free();
+    guide = undefined;
+  };
 }
 
 function actionButton(text: string, className: string, act: () => void): HTMLElement {

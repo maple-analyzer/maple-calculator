@@ -60,12 +60,12 @@ pub struct Table {
     pub rows: Vec<Vec<Cell>>,
 }
 
-/// The goal, as (label, value) rows.
 /// Said when a typed weight or target cannot be read; `question` is the field's label.
 pub fn bad_number(question: &str) -> String {
     format!("{question}: 0 이상 {MAX_WHOLE} 이하, 소수 셋째 자리까지의 수를 넣어 주세요.")
 }
 
+/// The goal, as (label, value) rows.
 pub fn header(report: &Report) -> Vec<(String, String)> {
     let goal = &report.goal;
     let mut rows = goal.summary();

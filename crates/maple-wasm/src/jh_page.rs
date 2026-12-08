@@ -21,8 +21,8 @@ fn action_key(action: Action) -> &'static str {
     }
 }
 
-fn flags(first: bool) -> Vec<(String, String)> {
-    [first, !first].into_iter().map(|flag| (view::on_off(flag).to_string(), flag.to_string())).collect()
+fn flags() -> Vec<(String, String)> {
+    [true, false].into_iter().map(|flag| (view::on_off(flag).to_string(), flag.to_string())).collect()
 }
 
 fn bonus(cap_key: &str) -> Vec<(String, String)> {
@@ -56,8 +56,8 @@ pub fn jh_fields(part: &str, succ: usize) -> Vec<Field> {
             view::KIND,
             kind_labels().into_iter().rev().map(|kind| (view::kind_label(kind), kind.to_string())),
         ),
-        Field::pick("fever", view::FEVER, flags(true)),
-        Field::pick("half", view::HALF, flags(true)),
+        Field::pick("fever", view::FEVER, flags()),
+        Field::pick("half", view::HALF, flags()),
         Field::pick(
             "ark",
             view::RESET_SCROLL,
@@ -92,7 +92,7 @@ pub struct JhOptionRow {
 
 /// One cell of the policy table. `action` is empty where the state cannot happen.
 #[wasm_bindgen(getter_with_clone)]
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct JhPolicyCell {
     pub action: String,
     pub text: String,
@@ -176,13 +176,13 @@ impl JhItem {
                     text: view::action_short(action).into(),
                     label: view::policy_cell_label(succ, fail, action),
                 },
-                None => JhPolicyCell { action: String::new(), text: String::new(), label: String::new() },
+                None => JhPolicyCell::default(),
             })
             .collect();
         Ok(JhReport {
             succ,
             fail,
-            header: view::header(&report).into_iter().map(|(label, value)| Pair { label, value }).collect(),
+            header: view::header(&report).into_iter().map(Pair::from).collect(),
             summary_title: view::SUMMARY_TITLE.into(),
             summary: view::summary(&report)
                 .into_iter()

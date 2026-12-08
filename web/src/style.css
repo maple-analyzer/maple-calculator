@@ -267,10 +267,6 @@ thead th {
   text-align: right;
 }
 
-.center {
-  text-align: center;
-}
-
 .label {
   color: var(--label);
 }
@@ -498,26 +494,21 @@ tr.emphasis > td {
   min-height: 1.5em;
 }
 
-.choice .lines {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 2px 10px;
-}
-
-.choice .lines > :nth-child(odd) {
-  color: var(--label);
-}
-
+.choice .lines,
 .choice .costs {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 2px 10px;
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
 }
 
+.choice .lines > :nth-child(odd),
 .choice .costs > :nth-child(odd) {
   color: var(--label);
+}
+
+.choice .costs {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .dim {

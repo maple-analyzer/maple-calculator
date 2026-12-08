@@ -84,7 +84,18 @@ pub struct TextTable {
     pub cells: Vec<TextCell>,
 }
 
+impl From<(String, String)> for Pair {
+    fn from((label, value): (String, String)) -> Self {
+        Self { label, value }
+    }
+}
+
 /// `key=value` lines from the page, as (key, value) pairs; lines without `=` are dropped.
 pub fn answer_lines(answers: &str) -> Vec<(&str, &str)> {
     answers.lines().filter_map(|line| line.split_once('=')).map(|(key, value)| (key.trim(), value.trim())).collect()
+}
+
+/// The answer to `key` among `pairs`, if the page sent one.
+pub fn answer<'a>(pairs: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
+    pairs.iter().find(|(found, _)| *found == key).map(|(_, value)| *value)
 }

@@ -223,6 +223,4 @@ pub const CHOICE_COST: &str = "남은 비용";
 pub const CHOICE_RESETS: &str = "남은 재설정";
 
 /// The reset count of a remaining-spend row: "769회".
-pub fn reset_count(mean: &[f64]) -> String {
-    resets(mean)
-}
+pub use crate::format::resets as reset_count;

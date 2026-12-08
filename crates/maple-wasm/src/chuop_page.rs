@@ -8,25 +8,21 @@ use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Kind, default_weight, weigh
 use chuop::fixed::Milli;
 use chuop::view::{self, Role};
 
-use crate::field::{Field, Pair, TextCell, TextTable, answer_lines};
+use crate::field::{Field, Pair, TextCell, TextTable, answer, answer_lines};
 
 fn tiers_down() -> Vec<(String, String)> {
     chuop::data::tier_range().into_iter().rev().map(|tier| (view::tier_choice(tier), tier.to_string())).collect()
 }
 
 /// The decimal questions that apply to this item, as (key, label), the target last when a
-/// weight is set. `answered` gives the text typed for a key, if any.
-fn decimal_questions<'a>(
-    kind: Kind,
-    level: u32,
-    answered: impl Fn(&str) -> Option<&'a str>,
-) -> Vec<(&'static str, String)> {
+/// weight is set. `pairs` are the page's answers.
+fn decimal_questions(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> Vec<(&'static str, String)> {
     let components = weight_components(kind, level);
     let mut questions = Vec::new();
     let mut weighted = false;
     for (component, unit) in COMPONENTS.into_iter().filter(|(component, _)| components.contains(component)) {
         // Text that is not a number yet counts as a weight: the target stays while it is typed.
-        weighted |= match answered(component) {
+        weighted |= match answer(pairs, component) {
             Some(text) => Milli::parse(text).is_none_or(|weight| !weight.is_zero()),
             None => !default_weight(component).is_zero(),
         };
@@ -39,8 +35,8 @@ fn decimal_questions<'a>(
 }
 
 /// What the page's answers say about the item; anything missing or unknown is the first choice.
-fn item<'a>(pairs: &[(&'a str, &'a str)]) -> (Kind, u32, bool) {
-    let get = |wanted: &str| pairs.iter().find(|(key, _)| *key == wanted).map(|(_, value)| *value);
+fn item(pairs: &[(&str, &str)]) -> (Kind, u32, bool) {
+    let get = |key: &str| answer(pairs, key);
     let kind = get("kind").and_then(Kind::from_key).unwrap_or(Kind::ALL[0]);
     let levels = chuop::data::levels();
     let top = *levels.last().expect("a level");
@@ -83,8 +79,7 @@ pub fn chuop_fields(answers: &str) -> Vec<Field> {
         choices.push((view::ANY_TIER.to_string(), "any".to_string()));
         fields.push(Field::pick("hp_tier", &view::hp_tier_label(), choices));
     }
-    let answered = |wanted: &str| pairs.iter().find(|(key, _)| *key == wanted).map(|(_, value)| *value);
-    for (key, label) in decimal_questions(kind, level, answered) {
+    for (key, label) in decimal_questions(kind, level, &pairs) {
         fields.push(Field::decimal(key, &label, default_weight(key).to_string()));
     }
     fields
@@ -124,10 +119,9 @@ pub struct ChuopReport {
 pub fn chuop_report(answers: &str) -> Result<ChuopReport, String> {
     let pairs = answer_lines(answers);
     let (kind, level, _) = item(&pairs);
-    let answered = |wanted: &str| pairs.iter().find(|(key, _)| *key == wanted).map(|(_, value)| *value);
     // Typed numbers are checked here, so the message names the question, not its key.
-    for (key, label) in decimal_questions(kind, level, answered) {
-        if answered(key).is_some_and(|text| Milli::parse(text).is_none()) {
+    for (key, label) in decimal_questions(kind, level, &pairs) {
+        if answer(&pairs, key).is_some_and(|text| Milli::parse(text).is_none()) {
             return Err(view::bad_number(&label));
         }
     }
@@ -137,7 +131,7 @@ pub fn chuop_report(answers: &str) -> Result<ChuopReport, String> {
     let (goal, _path) = chuop::export::parse_args(&args)?;
     let report = chuop::report::build_report(goal);
     Ok(ChuopReport {
-        header: view::header(&report).into_iter().map(|(label, value)| Pair { label, value }).collect(),
+        header: view::header(&report).into_iter().map(Pair::from).collect(),
         sources: text_table(view::sources(&report)),
         nearby: view::nearby(&report).map(text_table),
         nearby_note: view::nearby_note(),

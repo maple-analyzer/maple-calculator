@@ -1,7 +1,7 @@
 // What every calculator page is built from: elements, the form, and the result pieces.
 // The words and numbers come from wasm; this file only lays them out.
 
-import type { Field, Pair, TextTable } from "./wasm/maple_wasm.js";
+import type { Field, TextTable } from "./wasm/maple_wasm.js";
 
 type Child = Node | string;
 type Attributes = Record<string, string>;
@@ -20,21 +20,66 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** The frame of a calculator page: the form's box on the left, the result on the right. */
+export function calculator(host: HTMLElement): { form: HTMLElement; result: HTMLElement } {
+  const form = el("div", "form");
+  const result = el("div", "result");
+  host.append(el("div", "calculator", [panel("", [form]), result]));
+  return { form, result };
+}
+
+/** Takes something wasm handed over, to give it back when the drawing is done. */
+export type Hold = <T extends { free(): void }>(value: T) => T;
+
+/**
+ * Run `draw`, which fills `host`. What it holds is given back to wasm afterwards; if it fails,
+ * `host` shows the message instead.
+ */
+export function showResult(host: HTMLElement, draw: (hold: Hold) => void): void {
+  const held: { free(): void }[] = [];
+  try {
+    draw((value) => {
+      held.push(value);
+      return value;
+    });
+  } catch (error) {
+    host.replaceChildren(el("p", "error", [String(error)]));
+  } finally {
+    for (const value of held) value.free();
+  }
+}
+
+/**
+ * Run `draw`, which redraws inside `host`, and leave focus where it was: on the same control
+ * if it is still there, else on what was drawn in its place (the control with the same id,
+ * or the selected button of the group with that id).
+ */
+export function keepFocus(host: HTMLElement, draw: () => void): void {
+  const active = document.activeElement;
+  const named = active?.closest("[id]");
+  const id = named && named !== host && host.contains(named) ? named.id : "";
+  draw();
+  if (!(active instanceof HTMLElement) || document.activeElement === active) return;
+  const again = active.isConnected ? active : id ? host.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null;
+  const selected = again?.querySelector<HTMLElement>(`[aria-pressed="true"], [aria-current="true"]`);
+  (selected ?? again)?.focus({ preventScroll: true });
+}
+
 /** A titled box. */
 export function panel(title: string, children: Child[]): HTMLElement {
   return el("section", "panel", [...(title ? [el("h2", "", [title])] : []), ...children]);
 }
 
-/** (label, value) rows. */
-export function pairs(rows: Pair[]): HTMLElement {
+/** (label, value) rows; a row's class is that of its value. */
+export function pairs(rows: { label: string; value: string; className?: string }[]): HTMLElement {
   return el(
     "dl",
     "pairs",
-    rows.flatMap((row) => [el("dt", "", [row.label]), el("dd", "", [row.value])]),
+    rows.flatMap((row) => [el("dt", "", [row.label]), el("dd", row.className ?? "", [row.value])]),
   );
 }
 
-export type Cell = { text: string; className?: string };
+type Cell = { text: string; className?: string };
 
 /** A table; `headers` may be empty. A row's class marks the whole row. */
 export function table(headers: Cell[], rows: { cells: Cell[]; className?: string }[]): HTMLElement {
@@ -56,7 +101,8 @@ export function table(headers: Cell[], rows: { cells: Cell[]; className?: string
 /** A table whose words and cell roles come from wasm, in a titled box. Columns after the
  * first `leftColumns` are right-aligned. */
 export function textTable(source: TextTable, leftColumns: number): HTMLElement {
-  const width = source.headers.length;
+  const titles = source.headers; // each read copies the list out of wasm
+  const width = titles.length;
   const side = (column: number) => (column < leftColumns ? "" : "right");
   const cells = source.cells;
   const rows = Array.from({ length: cells.length / width }, (_, row) => ({
@@ -65,7 +111,7 @@ export function textTable(source: TextTable, leftColumns: number): HTMLElement {
       className: `${cell.role} ${side(column)}`,
     })),
   }));
-  const headers = source.headers.map((text, column) => ({ text, className: side(column) }));
+  const headers = titles.map((text, column) => ({ text, className: side(column) }));
   return panel(source.title, [table(headers, rows)]);
 }
 
@@ -74,12 +120,38 @@ export function textTable(source: TextTable, leftColumns: number): HTMLElement {
 /** Every answer as text, by field key. */
 export type Answers = Record<string, string>;
 
+/** A question of the form (crates/maple-wasm/src/field.rs), copied out of wasm. */
+export type Question = {
+  key: string;
+  label: string;
+  kind: string;
+  choices: { label: string; value: string }[];
+  initial: string;
+  max: number;
+  unit: string;
+};
+
+/** Copy the questions out of wasm and give the wasm side back: every read of a field there
+ * copies it again. */
+export function questions(fields: Field[]): Question[] {
+  return fields.map((field) => {
+    const choices = field.choices.map((choice) => {
+      const plain = { label: choice.label, value: choice.value };
+      choice.free();
+      return plain;
+    });
+    const { key, label, kind, initial, max, unit } = field;
+    field.free();
+    return { key, label, kind, choices, initial, max, unit };
+  });
+}
+
 /** A list this short, with labels this short in total, is shown as buttons side by side
  * rather than a drop-down. */
 const MAX_SEGMENTS = 3;
 const MAX_SEGMENT_TEXT = 24;
 
-const asSegments = (field: Field) =>
+const asSegments = (field: Question) =>
   field.choices.length <= MAX_SEGMENTS &&
   field.choices.reduce((length, choice) => length + choice.label.length, 0) <= MAX_SEGMENT_TEXT;
 
@@ -87,7 +159,7 @@ const asSegments = (field: Field) =>
  * Keep each answer that still fits its field; otherwise fall back to the field's default.
  * Returns true when something changed, since a later field may depend on it.
  */
-export function settle(fields: Field[], answers: Answers): boolean {
+function settle(fields: Question[], answers: Answers): boolean {
   let changed = false;
   for (const field of fields) {
     const current = answers[field.key];
@@ -110,41 +182,48 @@ export function settle(fields: Field[], answers: Answers): boolean {
 }
 
 /** The answers to the questions shown, as the `key=value` lines the wasm side reads. */
-export function answerLines(fields: Field[], answers: Answers): string {
+export function answerLines(fields: Question[], answers: Answers): string {
   return fields.map((field) => `${field.key}=${answers[field.key]}`).join("\n");
 }
 
-/** Run `draw`, then give focus back to the control that had it if drawing moved that control
- * (moving an element in the page takes its focus away). */
-export function keepFocus(draw: () => void): void {
-  const active = document.activeElement;
-  draw();
-  if (active instanceof HTMLElement && active.isConnected && document.activeElement !== active) {
-    active.focus({ preventScroll: true });
-  }
+/** Every answer so far as `key=value` lines: what the wasm side decides the questions from. */
+export function allAnswerLines(answers: Answers): string {
+  return Object.entries(answers)
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+}
+
+/**
+ * Ask a calculator's questions in `form`. `fields` gives the questions for the answers so
+ * far; an answer can change a later question (the part decides the levels), so they are
+ * settled until nothing moves. `redraw` is called after the player answers. Returns the
+ * questions shown.
+ */
+export function ask(form: HTMLElement, fields: () => Field[], answers: Answers, redraw: () => void): Question[] {
+  let current = questions(fields());
+  while (settle(current, answers)) current = questions(fields());
+  drawForm(form, current, answers, (key, value) => {
+    answers[key] = value;
+    redraw();
+  });
+  return current;
 }
 
 // A typed answer is taken when its box loses focus. When a press on something else caused
 // that, drawing at once would replace what is being pressed and the click would be lost, so
 // the answer waits until the press is over.
 let pressing = false;
+const waiting: (() => void)[] = [];
 const released = () => {
   pressing = false;
+  const acts = waiting.splice(0);
+  if (acts.length) setTimeout(() => acts.forEach((act) => act())); // after the click that follows
 };
 window.addEventListener("pointerdown", () => (pressing = true), true);
 window.addEventListener("pointerup", released, true);
 window.addEventListener("pointercancel", released, true);
 
-function afterPress(act: () => void): void {
-  if (!pressing) return act();
-  const later = () => {
-    window.removeEventListener("pointerup", later);
-    window.removeEventListener("pointercancel", later);
-    setTimeout(act); // after the click that follows the release
-  };
-  window.addEventListener("pointerup", later);
-  window.addEventListener("pointercancel", later);
-}
+const afterPress = (act: () => void) => (pressing ? waiting.push(act) : act());
 
 /** One question on the page: its row, and how to show another answer in it. */
 type Row = { node: HTMLElement; show: (value: string) => void };
@@ -152,11 +231,7 @@ type Row = { node: HTMLElement; show: (value: string) => void };
 type Form = { rows: Map<string, Row & { shape: string }>; change: (key: string, value: string) => void };
 const forms = new WeakMap<HTMLElement, Form>();
 
-/** What a row is built from, apart from the answer; a row is kept while this stays the same. */
-const shapeOf = (field: Field) =>
-  JSON.stringify([field.kind, field.label, field.unit, field.choices.map((choice) => [choice.label, choice.value])]);
-
-function row(field: Field, set: (value: string) => void): Row {
+function row(field: Question, set: (value: string) => void): Row {
   const id = `field-${field.key}`;
   const framed = (tag: "span" | "label", control: HTMLElement) =>
     el("div", "field", [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
@@ -212,7 +287,7 @@ function row(field: Field, set: (value: string) => void): Row {
  */
 export function drawForm(
   host: HTMLElement,
-  fields: Field[],
+  fields: Question[],
   answers: Answers,
   change: (key: string, value: string) => void,
 ): void {
@@ -220,10 +295,10 @@ export function drawForm(
   forms.set(host, form);
   form.change = change;
 
-  const focusedId = host.contains(document.activeElement) ? document.activeElement?.closest("[id]")?.id : undefined;
   const rows: Form["rows"] = new Map();
   for (const field of fields) {
-    const shape = shapeOf(field);
+    // What a row is built from, apart from the answer; a row is kept while this stays the same.
+    const shape = JSON.stringify([field.kind, field.label, field.unit, field.choices]);
     const kept = form.rows.get(field.key);
     const current =
       kept?.shape === shape ? kept : { shape, ...row(field, (value) => form.change(field.key, value)) };
@@ -242,11 +317,5 @@ export function drawForm(
     const extra = next;
     next = next.nextElementSibling;
     extra.remove();
-  }
-
-  // The focused control was rebuilt (its choices changed): focus what took its place.
-  if (focusedId && !host.contains(document.activeElement)) {
-    const control = host.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`);
-    (control?.querySelector<HTMLElement>(`[aria-pressed="true"]`) ?? control)?.focus({ preventScroll: true });
   }
 }
