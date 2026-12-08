@@ -8,7 +8,7 @@ use jh::report::{SolvedItem, build_report};
 use jh::solver::Action;
 use jh::view;
 
-use crate::field::{Field, Pair, answer, answer_lines, is_on, parsed};
+use crate::field::{Choice, Field, Pair, answer, answer_lines, is_on, parsed};
 use crate::jh_config;
 
 /// The name the page styles an action by.
@@ -71,7 +71,8 @@ pub fn jh_fields(answers: &str) -> Vec<Field> {
         Field::count("free_whites", view::FREE_WHITES, MAX_FREE_ITEMS, view::FREE_UNIT),
         Field::count("free_innocents", view::FREE_INNOCENTS, MAX_FREE_ITEMS, view::FREE_UNIT),
         Field::pick("succ", view::SUCC, (0..=n_slots).map(|s| (view::succ_label(s), s.to_string()))),
-        Field::pick("fail", view::FAIL, (0..=top).map(|f| (view::fail_label(f, top - f), f.to_string()))),
+        // How many failures fit depends on the successes, so this is never laid out as buttons.
+        Field::list("fail", view::FAIL, (0..=top).map(|f| Choice::new(view::fail_label(f, top - f), f.to_string()))),
     ]
 }
 

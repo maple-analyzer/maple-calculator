@@ -16,7 +16,7 @@ use ability::guide::{self, Goal, Session};
 use ability::strategy::State;
 use ability::view::{self, Advice};
 
-use crate::field::{Field, Pair, answer, answer_lines};
+use crate::field::{Choice, Field, Pair, answer, answer_lines};
 
 /// The option chart, read from the data tables once.
 fn chart() -> &'static Chart {
@@ -61,14 +61,21 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
         // Before the slot is answered its option and grade are those it will default to.
         let shown = option.unwrap_or(choices[0]);
         let grades = guide::grade_choices(chart, shown);
-        // The option is written in its grade's colour; each slot (option and grade) stands apart.
+        let wanted = grade.unwrap_or(grades[0]);
+        // Each option is written in the colour of the grade it would have here: the slot's
+        // grade if it can roll that, else its own first. Each slot stands apart.
+        let tone = |candidate: usize| {
+            let own = guide::grade_choices(chart, candidate);
+            if own.contains(&wanted) { wanted } else { own[0] }
+        };
         fields.push(
-            Field::pick(
+            Field::list(
                 &format!("target{slot}"),
                 &view::target_slot(slot),
-                choices.iter().map(|&candidate| (chart.names[candidate].clone(), chart.keys[candidate].clone())),
+                choices.iter().map(|&candidate| {
+                    Choice::new(chart.names[candidate].clone(), chart.keys[candidate].clone()).toned(tone(candidate))
+                }),
             )
-            .toned(grade.unwrap_or(grades[0]))
             .spaced_when(index > 0),
         );
         fields.push(Field::pick(
@@ -223,16 +230,16 @@ impl AbilityGuide {
     }
 
     /// A question about one line: `none` (the empty answer) first, then each target that can
-    /// stand on that line. `open` says whether a target can be picked now; one that cannot
-    /// (it is on another line) stays in the list, so the list is the same whatever the board.
+    /// stand on that line, in its grade's colour. `open` says whether a target can be picked
+    /// now; one that cannot (it is on another line) stays in the list, so the list is the same
+    /// whatever the board.
     fn line_field(&self, key: &str, question: &str, none: &str, line: usize, open: impl Fn(usize) -> bool) -> Field {
-        let none = (none.to_string(), String::new(), true);
+        let none = Choice::new(none.to_string(), String::new());
         let targets = self.session.fitting(line, |_| true);
-        Field::choose(
-            key,
-            question,
-            once(none).chain(targets.into_iter().map(|t| (self.target_label(t), t.to_string(), open(t)))),
-        )
+        let target = |t: usize| {
+            Choice::new(self.target_label(t), t.to_string()).open_when(open(t)).toned(self.session.goal.grades[t])
+        };
+        Field::list(key, question, once(none).chain(targets.into_iter().map(target)))
     }
 
     /// The amounts left to pay, one text per currency: "444만 명성치".

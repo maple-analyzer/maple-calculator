@@ -235,33 +235,6 @@ a:focus-visible {
   font-weight: 700;
 }
 
-/* A choice that cannot be picked now: it keeps its place so the list does not change. */
-.segments button.closed {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-/* Buttons that may not fit on one row: each is as wide as its text and they wrap. */
-.segments.wrapping {
-  height: auto;
-  flex-wrap: wrap;
-  gap: 6px;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-}
-
-.segments.wrapping button {
-  flex: 0 1 auto;
-  min-height: 40px;
-  border: 1px solid var(--surface1);
-  border-radius: 8px;
-}
-
-.segments.wrapping button:first-child {
-  border-left: 1px solid var(--surface1);
-}
-
 /* A question that begins a group stands apart from the one above. */
 .field.spaced {
   margin-top: 8px;
@@ -269,9 +242,14 @@ a:focus-visible {
   border-top: 1px solid var(--surface0);
 }
 
-/* The drop-down list itself stays in the usual colour when the answer picked is toned. */
+/* In the open list an answer has its own colour (a grade's class, or the usual one), not
+   that of the answer picked; one that cannot be picked now is dim. */
 select option {
   color: var(--text);
+}
+
+select option:disabled {
+  color: var(--note);
 }
 
 /* --- Result pieces ----------------------------------------------------------------------- */

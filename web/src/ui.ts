@@ -141,7 +141,7 @@ export type Question = {
   label: string;
   kind: string;
   /** A disabled choice is shown, so the list keeps its shape, but cannot be picked now. */
-  choices: { label: string; value: string; disabled: boolean }[];
+  choices: { label: string; value: string; disabled: boolean; tone: string }[];
   initial: string;
   max: number;
   unit: string;
@@ -151,12 +151,10 @@ export type Question = {
   half: boolean;
   /** Begins a group: stands apart from the question above. */
   spaced: boolean;
-  /** The class the picked answer is coloured by; empty for the usual colour. */
-  tone: string;
 };
 
 /** One of `choices` is the answer. */
-const isPick = (field: Question) => field.kind === "pick" || field.kind === "choose";
+const isPick = (field: Question) => field.kind === "pick" || field.kind === "list";
 
 /** A heading is a line of the form, not a question. */
 const isQuestion = (field: Question) => field.kind !== "heading";
@@ -166,26 +164,26 @@ const isQuestion = (field: Question) => field.kind !== "heading";
 export function questions(fields: Field[]): Question[] {
   return fields.map((field) => {
     const choices = field.choices.map((choice) => {
-      const plain = { label: choice.label, value: choice.value, disabled: choice.disabled };
+      const plain = { label: choice.label, value: choice.value, disabled: choice.disabled, tone: choice.tone };
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit, disabled, half, spaced, tone } = field;
+    const { key, label, kind, initial, max, unit, disabled, half, spaced } = field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit, disabled, half, spaced, tone };
+    return { key, label, kind, choices, initial, max, unit, disabled, half, spaced };
   });
 }
 
-/** A pick with a list this short, with labels this short in total, is shown as buttons side
- * by side rather than a drop-down. A "choose" question is always buttons: they wrap onto
- * further rows when they do not fit. */
+/** A "pick" with a list this short, with labels this short in total, is shown as buttons side
+ * by side rather than a drop-down. A "list" question is always a drop-down: its choices may
+ * change with other answers, and the control must not change with them. */
 const MAX_SEGMENTS = 3;
 const MAX_SEGMENT_TEXT = 24;
 
 const asSegments = (field: Question) =>
-  field.kind === "choose" ||
-  (field.choices.length <= MAX_SEGMENTS &&
-    field.choices.reduce((length, choice) => length + choice.label.length, 0) <= MAX_SEGMENT_TEXT);
+  field.kind === "pick" &&
+  field.choices.length <= MAX_SEGMENTS &&
+  field.choices.reduce((length, choice) => length + choice.label.length, 0) <= MAX_SEGMENT_TEXT;
 
 /**
  * Keep each answer that still fits its field; otherwise fall back to the field's default.
@@ -264,7 +262,7 @@ const afterPress = (act: () => void) => (pressing ? waiting.push(act) : act());
 
 /** One question on the page: its row, its controls, and how to show another answer in it.
  * `show` is also given the question as it is now, for what may change while the row is kept
- * (which choices can be picked, the answer's tone). */
+ * (which choices can be picked, how they are coloured). */
 type Row = {
   node: HTMLElement;
   controls: (HTMLInputElement | HTMLButtonElement | HTMLSelectElement)[];
@@ -309,17 +307,13 @@ function row(field: Question, set: (value: string) => void): Row {
       button.addEventListener("click", () => set(choice.value));
       return button;
     });
-    const group = field.kind === "choose" ? "segments wrapping" : "segments";
     return {
-      node: framed("span", el("div", group, buttons, { id, role: "group" })),
+      node: framed("span", el("div", "segments", buttons, { id, role: "group" })),
       controls: buttons,
-      show: (value, now) =>
-        buttons.forEach((button, index) => {
-          button.setAttribute("aria-pressed", String(field.choices[index].value === value));
-          const closed = now.choices[index].disabled;
-          button.classList.toggle("closed", closed);
-          button.disabled = now.disabled || closed;
-        }),
+      show: (value) =>
+        buttons.forEach((button, index) =>
+          button.setAttribute("aria-pressed", String(field.choices[index].value === value)),
+        ),
     };
   }
   const select = el(
@@ -334,8 +328,12 @@ function row(field: Question, set: (value: string) => void): Row {
     controls: [select],
     show: (value, now) => {
       select.value = value;
-      select.className = now.tone;
-      [...select.options].forEach((option, index) => (option.disabled = now.choices[index].disabled));
+      // The closed drop-down is written in the colour of the answer picked.
+      select.className = now.choices.find((choice) => choice.value === value)?.tone ?? "";
+      [...select.options].forEach((option, index) => {
+        option.disabled = now.choices[index].disabled;
+        option.className = now.choices[index].tone;
+      });
     },
   };
 }
