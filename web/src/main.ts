@@ -1,13 +1,14 @@
 import "./style.css";
 import init from "./wasm/maple_wasm.js";
-import { el } from "./ui.ts";
+import { type Answers, el } from "./ui.ts";
 import { abilityPage } from "./pages/ability.ts";
 import { chuopPage } from "./pages/chuop.ts";
 import { jhPage } from "./pages/jh.ts";
 
-/** A calculator: its tab and the function that fills the page. `mount` may return what to
- * do when the page is left (give a solved problem back to wasm). */
-type Page = { path: string; title: string; mount: (host: HTMLElement) => (() => void) | void };
+/** A calculator: its tab and the function that fills the page. `mount` is given the page's
+ * answers, which are kept while the site is open, so a page comes back as it was left. It may
+ * return what to do when the page is left (give a solved problem back to wasm). */
+type Page = { path: string; title: string; mount: (host: HTMLElement, answers: Answers) => (() => void) | void };
 
 const pages: Page[] = [
   { path: "jh", title: "주문의 흔적", mount: jhPage },
@@ -16,6 +17,7 @@ const pages: Page[] = [
 ];
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
+const kept = new Map<Page, Answers>(pages.map((page) => [page, {}]));
 let leave: (() => void) | void;
 
 /** Draw the frame and the page the address names (`#/jh`), the first page by default. */
@@ -35,7 +37,7 @@ function route(): void {
     main,
   );
   document.title = `${page.title} · 메이플 계산기`;
-  leave = page.mount(main);
+  leave = page.mount(main, kept.get(page)!);
 }
 
 try {

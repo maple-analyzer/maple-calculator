@@ -140,7 +140,8 @@ export type Question = {
   key: string;
   label: string;
   kind: string;
-  choices: { label: string; value: string }[];
+  /** A disabled choice is shown, so the list keeps its shape, but cannot be picked now. */
+  choices: { label: string; value: string; disabled: boolean }[];
   initial: string;
   max: number;
   unit: string;
@@ -148,7 +149,14 @@ export type Question = {
   disabled: boolean;
   /** Two to a row. */
   half: boolean;
+  /** Begins a group: stands apart from the question above. */
+  spaced: boolean;
+  /** The class the picked answer is coloured by; empty for the usual colour. */
+  tone: string;
 };
+
+/** One of `choices` is the answer. */
+const isPick = (field: Question) => field.kind === "pick" || field.kind === "choose";
 
 /** A heading is a line of the form, not a question. */
 const isQuestion = (field: Question) => field.kind !== "heading";
@@ -158,24 +166,26 @@ const isQuestion = (field: Question) => field.kind !== "heading";
 export function questions(fields: Field[]): Question[] {
   return fields.map((field) => {
     const choices = field.choices.map((choice) => {
-      const plain = { label: choice.label, value: choice.value };
+      const plain = { label: choice.label, value: choice.value, disabled: choice.disabled };
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit, disabled, half } = field;
+    const { key, label, kind, initial, max, unit, disabled, half, spaced, tone } = field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit, disabled, half };
+    return { key, label, kind, choices, initial, max, unit, disabled, half, spaced, tone };
   });
 }
 
-/** A list this short, with labels this short in total, is shown as buttons side by side
- * rather than a drop-down. */
+/** A pick with a list this short, with labels this short in total, is shown as buttons side
+ * by side rather than a drop-down. A "choose" question is always buttons: they wrap onto
+ * further rows when they do not fit. */
 const MAX_SEGMENTS = 3;
 const MAX_SEGMENT_TEXT = 24;
 
 const asSegments = (field: Question) =>
-  field.choices.length <= MAX_SEGMENTS &&
-  field.choices.reduce((length, choice) => length + choice.label.length, 0) <= MAX_SEGMENT_TEXT;
+  field.kind === "choose" ||
+  (field.choices.length <= MAX_SEGMENTS &&
+    field.choices.reduce((length, choice) => length + choice.label.length, 0) <= MAX_SEGMENT_TEXT);
 
 /**
  * Keep each answer that still fits its field; otherwise fall back to the field's default.
@@ -186,9 +196,9 @@ function settle(fields: Question[], answers: Answers): boolean {
   for (const field of fields.filter(isQuestion)) {
     const current = answers[field.key];
     let next: string;
-    if (field.kind === "pick") {
-      const fits = field.choices.some((choice) => choice.value === current);
-      next = fits ? current : field.initial || field.choices[0].value;
+    if (isPick(field)) {
+      const open = field.choices.filter((choice) => !choice.disabled);
+      next = open.some((choice) => choice.value === current) ? current : field.initial || open[0].value;
     } else if (field.kind === "count") {
       const number = Math.trunc(Number(current ?? field.initial));
       next = String(Number.isFinite(number) ? Math.min(Math.max(number, 0), field.max) : field.initial);
@@ -252,11 +262,13 @@ window.addEventListener("pointercancel", released, true);
 
 const afterPress = (act: () => void) => (pressing ? waiting.push(act) : act());
 
-/** One question on the page: its row, its controls, and how to show another answer in it. */
+/** One question on the page: its row, its controls, and how to show another answer in it.
+ * `show` is also given the question as it is now, for what may change while the row is kept
+ * (which choices can be picked, the answer's tone). */
 type Row = {
   node: HTMLElement;
   controls: (HTMLInputElement | HTMLButtonElement | HTMLSelectElement)[];
-  show: (value: string) => void;
+  show: (value: string, now: Question) => void;
 };
 /** A drawn form: its rows by field key, and who to tell about an answer. */
 type Form = { rows: Map<string, Row & { shape: string }>; change: (key: string, value: string) => void };
@@ -266,11 +278,11 @@ function row(field: Question, set: (value: string) => void): Row {
   if (!isQuestion(field)) return { node: el("h2", "", [field.label]), controls: [], show: () => {} };
 
   const id = `field-${field.key}`;
-  const className = field.half ? "field half" : "field";
+  const className = ["field", ...(field.half ? ["half"] : []), ...(field.spaced ? ["spaced"] : [])].join(" ");
   const framed = (tag: "span" | "label", control: HTMLElement) =>
     el("div", className, [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
 
-  if (field.kind !== "pick") {
+  if (!isPick(field)) {
     const count = field.kind === "count";
     const input = el("input", "", [], {
       id,
@@ -297,13 +309,17 @@ function row(field: Question, set: (value: string) => void): Row {
       button.addEventListener("click", () => set(choice.value));
       return button;
     });
+    const group = field.kind === "choose" ? "segments wrapping" : "segments";
     return {
-      node: framed("span", el("div", "segments", buttons, { id, role: "group" })),
+      node: framed("span", el("div", group, buttons, { id, role: "group" })),
       controls: buttons,
-      show: (value) =>
-        buttons.forEach((button, index) =>
-          button.setAttribute("aria-pressed", String(field.choices[index].value === value)),
-        ),
+      show: (value, now) =>
+        buttons.forEach((button, index) => {
+          button.setAttribute("aria-pressed", String(field.choices[index].value === value));
+          const closed = now.choices[index].disabled;
+          button.classList.toggle("closed", closed);
+          button.disabled = now.disabled || closed;
+        }),
     };
   }
   const select = el(
@@ -313,7 +329,15 @@ function row(field: Question, set: (value: string) => void): Row {
     { id },
   );
   select.addEventListener("change", () => set(select.value));
-  return { node: framed("label", select), controls: [select], show: (value) => (select.value = value) };
+  return {
+    node: framed("label", select),
+    controls: [select],
+    show: (value, now) => {
+      select.value = value;
+      select.className = now.tone;
+      [...select.options].forEach((option, index) => (option.disabled = now.choices[index].disabled));
+    },
+  };
 }
 
 /**
@@ -335,14 +359,14 @@ export function drawForm(
   const rows: Form["rows"] = new Map();
   for (const field of fields) {
     // What a row is built from, apart from the answer; a row is kept while this stays the same.
-    const shape = JSON.stringify([field.kind, field.label, field.unit, field.choices, field.half]);
+    const choices = field.choices.map((choice) => [choice.label, choice.value]);
+    const shape = JSON.stringify([field.kind, field.label, field.unit, choices, field.half, field.spaced]);
     const kept = form.rows.get(field.key);
     const answer = (value: string) => {
       takeWaiting();
       form.change(field.key, value);
     };
     const current = kept?.shape === shape ? kept : { shape, ...row(field, answer) };
-    current.show(answers[field.key]);
     current.node.classList.toggle("disabled", field.disabled);
     for (const control of current.controls) {
       // A typed box that is not asked can still be reached, only not typed in: Tab picks where
@@ -350,6 +374,7 @@ export function drawForm(
       if (control instanceof HTMLInputElement) control.readOnly = field.disabled;
       else control.disabled = field.disabled;
     }
+    current.show(answers[field.key], field);
     rows.set(field.key, current);
   }
   form.rows = rows;

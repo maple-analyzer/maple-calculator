@@ -19,6 +19,8 @@ pub const GRADE: &str = "등급";
 pub const RESET_TYPE: &str = "재설정 종류";
 pub const EVENT: &str = "반값 이벤트";
 pub const RATES: &str = "추천 기준 환산";
+/// In the goal box when the reset type charges one currency: there is nothing to convert.
+pub const NO_RATES: &str = "없음";
 pub const EVENT_QUESTION: &str = "반값 이벤트 기간인가요?";
 /// (answer, what it means, the event flag), the default first.
 pub const EVENT_CHOICES: [(&str, &str, bool); 2] = [("예", "반값 가격", true), ("아니요", "정가", false)];

@@ -105,9 +105,8 @@ function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: 
   );
 }
 
-export function jhPage(host: HTMLElement): () => void {
+export function jhPage(host: HTMLElement, answers: Answers): () => void {
   const { form, result } = calculator(host);
-  const answers: Answers = {};
   let item: JhItem | undefined;
   let itemKey = "";
 

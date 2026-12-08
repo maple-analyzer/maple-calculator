@@ -2,22 +2,27 @@
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
-/// One answer the player can pick: the text shown and the value handed back.
+/// One answer the player can pick: the text shown and the value handed back. A `disabled`
+/// answer is shown, so the list keeps its shape, but cannot be picked now.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Choice {
     pub label: String,
     pub value: String,
+    pub disabled: bool,
 }
 
 /// A question, by `kind`:
 /// - "pick": one of `choices`; `initial` is the default, or the first choice when empty.
+/// - "choose": a pick whose choices are always laid out as buttons, never a drop-down.
 /// - "count": a whole number typed in, from 0 to `max`, starting at `initial`, followed by `unit`.
 /// - "decimal": a decimal typed in, starting at `initial`; the calculator checks it.
 /// - "heading": not a question: `label` is written above the questions that follow.
 ///
 /// `disabled` questions are shown, so the form keeps its shape, but cannot be answered and
-/// their answers are not sent. `half` questions sit two to a row.
+/// their answers are not sent. `half` questions sit two to a row. `spaced` questions begin a
+/// group: they stand apart from the question above. `tone` names how the answer picked is
+/// coloured (a grade's key), empty for the usual colour.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Field {
@@ -30,6 +35,8 @@ pub struct Field {
     pub unit: String,
     pub disabled: bool,
     pub half: bool,
+    pub spaced: bool,
+    pub tone: String,
 }
 
 impl Field {
@@ -44,12 +51,21 @@ impl Field {
             unit: String::new(),
             disabled: false,
             half: false,
+            spaced: false,
+            tone: String::new(),
         }
     }
 
     pub fn pick(key: &str, label: &str, choices: impl IntoIterator<Item = (String, String)>) -> Self {
-        let choices = choices.into_iter().map(|(label, value)| Choice { label, value }).collect();
+        let choices = choices.into_iter().map(|(label, value)| Choice { label, value, disabled: false }).collect();
         Self { choices, ..Self::new(key, label, "pick") }
+    }
+
+    /// `choices` are (label, value, whether it can be picked now).
+    pub fn choose(key: &str, label: &str, choices: impl IntoIterator<Item = (String, String, bool)>) -> Self {
+        let choices =
+            choices.into_iter().map(|(label, value, open)| Choice { label, value, disabled: !open }).collect();
+        Self { choices, ..Self::new(key, label, "choose") }
     }
 
     pub fn count(key: &str, label: &str, max: usize, unit: &str) -> Self {
@@ -72,6 +88,16 @@ impl Field {
     /// The same question, two to a row.
     pub fn half(self) -> Self {
         Self { half: true, ..self }
+    }
+
+    /// The same question, standing apart from the one above when `spaced`.
+    pub fn spaced_when(self, spaced: bool) -> Self {
+        Self { spaced, ..self }
+    }
+
+    /// The same question with its answer coloured as `tone`.
+    pub fn toned(self, tone: &str) -> Self {
+        Self { tone: tone.into(), ..self }
     }
 
     /// The same question with `value` as its default.

@@ -16,9 +16,8 @@ import {
   textTable,
 } from "../ui.ts";
 
-export function chuopPage(host: HTMLElement): void {
+export function chuopPage(host: HTMLElement, answers: Answers): void {
   const { form, result } = calculator(host);
-  const answers: Answers = {};
   let drawn: string | undefined; // the answers the result on the page is for
 
   const draw = (): void =>

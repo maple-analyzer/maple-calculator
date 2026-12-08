@@ -52,39 +52,59 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
     let offered = guide::target_choices(chart);
     let slots = picked(chart, &offered, &pairs);
     let mut fields = Vec::new();
-    for (index, (option, _)) in slots.iter().enumerate() {
+    for (index, (option, grade)) in slots.iter().enumerate() {
         let slot = index + 1;
         let taken = |candidate: usize| {
             slots.iter().enumerate().any(|(other, (held, _))| other != index && *held == Some(candidate))
         };
         let choices: Vec<usize> = offered.iter().copied().filter(|&candidate| !taken(candidate)).collect();
-        fields.push(Field::pick(
-            &format!("target{slot}"),
-            &view::target_slot(slot),
-            choices.iter().map(|&candidate| (chart.names[candidate].clone(), chart.keys[candidate].clone())),
-        ));
-        // Before the slot is answered its grades are those of the option it will default to.
+        // Before the slot is answered its option and grade are those it will default to.
         let shown = option.unwrap_or(choices[0]);
+        let grades = guide::grade_choices(chart, shown);
+        // The option is written in its grade's colour; each slot (option and grade) stands apart.
+        fields.push(
+            Field::pick(
+                &format!("target{slot}"),
+                &view::target_slot(slot),
+                choices.iter().map(|&candidate| (chart.names[candidate].clone(), chart.keys[candidate].clone())),
+            )
+            .toned(grade.unwrap_or(grades[0]))
+            .spaced_when(index > 0),
+        );
         fields.push(Field::pick(
             &format!("grade{slot}"),
             view::GRADE,
-            guide::grade_choices(chart, shown).into_iter().map(|grade| (view::grade_text(grade), grade.to_string())),
+            grades.into_iter().map(|grade| (view::grade_text(grade), grade.to_string())),
         ));
     }
-    fields.push(Field::pick(
-        "event",
-        view::EVENT_QUESTION,
-        view::EVENT_CHOICES
-            .into_iter()
-            .map(|(answer, meaning, on)| (view::event_choice(answer, meaning), on.to_string())),
-    ));
+    fields.push(
+        Field::pick(
+            "event",
+            view::EVENT_QUESTION,
+            view::EVENT_CHOICES
+                .into_iter()
+                .map(|(answer, meaning, on)| (view::event_choice(answer, meaning), on.to_string())),
+        )
+        .spaced_when(true),
+    );
     // The exchange rate matters only when the reset type charges several currencies, and the
-    // reset type follows from the grades.
+    // reset type follows from the grades. Every rate some reset type needs is shown, so the
+    // form keeps its shape; those the goal's reset type does not need are not asked.
     let top = slots.iter().filter(|(_, grade)| *grade == Some(TARGET_GRADES[0])).count();
-    for (currency, default) in guide::rate_currencies(per_target_reset_type(top)) {
+    let needed = guide::rate_currencies(per_target_reset_type(top));
+    let mut rates: Vec<(&'static str, f64)> = Vec::new();
+    for reset_type in (0..=slots.len()).map(per_target_reset_type) {
+        for rate in guide::rate_currencies(reset_type) {
+            if !rates.iter().any(|(currency, _)| *currency == rate.0) {
+                rates.push(rate);
+            }
+        }
+    }
+    for (currency, default) in rates {
         fields.push(
             Field::count(&format!("rate_{currency}"), &view::rate_question(currency), MAX_RATE, view::RATE_UNIT)
-                .starting_at(default.round().to_string()),
+                .starting_at(default.round().to_string())
+                .asked_when(needed.iter().any(|(asked, _)| *asked == currency)),
         );
     }
     fields
@@ -202,10 +222,17 @@ impl AbilityGuide {
         view::target_label(&self.session.names[target], self.session.goal.grades[target])
     }
 
-    /// A question about one line: `none` (the empty answer) first, then each of `targets`.
-    fn line_field(&self, key: &str, question: &str, none: &str, targets: Vec<usize>) -> Field {
-        let none = (none.to_string(), String::new());
-        Field::pick(key, question, once(none).chain(targets.into_iter().map(|t| (self.target_label(t), t.to_string()))))
+    /// A question about one line: `none` (the empty answer) first, then each target that can
+    /// stand on that line. `open` says whether a target can be picked now; one that cannot
+    /// (it is on another line) stays in the list, so the list is the same whatever the board.
+    fn line_field(&self, key: &str, question: &str, none: &str, line: usize, open: impl Fn(usize) -> bool) -> Field {
+        let none = (none.to_string(), String::new(), true);
+        let targets = self.session.fitting(line, |_| true);
+        Field::choose(
+            key,
+            question,
+            once(none).chain(targets.into_iter().map(|t| (self.target_label(t), t.to_string(), open(t)))),
+        )
     }
 
     /// The amounts left to pay, one text per currency: "444만 명성치".
@@ -274,6 +301,10 @@ impl AbilityGuide {
             let label = if index == 0 { view::RATES } else { "" };
             rows.push(Pair { label: label.into(), value: rate_text(currency, *value), dim: false });
         }
+        // The box keeps its rows whatever the goal.
+        if goal.rates.is_empty() {
+            rows.push(Pair { label: view::RATES.into(), value: view::NO_RATES.into(), dim: true });
+        }
         rows
     }
 
@@ -284,18 +315,16 @@ impl AbilityGuide {
     /// The question and the answers for the lock on `line`, given the other lines of `state`.
     pub fn lock_field(&self, state: &str, line: usize) -> Result<Field, String> {
         let state = self.state(state)?;
-        let fitting = self.session.fitting(line, |t| !state.has_target(t) || state.on_line(line) == Some(t));
-        Ok(self.line_field(&format!("lock{line}"), &view::locked_question(line), view::NOT_LOCKED, fitting))
+        let open = |t| !state.has_target(t) || state.on_line(line) == Some(t);
+        Ok(self.line_field(&format!("lock{line}"), &view::locked_question(line), view::NOT_LOCKED, line, open))
     }
 
     /// The question and the answers for what showed on the free `line`, given the locks
     /// `state` and what `shown` (locks plus answers so far) already holds.
     pub fn shown_field(&self, state: &str, shown: &str, line: usize) -> Result<Field, String> {
         let (state, shown) = (self.state(state)?, self.state(shown)?);
-        let fitting = self
-            .session
-            .fitting(line, |t| !state.has_target(t) && (!shown.has_target(t) || shown.on_line(line) == Some(t)));
-        Ok(self.line_field(&format!("shown{line}"), &view::shown_question(line), view::NOT_SHOWN_CHOICE, fitting))
+        let open = |t| !state.has_target(t) && (!shown.has_target(t) || shown.on_line(line) == Some(t));
+        Ok(self.line_field(&format!("shown{line}"), &view::shown_question(line), view::NOT_SHOWN_CHOICE, line, open))
     }
 
     pub fn locks_title(&self) -> String {

@@ -33,14 +33,18 @@ const boardText = (board: Board) =>
 const boardOf = (text: string): Board =>
   new Map(text.split(",").filter(Boolean).map((pair) => pair.split(":").map(Number) as [number, number]));
 
-export function abilityPage(host: HTMLElement): () => void {
+/** Where the boards are kept among the page's answers; they are not questions of the form. */
+const LOCKS = "locks";
+const SHOWN = "shown";
+
+export function abilityPage(host: HTMLElement, answers: Answers): () => void {
   const { form, result } = calculator(host);
-  const answers: Answers = {};
   let guide: AbilityGuide | undefined;
   let goalKey = "";
-  let locks: Board = new Map();
+  // Kept from the last visit; they belong to the goal the kept answers describe.
+  let locks: Board = boardOf(answers[LOCKS] ?? "");
   /** What showed on the free lines this reset, as typed in so far. */
-  let shown: Board = new Map();
+  let shown: Board = boardOf(answers[SHOWN] ?? "");
   /** Said once above the locks, after a board was completed. */
   let message = "";
 
@@ -56,9 +60,12 @@ export function abilityPage(host: HTMLElement): () => void {
       if (key !== goalKey) {
         guide?.free();
         guide = undefined;
+        if (goalKey) {
+          // Another goal; on the first draw the boards are those kept from the last visit.
+          locks = new Map();
+          shown = new Map();
+        }
         goalKey = key;
-        locks = new Map();
-        shown = new Map();
         message = "";
         try {
           guide = new AbilityGuide(key);
@@ -82,6 +89,8 @@ export function abilityPage(host: HTMLElement): () => void {
     el("td", `${targets[target].grade} wrap`, [targets[target].name]);
 
   const drawBoard = (): void => {
+    answers[LOCKS] = boardText(locks);
+    answers[SHOWN] = boardText(shown);
     const session = guide;
     if (session) keepFocus(host, () => showResult(result, (hold) => drawSession(session, hold)));
   };
@@ -98,7 +107,10 @@ export function abilityPage(host: HTMLElement): () => void {
         value: target.label,
         className: target.grade,
       })),
-      ...session.info(),
+      ...session.info().map((row) => {
+        const { label, value, dim } = hold(row);
+        return { label, value, className: dim ? "dim" : undefined };
+      }),
     ]);
 
     // One answer per line; a board is read back from the answers of its form.
