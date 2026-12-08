@@ -18,9 +18,7 @@ WEAPON_REQUIRED = "attack"
 DEFAULT_ATTACK_TIER = 6
 DEMON_AVENGER_REQUIRED = "max_hp"
 DEFAULT_WEIGHTS = {"all_stat": "10"}  # used when the arguments give none
-MAX_EXPECTED_USES = (
-    10_000  # targets needing more are not exported (docs/model.md § Cutoff)
-)
+MAX_EXPECTED_USES = 10_000  # targets needing more are not exported (docs/model.md § Cutoff)
 
 
 def read_csv(name: str) -> list[dict[str, str]]:
@@ -41,27 +39,17 @@ class Case:
     args: str
     target: int  # scaled by SCALE
     per_tier_score: tuple[int, ...]  # one per option of the item, scaled; 0 for junk
-    min_tier: tuple[
-        int | None, ...
-    ]  # one per option; a tier where the option is required
+    min_tier: tuple[int | None, ...]  # one per option; a tier where the option is required
     n_slots: int
 
 
 def sources() -> list[Source]:
     found = []
     for row in read_csv("tiers.csv"):
-        chances = {
-            int(key[1:]): int(value)
-            for key, value in row.items()
-            if key[0] == "t" and key[1:].isdigit()
-        }
+        chances = {int(key[1:]): int(value) for key, value in row.items() if key[0] == "t" and key[1:].isdigit()}
         assert sum(chances.values()) == PERCENT, row["source_key"]
         kept = {tier: percent for tier, percent in chances.items() if percent > 0}
-        found.append(
-            Source(
-                row["source_key"], row["source_ko"], tuple(kept), tuple(kept.values())
-            )
-        )
+        found.append(Source(row["source_key"], row["source_ko"], tuple(kept), tuple(kept.values())))
     return found
 
 

@@ -98,7 +98,10 @@ Before enumeration each scored option is reduced to one integer per tier
 (`weights . components * per_tier`); the loop only adds integers. Worst case (every option
 scored) is 3876 * 5^4 = 2.4M outcomes.
 
-Every source is computed for every goal; the source is not an input.
+Every source is reported for every goal; the source is not an input. Sources whose tier
+rows are equal (검은 환생의 불꽃 and 추가옵션 재설정) have the same distribution, so it is
+computed once and shared; they differ only in name and price (user decision 2026-12-08).
+Equality is read from `tiers.csv`, never assumed from the names.
 
 ## Cutoff
 

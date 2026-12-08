@@ -13,7 +13,7 @@ moves a 0.05% probability by far less than a simulation can resolve); the simula
 what catches a misreading of the rules that both exact computations could share.
 
 `just verify` builds the release binary, runs each row of `verify/cases.csv` (one `export`
-argument string) through it, runs both checks for every source, and writes
+argument string) through it, runs both checks once per distinct tier row (as the export has them), and writes
 `verify/results.md`. It exits non-zero on a failure.
 
 `cargo test` (`just check`, `tests/reference.rs`) additionally pins reference values

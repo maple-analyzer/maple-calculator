@@ -110,3 +110,11 @@ fn a_target_without_any_weight_is_dropped() {
     assert_eq!(report.goal.target, Milli::ZERO);
     assert!(report.nearby.is_empty());
 }
+
+#[test]
+fn sources_with_the_same_tier_row_share_one_curve() {
+    let report = report("kind=armor level=160 str=1 attack=3 target=120");
+    let curve = |key: &str| &report.sources.iter().find(|entry| entry.source.key == key).expect("source").curve;
+    assert_eq!(curve("black"), curve("reset"));
+    assert_ne!(curve("black"), curve("abyss"));
+}

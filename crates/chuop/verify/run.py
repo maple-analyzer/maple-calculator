@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import subprocess
 import sys
+from dataclasses import replace
 from fractions import Fraction
 from itertools import accumulate
 from pathlib import Path
@@ -32,23 +33,15 @@ def rust_curve(case: Case, out: Path) -> dict[str, list[tuple[int, int, int]]]:
         check=True,
         capture_output=True,
     )
-    lines = [
-        line
-        for line in out.read_text(encoding="utf-8").splitlines()
-        if not line.startswith("#")
-    ]
+    lines = [line for line in out.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
     rows: dict[str, list[tuple[int, int, int]]] = {}
     for row in csv.DictReader(lines):
         score = int(Fraction(row["score"]) * SCALE)
-        rows.setdefault(row["source_key"], []).append(
-            (score, int(row["numerator"]), int(row["denominator"]))
-        )
+        rows.setdefault(row["source_key"], []).append((score, int(row["numerator"]), int(row["denominator"])))
     return rows
 
 
-def check(
-    case: Case, source: Source, rows: list[tuple[int, int, int]], seed: int
-) -> tuple[str, bool]:
+def check(case: Case, source: Source, rows: list[tuple[int, int, int]], seed: int) -> tuple[str, bool]:
     """One results.md row and whether it passed."""
     mass, denominator = score_mass(case, source)
     scores = sorted(mass, reverse=True)
@@ -60,9 +53,7 @@ def check(
         for score, numerator in at_least.items()
         if numerator * MAX_EXPECTED_USES >= denominator
     }
-    exact_ok = len(rows) == len(expected) and all(
-        expected.get(score) == (num, den) for score, num, den in rows
-    )
+    exact_ok = len(rows) == len(expected) and all(expected.get(score) == (num, den) for score, num, den in rows)
     numerator = numerator_at_least(mass, case.target)
     exact_p = numerator / denominator
     simulated = simulate(case, source, N_USES, seed)
@@ -89,6 +80,20 @@ def check(
     return "| " + " | ".join(cells) + " |", ok
 
 
+def distinct_sources() -> list[Source]:
+    """One source per distinct tier row, named after every source that has that row.
+
+    Sources with equal rows are the same distribution; the export writes them once, under
+    the first one's key (docs/tui.md § Export).
+    """
+    merged: dict[tuple[tuple[int, ...], tuple[int, ...]], Source] = {}
+    for source in sources():
+        row = (source.tiers, source.percents)
+        twin = merged.get(row)
+        merged[row] = replace(twin, name=f"{twin.name} / {source.name}") if twin else source
+    return list(merged.values())
+
+
 def main() -> None:
     cases_path = ROOT / "verify" / "cases.csv"
     with cases_path.open(encoding="utf-8", newline="") as handle:
@@ -109,10 +114,11 @@ def main() -> None:
             "| 종류 | 정확한 확률 | 전수 계산 대조 | 몬테카를로 | 표준오차 | 차이 (σ) | 판정 |",
             "| --- | ---: | :---: | ---: | ---: | ---: | :---: |",
         ]
-        for index, source in enumerate(sources()):
-            line, ok = check(
-                case, source, rows.get(source.key, []), SEED + 100 * number + index
-            )
+        distinct = distinct_sources()
+        # Nothing may be exported under any other key (e.g. a twin written a second time).
+        all_ok &= set(rows) <= {source.key for source in distinct}
+        for index, source in enumerate(distinct):
+            line, ok = check(case, source, rows.get(source.key, []), SEED + 100 * number + index)
             lines.append(line)
             all_ok &= ok
     RESULTS.write_text("\n".join(lines) + "\n", encoding="utf-8")

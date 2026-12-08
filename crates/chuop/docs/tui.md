@@ -62,7 +62,9 @@ for the rest). A key given twice is an error. When every weight is 0 the target 
 Lines starting with `#` carry the settings (one `# key=value` per line, used for the plot
 title); given back as arguments they reproduce the goal, so a weight is listed whenever it
 differs from its default. Then `source_key,source_ko,score,numerator,denominator`: one row per attainable
-score per source, `numerator/denominator = P[goal with target = score]`, already cut at
+score per distinct tier row: sources with equal tier rows are written once, under the first
+one's `source_key` and with their names joined by ` / ` in `source_ko`
+(`black,검은 환생의 불꽃 / 추가옵션 재설정,...`; user decision 2026-12-08); `numerator/denominator = P[goal with target = score]`, already cut at
 `MAX_EXPECTED_USES`. `score` is the unscaled decimal.
 
 ## Plot
@@ -72,8 +74,8 @@ score per source, `numerator/denominator = P[goal with target = score]`, already
 first, so a figure needs no TUI.
 
 - x: target score. y: expected uses, **linear** (user decision 2026-12-07).
-- A step line per source (the curve is a step function), sources with identical rows
-  merged into one legend entry; a vertical line at the entered target, and each source's
+- A step line per exported curve (a step function; sources with equal tier rows already
+  share one, see Export); a vertical line at the entered target, and each source's
   expected uses for that target in the legend.
 - The x axis starts at the first target that takes some source `MIN_USES_DRAWN` (100)
   uses, or at the entered target if that is lower: below it the curve is flat on a linear

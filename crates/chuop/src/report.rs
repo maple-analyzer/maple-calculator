@@ -68,8 +68,15 @@ fn nearby_step(target: Milli) -> i64 {
 const NEARBY_EACH_SIDE: i64 = 4;
 
 pub fn build_report(goal: Goal) -> Report {
-    let sources: Vec<SourceReport> =
-        data::sources().into_iter().map(|source| SourceReport { curve: curve(&goal, &source), source }).collect();
+    let mut sources: Vec<SourceReport> = Vec::new();
+    for source in data::sources() {
+        // Equal tier rows (검환불, 재설정) mean the same distribution: only name and price differ.
+        let curve = match sources.iter().find(|seen| seen.source.tiers == source.tiers) {
+            Some(seen) => seen.curve.clone(),
+            None => curve(&goal, &source),
+        };
+        sources.push(SourceReport { source, curve });
+    }
     let nearby = if goal.has_weights() {
         let step = nearby_step(goal.target);
         (-NEARBY_EACH_SIDE..=NEARBY_EACH_SIDE)

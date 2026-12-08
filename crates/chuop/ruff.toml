@@ -1,0 +1,16 @@
+line-length = 120
+
+[lint]
+extend-select = [
+    "I",
+    "N",
+    "Q",
+    "PERF402",
+    "PERF403",
+    "PLE0115",
+    "PLE0117",
+    "PLR1704",
+    "PLR1714",
+    "PLW2901"
+]
+ignore = ["PLR2004", "PLW2901", "F401"]
