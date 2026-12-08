@@ -41,8 +41,9 @@ impl Choice {
 /// - "note": not a question: `label` is a remark written between the questions.
 ///
 /// `disabled` questions are shown, so the form keeps its shape, but cannot be answered and
-/// their answers are not sent. `half` questions sit two to a row. `spaced` questions begin a
-/// group: they stand apart from the question above.
+/// their answers are not sent. `half` questions sit two to a row. A `narrow` question sits at
+/// the end of the row of the question before it, which takes the rest. `spaced` questions
+/// begin a group: they stand apart from the question above.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Field {
@@ -55,6 +56,7 @@ pub struct Field {
     pub unit: String,
     pub disabled: bool,
     pub half: bool,
+    pub narrow: bool,
     pub spaced: bool,
 }
 
@@ -70,6 +72,7 @@ impl Field {
             unit: String::new(),
             disabled: false,
             half: false,
+            narrow: false,
             spaced: false,
         }
     }
@@ -107,6 +110,11 @@ impl Field {
     /// The same question, two to a row.
     pub fn half(self) -> Self {
         Self { half: true, ..self }
+    }
+
+    /// The same question, at the end of the row of the question before it.
+    pub fn narrow(self) -> Self {
+        Self { narrow: true, ..self }
     }
 
     /// The same question, standing apart from the one above when `spaced`.

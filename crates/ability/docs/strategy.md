@@ -49,8 +49,8 @@ a floor inside the asked grade's range leaves every higher grade counting whole.
 floor adds no state: where the target shows at a grade that counts, the share
 $P(\text{value} \ge \text{floor} \mid \text{option}, \text{grade})$ of it is a hit and the rest is
 not (`counting`), and a lock holds a hit as before. The lowest value of the grade as floor is
-the same goal as no floor. The lock guide does not ask for floors yet
-([todo.md](todo.md)).
+the same goal as no floor. The website asks each target for a floor, beside its option
+(`floor<slot>`, `crates/maple-wasm/src/ability_page.rs`); the TUI does not, and asks no value.
 
 ### Per-target reset type: a hardcoded exception
 

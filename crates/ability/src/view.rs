@@ -4,7 +4,7 @@
 use crate::chart::Chart;
 use crate::config::{self, CURRENCY_NAMES, GRADE_NAMES, RESET_TYPE_NAMES};
 use crate::format::{amount, money, percent, resets, worth_releasing};
-use crate::guide::{Session, SingleHit};
+use crate::guide::{self, Session, SingleHit};
 use crate::strategy::State;
 
 // --- The goal --------------------------------------------------------------------------------
@@ -16,6 +16,8 @@ pub const DOT: &str = " · ";
 pub const COST_JOIN: &str = " / ";
 pub const TARGETS: &str = "목표 옵션";
 pub const GRADE: &str = "등급";
+/// The question beside a target: the lowest value of it that counts.
+pub const FLOOR: &str = "최저 수치";
 /// Under the goal's options: a target counts at its grade or any higher one.
 pub const GOAL_NOTE: &str =
     "목표 옵션은 고른 등급 이상으로 나오면 달성으로 쳐요. 유니크를 골랐다면 레전드리로 나와도 달성이에요.";
@@ -46,6 +48,26 @@ pub fn rate_unit() -> String {
 /// The heading of one target's question: "목표 옵션 2".
 pub fn target_slot(slot: usize) -> String {
     format!("{TARGETS} {slot}")
+}
+
+/// What a target is asked for, cell by cell, so a list of targets lines up: the name, the
+/// grade and the lowest value, with `DOT`s between. `floor` is `None` for any value of the
+/// grade, written as its lowest.
+pub fn target_cells(chart: &Chart, option: usize, grade: &str, floor: Option<i64>) -> [String; 5] {
+    let lowest = guide::floor_choices(chart, option, grade).first().copied();
+    let value = floor.or(lowest).map(floor_text).unwrap_or_default();
+    let dot = || DOT.trim().to_string();
+    [chart.names[option].clone(), dot(), grade_text(grade), dot(), value]
+}
+
+/// A lowest wanted value: "8 이상".
+pub fn floor_text(value: i64) -> String {
+    format!("{value} 이상")
+}
+
+/// Said when a target's lowest value is not one its grade shows.
+pub fn bad_floor(slot: usize) -> String {
+    format!("{}: {FLOOR}는 고른 등급에서 나오는 수치여야 해요.", target_slot(slot))
 }
 
 /// A target with its grade: "보공 · 레전드리".
@@ -113,7 +135,7 @@ pub const OUTCOME_TITLE: &str = "이번 결과";
 pub const EMPTY_LINE: &str = "·";
 pub const NOT_LOCKED: &str = "잠그지 않음";
 pub const NOT_SHOWN: &str = "목표 옵션이 아님";
-pub const NOT_SHOWN_CHOICE: &str = "목표 옵션이 아님 (또는 등급이 다름)";
+pub const NOT_SHOWN_CHOICE: &str = "목표 옵션이 아님 (또는 등급·수치가 낮음)";
 pub const ALREADY_COMPLETE: &str = "이미 완성된 상태예요.";
 pub const COMPLETED: &str = "완성! 축하해요. 새 어빌리티의 잠금을 입력해요.";
 pub const LOCK_QUESTION: &str = "무엇을 잠글까요?";

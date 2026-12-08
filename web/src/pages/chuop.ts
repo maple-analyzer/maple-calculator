@@ -9,6 +9,7 @@ import {
   ask,
   calculator,
   figure,
+  headerRows,
   keepFocus,
   pairs,
   panel,
@@ -30,11 +31,7 @@ export function chuopPage(host: HTMLElement, answers: Answers): void {
       drawn = lines;
       showResult(result, (hold) => {
         const report = hold(chuop_report(lines));
-        const header = report.header.map((row) => {
-          const { label, value, dim } = hold(row);
-          return { label, value, className: dim ? "dim" : undefined };
-        });
-        result.replaceChildren(panel("", [pairs(header)]), textTable(report.sources, 1, report.sources_notes));
+        result.replaceChildren(panel("", [pairs(headerRows(report.header))]), textTable(report.sources, 1, report.sources_notes));
         const nearby = report.nearby;
         if (nearby) result.append(textTable(nearby, 0, report.nearby_notes));
         result.append(...report.charts.map((chart) => figure(hold(chart).title, chart.svg)));

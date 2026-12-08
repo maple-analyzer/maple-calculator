@@ -12,6 +12,7 @@ import {
   calculator,
   drawForm,
   el,
+  headerRows,
   keepFocus,
   note,
   pairs,
@@ -101,16 +102,11 @@ export function abilityPage(host: HTMLElement, answers: Answers): () => void {
     const state = boardText(locks);
 
     const targetsLabel = session.targets_label();
+    // The targets are one grid, so their names, grades and values line up in columns.
+    const cells = targets.flatMap((target) => target.cells.map((text) => el("span", target.grade, [text])));
     const goal = pairs([
-      ...targets.map((target, index) => ({
-        label: index === 0 ? targetsLabel : "",
-        value: target.label,
-        className: target.grade,
-      })),
-      ...session.info().map((row) => {
-        const { label, value, dim } = hold(row);
-        return { label, value, className: dim ? "dim" : undefined };
-      }),
+      { label: targetsLabel, value: el("div", "target-cells", cells) },
+      ...headerRows(session.info()),
     ]);
 
     // One answer per line; a board is read back from the answers of its form.

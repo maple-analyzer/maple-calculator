@@ -135,10 +135,11 @@ main {
 
 /* --- Form -------------------------------------------------------------------------------- */
 
-/* Two columns; a row takes both unless it is a `half` question. */
+/* Six columns. A row takes them all unless it is a `half` question (two to a row), or a
+   `narrow` one, which ends the row of the question before it. */
 .form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -147,7 +148,15 @@ main {
 }
 
 .form > .half {
-  grid-column: auto;
+  grid-column: span 3;
+}
+
+.form > :has(+ .narrow) {
+  grid-column: span 4;
+}
+
+.form > .narrow {
+  grid-column: span 2;
 }
 
 .form > h2 {
@@ -160,7 +169,7 @@ main {
 }
 
 /* A question that does not apply now: it keeps its place so the form does not jump. */
-.field.disabled {
+.field.disabled > * {
   opacity: 0.4;
 }
 
@@ -247,6 +256,12 @@ a:focus-visible {
   margin-top: 8px;
   padding-top: 14px;
   border-top: 1px solid var(--surface0);
+}
+
+/* The line above a group runs on over the gap to the `narrow` question of its first row. */
+.field.spaced + .field.narrow.spaced {
+  margin-left: -12px;
+  padding-left: 12px;
 }
 
 /* In the open list an answer has its own colour (a grade's class, or the usual one), not
@@ -438,6 +453,14 @@ tr.emphasis > td {
 
 .pairs dd.unique {
   color: var(--yellow);
+}
+
+/* The goal's targets: name, grade and lowest value in columns, a dot between. A long name
+   wraps rather than push the rest out of the box. */
+.target-cells {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) repeat(4, max-content);
+  gap: 4px 0.4em;
 }
 
 .pairs dd.emphasis {

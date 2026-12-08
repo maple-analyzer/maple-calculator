@@ -16,7 +16,7 @@ use ability::guide::{self, Goal, Session};
 use ability::strategy::State;
 use ability::view::{self, Advice};
 
-use crate::field::{Choice, Field, Pair, answer, answer_lines};
+use crate::field::{Choice, Field, Pair, answer, answer_lines, parsed};
 
 /// The option chart, read from the data tables once.
 fn chart() -> &'static Chart {
@@ -24,21 +24,34 @@ fn chart() -> &'static Chart {
     CHART.get_or_init(guide::option_chart)
 }
 
-/// The goal the answers describe, as far as they go: per target slot (one per line) the option
-/// (if it is one of `offered` and not a repeat of an earlier slot) and the grade (if that
-/// option can roll it).
-fn picked(chart: &Chart, offered: &[usize], pairs: &[(&str, &str)]) -> Vec<(Option<usize>, Option<&'static str>)> {
+/// One target slot of the goal, as far as the answers go.
+#[derive(Clone, Copy, Default)]
+struct Slot {
+    /// One of the options offered, and not a repeat of an earlier slot.
+    option: Option<usize>,
+    /// A grade that option can roll.
+    grade: Option<&'static str>,
+    /// A value the option shows at that grade: the lowest that counts.
+    floor: Option<i64>,
+}
+
+/// The goal the answers describe, as far as they go: one slot per line.
+fn picked(chart: &Chart, offered: &[usize], pairs: &[(&str, &str)]) -> Vec<Slot> {
     let get = |key: &str| answer(pairs, key);
-    let mut slots: Vec<(Option<usize>, Option<&'static str>)> = Vec::new();
+    let mut slots: Vec<Slot> = Vec::new();
     for slot in 1..=chart.line_grade.len() {
         let option = get(&format!("target{slot}"))
             .and_then(|key| offered.iter().copied().find(|&option| chart.keys[option] == key))
-            .filter(|option| slots.iter().all(|(earlier, _)| earlier != &Some(*option)));
+            .filter(|option| slots.iter().all(|earlier| earlier.option != Some(*option)));
         let grade = option.and_then(|option| {
             let wanted = get(&format!("grade{slot}"))?;
             guide::grade_choices(chart, option).into_iter().find(|grade| *grade == wanted)
         });
-        slots.push((option, grade));
+        let floor = option.zip(grade).and_then(|(option, grade)| {
+            let wanted: i64 = parsed(pairs, &format!("floor{slot}"))?;
+            guide::floor_choices(chart, option, grade).into_iter().find(|value| *value == wanted)
+        });
+        slots.push(Slot { option, grade, floor });
     }
     slots
 }
@@ -52,10 +65,10 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
     let offered = guide::target_choices(chart);
     let slots = picked(chart, &offered, &pairs);
     let mut fields = Vec::new();
-    for (index, (option, grade)) in slots.iter().enumerate() {
+    for (index, Slot { option, grade, .. }) in slots.iter().enumerate() {
         let slot = index + 1;
         let taken = |candidate: usize| {
-            slots.iter().enumerate().any(|(other, (held, _))| other != index && *held == Some(candidate))
+            slots.iter().enumerate().any(|(other, held)| other != index && held.option == Some(candidate))
         };
         let choices: Vec<usize> = offered.iter().copied().filter(|&candidate| !taken(candidate)).collect();
         // Before the slot is answered its option and grade are those it will default to.
@@ -78,6 +91,19 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
             )
             .spaced_when(index > 0),
         );
+        // The lowest value that counts, beside the option. An option with one value at the
+        // grade has nothing to ask, but keeps the box, so every slot has the same shape.
+        let values = guide::floor_choices(chart, shown, wanted);
+        fields.push(
+            Field::list(
+                &format!("floor{slot}"),
+                view::FLOOR,
+                values.iter().map(|&value| Choice::new(view::floor_text(value), value.to_string()).toned(wanted)),
+            )
+            .narrow()
+            .spaced_when(index > 0)
+            .asked_when(values.len() > 1),
+        );
         fields.push(Field::pick(
             &format!("grade{slot}"),
             view::GRADE,
@@ -98,7 +124,7 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
     // The exchange rate matters only when the reset type charges several currencies, and the
     // reset type follows from the grades. Every rate some reset type needs is shown, so the
     // form keeps its shape; those the goal's reset type does not need are not asked.
-    let top = slots.iter().filter(|(_, grade)| *grade == Some(TARGET_GRADES[0])).count();
+    let top = slots.iter().filter(|slot| slot.grade == Some(TARGET_GRADES[0])).count();
     let needed = guide::rate_currencies(per_target_reset_type(top));
     let mut rates: Vec<(&'static str, f64)> = Vec::new();
     for reset_type in (0..=slots.len()).map(per_target_reset_type) {
@@ -125,8 +151,10 @@ pub struct AbilityTarget {
     pub name: String,
     /// The grade's key ("legendary"), which the page colours by.
     pub grade: String,
-    /// The name with the grade's name: what the goal box and the line questions show.
+    /// The name with the grade's name: what the line questions show.
     pub label: String,
+    /// What the goal box shows, cell by cell (`view::target_cells`), so the targets line up.
+    pub cells: Vec<String>,
 }
 
 #[wasm_bindgen(getter_with_clone)]
@@ -260,17 +288,21 @@ impl AbilityGuide {
         let chart = chart();
         let pairs = answer_lines(answers);
         let get = |key: &str| answer(&pairs, key);
-        let mut targets = Vec::new();
-        let mut grades = Vec::new();
+        let (mut targets, mut grades, mut floors) = (Vec::new(), Vec::new(), Vec::new());
         for (index, slot) in picked(chart, &guide::target_choices(chart), &pairs).into_iter().enumerate() {
-            let (Some(option), Some(grade)) = slot else {
+            let (Some(option), Some(grade)) = (slot.option, slot.grade) else {
                 return Err(view::target_missing(index + 1));
             };
+            // A lowest value that was sent must be one the grade shows; none sent asks nothing.
+            if slot.floor.is_none() && get(&format!("floor{}", index + 1)).is_some() {
+                return Err(view::bad_floor(index + 1));
+            }
             targets.push(option);
             grades.push(grade);
+            floors.push(slot.floor);
         }
         let event = get("event") == Some("true");
-        let goal = Goal { floors: vec![None; targets.len()], targets, grades, event, rates: Vec::new() }.ordered(chart);
+        let goal = Goal { floors, targets, grades, event, rates: Vec::new() }.ordered(chart);
         let mut rates = Vec::new();
         for (currency, default) in guide::rate_currencies(goal.reset_type()) {
             let rate = match get(&format!("rate_{currency}")) {
@@ -294,6 +326,8 @@ impl AbilityGuide {
                 name: self.session.names[target].clone(),
                 grade: goal.grades[target].to_string(),
                 label: self.target_label(target),
+                cells: view::target_cells(chart(), goal.targets[target], goal.grades[target], goal.floors[target])
+                    .to_vec(),
             })
             .collect()
     }

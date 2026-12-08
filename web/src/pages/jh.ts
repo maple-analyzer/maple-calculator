@@ -9,6 +9,7 @@ import {
   ask,
   calculator,
   el,
+  headerRows,
   keepFocus,
   note,
   pairs,
@@ -94,7 +95,7 @@ function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: 
     el("dd", "", [report.current_meaning]),
   ]);
   host.replaceChildren(
-    panel("", [pairs(report.header)]),
+    panel("", [pairs(headerRows(report.header))]),
     panel(report.summary_title, [summary]),
     panel(complete ? "" : report.options_title, options),
     panel(report.policy_title, [

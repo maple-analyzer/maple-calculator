@@ -1,7 +1,7 @@
 // What every calculator page is built from: elements, the form, and the result pieces.
 // The words and numbers come from wasm; this file only lays them out.
 
-import type { Field, TextTable } from "./wasm/maple_wasm.js";
+import type { Field, Pair, TextTable } from "./wasm/maple_wasm.js";
 
 type Child = Node | string;
 type Attributes = Record<string, string>;
@@ -78,7 +78,7 @@ export function figure(title: string, svg: string): HTMLElement {
 }
 
 /** (label, value) rows; a row's class is that of its value. */
-export function pairs(rows: { label: string; value: string; className?: string }[]): HTMLElement {
+export function pairs(rows: { label: string; value: Child; className?: string }[]): HTMLElement {
   return el(
     "dl",
     "pairs",
@@ -87,6 +87,16 @@ export function pairs(rows: { label: string; value: string; className?: string }
 }
 
 type Cell = { text: string; className?: string };
+
+/** The rows of a result header (crates/maple-wasm/src/field.rs), copied out of wasm and given
+ * back, as `pairs` takes them. */
+export function headerRows(rows: Pair[]): { label: string; value: string; className?: string }[] {
+  return rows.map((row) => {
+    const { label, value, dim } = row;
+    row.free();
+    return { label, value, className: dim ? "dim" : undefined };
+  });
+}
 
 /** A table; `headers` may be empty. A row's class marks the whole row. */
 export function table(headers: Cell[], rows: { cells: Cell[]; className?: string }[]): HTMLElement {
@@ -149,6 +159,8 @@ export type Question = {
   disabled: boolean;
   /** Two to a row. */
   half: boolean;
+  /** At the end of the row of the question before it, which takes the rest. */
+  narrow: boolean;
   /** Begins a group: stands apart from the question above. */
   spaced: boolean;
 };
@@ -168,9 +180,9 @@ export function questions(fields: Field[]): Question[] {
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit, disabled, half, spaced } = field;
+    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced } = field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit, disabled, half, spaced };
+    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced };
   });
 }
 
@@ -279,7 +291,8 @@ function row(field: Question, set: (value: string) => void): Row {
   }
 
   const id = `field-${field.key}`;
-  const className = ["field", ...(field.half ? ["half"] : []), ...(field.spaced ? ["spaced"] : [])].join(" ");
+  const marks = { half: field.half, narrow: field.narrow, spaced: field.spaced };
+  const className = ["field", ...Object.keys(marks).filter((mark) => marks[mark as keyof typeof marks])].join(" ");
   const framed = (tag: "span" | "label", control: HTMLElement) =>
     el("div", className, [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
 
@@ -361,7 +374,7 @@ export function drawForm(
   for (const field of fields) {
     // What a row is built from, apart from the answer; a row is kept while this stays the same.
     const choices = field.choices.map((choice) => [choice.label, choice.value]);
-    const shape = JSON.stringify([field.kind, field.label, field.unit, choices, field.half, field.spaced]);
+    const shape = JSON.stringify([field.kind, field.label, field.unit, choices, field.half, field.narrow, field.spaced]);
     const kept = form.rows.get(field.key);
     const answer = (value: string) => {
       takeWaiting();

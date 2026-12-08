@@ -46,6 +46,11 @@ pub fn option_chart() -> Chart {
     Chart::load(ABILITY_GRADE, per_target_reset_type(0))
 }
 
+/// The values `option` shows at `grade`, lowest first: what a target's floor can be.
+pub fn floor_choices(chart: &Chart, option: usize, grade: &str) -> Vec<i64> {
+    chart.value[option][chart.grade_index(grade)].iter().map(|(value, _)| *value).collect()
+}
+
 /// The grades `option` can be asked for: those it can roll at all.
 pub fn grade_choices(chart: &Chart, option: usize) -> Vec<&'static str> {
     TARGET_GRADES.into_iter().filter(|g| chart.option[option][chart.grade_index(g)] > 0.0).collect()
