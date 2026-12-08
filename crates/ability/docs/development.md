@@ -13,7 +13,7 @@ just test        # the Rust port against the Python numbers
 just goldens     # regenerate the goldens `just test` uses
 just format      # ruff, rustfmt, clippy
 just weights     # re-derive data/option_weight.csv from the published percents
-just verify      # every goal of the guide in the real game, solved exactly (~30 s)
+just verify      # 186 goals of the guide in the real game, solved exactly (~5 min, one process)
 just verify-sim  # the same, simulated on the GPU with JAX (minutes)
 ```
 

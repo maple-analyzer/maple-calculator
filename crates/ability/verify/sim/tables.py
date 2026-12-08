@@ -21,6 +21,9 @@ class Tables:
     line_grade: np.ndarray  # (lines, grades): P(grade) per line, lines in order
     targets: np.ndarray  # (targets,): option index per target position
     accept: np.ndarray  # (lines, targets, grades): 1 where the target counts
+    value_share: np.ndarray  # (options, grades, values): P(value | option, grade), 0-padded
+    value: np.ndarray  # (options, grades, values): the value shown, -1 where padded
+    floor: np.ndarray  # (targets,): the lowest value that counts (any value: below them all)
     next_lock: np.ndarray  # (codes, codes): lock set x shown set -> next lock set, -1 unused
     price: np.ndarray  # (lines + 1,): meso-equivalent price by locked line count
     empty: int  # code of the empty lock set
@@ -39,7 +42,17 @@ def build_tables(case: Case) -> Tables:
     for s, choices in policy.items():
         for shown, nxt in choices.items():
             next_lock[encode(s, lines, none), encode(shown, lines, none)] = encode(nxt, lines, none)
+    widest = max(len(row) for row in chart.value.values())
+    value_share = np.zeros((len(chart.keys), len(chart.grades), widest), dtype=np.float32)
+    value = np.full(value_share.shape, -1, dtype=np.int32)
+    for o, key in enumerate(chart.keys):
+        for g, grade in enumerate(chart.grades):
+            for j, (shown, share) in enumerate(chart.value.get((key, grade), ())):
+                value_share[o, g, j], value[o, g, j] = share, shown
     return Tables(
+        value_share=value_share,
+        value=value,
+        floor=np.array([-1 if f is None else f for f in problem.floors], dtype=np.int32),
         option=chart.option.astype(np.float32),
         line_grade=np.stack([chart.line_grade[ln] for ln in lines]).astype(np.float32),
         targets=np.array(problem.targets, dtype=np.int32),

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cache, cached_property
 from itertools import combinations, product
 
 from ability import strategy as st
@@ -17,6 +17,17 @@ from ability.config import (
     per_target_reset_type,
 )
 from ability.pricing import Prices, price_table
+
+# Targets that only matter while hunting. A goal is three of the other targets, or these
+# three together: players do not mix the two (user decision, 2026-12-08).
+HUNTING = ("item_drop_rate", "meso_rate", "normal_damage")
+# How many targets a verified goal asks at the top grade.
+TOP_COUNTS = (1, 3)
+
+
+@cache
+def _chart(reset_type: str) -> Chart:
+    return load_chart(ABILITY_GRADE, reset_type)
 
 
 @dataclass(frozen=True)
@@ -42,7 +53,7 @@ class Case:
     @cached_property
     def chart(self) -> Chart:
         top = sum(g == TARGET_GRADES[0] for g in self.grades)
-        return load_chart(ABILITY_GRADE, per_target_reset_type(top))
+        return _chart(per_target_reset_type(top))
 
     @cached_property
     def problem(self) -> st.Problem:
@@ -69,12 +80,14 @@ class Case:
 
 
 def all_cases() -> list[Case]:
-    """Every goal the lock guide offers: three of `TARGET_OPTIONS`, each at one of
-    `TARGET_GRADES`, each target able to roll at its grade."""
+    """The goals verified: three targets that are not `HUNTING`, or `HUNTING` itself, with
+    `TOP_COUNTS` of them at the top grade (any of them), each able to roll at its grade."""
+    combat = [key for key in TARGET_OPTIONS if key not in HUNTING]
     cases = (
         Case("", keys, grades)
-        for keys in combinations(TARGET_OPTIONS, 3)
-        for grades in product(TARGET_GRADES, repeat=3)
+        for keys in (*combinations(combat, len(HUNTING)), HUNTING)
+        for grades in product(TARGET_GRADES, repeat=len(keys))
+        if grades.count(TARGET_GRADES[0]) in TOP_COUNTS
     )
     return [c for c in cases if c.feasible]
 

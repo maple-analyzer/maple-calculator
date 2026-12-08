@@ -3,9 +3,11 @@
 Written from docs/domain.md alone, sharing no roll code with `ability` or `verify.game`:
 
 - each free line draws a grade from its line's grade row (§2.2), then an option at that
-  grade, renormalized over the options not already on the ability (§3.1, §3.2);
-- if the free lines come out exactly as they were, the roll is redrawn (A2, §3.3); the
-  board persists across lock changes, so this is the board-remembering game;
+  grade, renormalized over the options not already on the ability (§3.1, §3.2), then a
+  value of that option at that grade (data.md, `option_value.csv`);
+- if the free lines come out exactly as they were, options and values, the roll is redrawn
+  (A2, §3.3); every line keeps what it shows across lock changes, a released line the value
+  it held, so this is the board-remembering game;
 - the guide's policy picks the next lock set from (lock set, shown set) only.
 
 Each lane plays `episodes` complete episodes, so no episode is cut short. Per lane the
@@ -49,6 +51,9 @@ def make_play(t: Tables, lanes: int, episodes: int):
     log_grade = jnp.log(jnp.asarray(t.line_grade))
     targets = jnp.asarray(t.targets)
     accept = jnp.asarray(t.accept) > 0
+    log_value = jnp.log(jnp.asarray(t.value_share))
+    value_of = jnp.asarray(t.value)
+    floor = jnp.asarray(t.floor)
     next_lock = jnp.asarray(t.next_lock)
     price = jnp.asarray(t.price)
     n_lines, n_targets = accept.shape[:2]
@@ -57,44 +62,50 @@ def make_play(t: Tables, lanes: int, episodes: int):
     powers = (none + 1) ** jnp.arange(n_lines)
     ids = jnp.arange(n_options)
 
-    def draw(key, locked, locked_option):
-        """One pass over the lines: (option, grade) per line; locked lines keep theirs."""
-        keys = jax.random.split(key, 2 * n_lines)
+    def draw(key, locked, locked_option, held):
+        """One pass over the lines: (option, grade, value) per line; locked lines keep
+        their option and the value they `held`."""
+        keys = jax.random.split(key, 3 * n_lines)
         on_ability = jnp.zeros(n_options, bool)
         for i in range(n_lines):
             on_ability |= (ids == locked_option[i]) & locked[i]
-        options, grades = [], []
+        options, grades, values = [], [], []
         for i in range(n_lines):
-            g = jax.random.categorical(keys[2 * i], log_grade[i])
+            g = jax.random.categorical(keys[3 * i], log_grade[i])
             weight = jnp.where(on_ability, 0.0, option[:, g])
-            o = jax.random.categorical(keys[2 * i + 1], jnp.log(weight))
+            o = jax.random.categorical(keys[3 * i + 1], jnp.log(weight))
+            v = value_of[o, g, jax.random.categorical(keys[3 * i + 2], log_value[o, g])]
             o = jnp.where(locked[i], locked_option[i], o)
+            v = jnp.where(locked[i], held[i], v)
             on_ability |= (ids == o) & ~locked[i]
             options.append(o)
             grades.append(g)
-        return jnp.stack(options), jnp.stack(grades)
+            values.append(v)
+        return jnp.stack(options), jnp.stack(grades), jnp.stack(values)
 
-    def roll(key, locked, locked_option, board):
-        """A reset: redraw while the free lines repeat the board exactly (A2)."""
+    def roll(key, locked, locked_option, board, shown):
+        """A reset: redraw while the free lines repeat the board exactly (A2). `board` is
+        the option and `shown` the value on every line."""
 
         def same(carry):
-            return jnp.all(jnp.where(locked, True, carry[1] == board))
+            return jnp.all(jnp.where(locked, True, (carry[1] == board) & (carry[3] == shown)))
 
         def again(carry):
             key, sub = jax.random.split(carry[0])
-            return (key, *draw(sub, locked, locked_option))
+            return (key, *draw(sub, locked, locked_option, shown))
 
-        return jax.lax.while_loop(same, again, again((key, board, board)))
+        return jax.lax.while_loop(same, again, again((key, board, board, shown)))
 
     def step(lane):
-        key, locks, board, current, done, cost_sum, cost_sq, resets, off = lane
+        key, locks, board, shown_value, current, done, cost_sum, cost_sq, resets, off = lane
         active = done < episodes
         digits = (locks // powers) % (none + 1)
         locked = digits < none
         locked_option = jnp.where(locked, targets[jnp.minimum(digits, none - 1)], -1)
-        key, options, grades = roll(key, locked, locked_option, board)
+        key, options, grades, values = roll(key, locked, locked_option, board, shown_value)
 
         counts = accept[jnp.arange(n_lines)[:, None], jnp.arange(n_targets), grades[:, None]]
+        counts &= values[:, None] >= floor[None, :]
         hit = (options[:, None] == targets[None, :]) & counts & ~locked[:, None]
         shown_digits = jnp.where(locked, digits, jnp.where(hit.any(axis=1), jnp.argmax(hit, axis=1), none))
         shown = jnp.sum(shown_digits * powers)
@@ -112,7 +123,8 @@ def make_play(t: Tables, lanes: int, episodes: int):
         done = done + finish
         locks = jnp.where(complete | (nxt < 0), t.empty, nxt)
         board = jnp.where(complete, -1, options)  # a finished ability starts over fresh
-        return key, locks, board, current, done, cost_sum, cost_sq, resets, off
+        shown_value = jnp.where(complete, -1, values)
+        return key, locks, board, shown_value, current, done, cost_sum, cost_sq, resets, off
 
     batched = jax.vmap(step)
 
@@ -122,6 +134,7 @@ def make_play(t: Tables, lanes: int, episodes: int):
             jax.random.split(key, lanes),
             jnp.full(lanes, t.empty),
             jnp.full((lanes, n_lines), -1),
+            jnp.full((lanes, n_lines), -1),
             jnp.zeros((lanes, n_lines + 1), jnp.int64),
             jnp.zeros(lanes, jnp.int64),
             jnp.zeros(lanes, jnp.float64),
@@ -129,8 +142,8 @@ def make_play(t: Tables, lanes: int, episodes: int):
             jnp.zeros((lanes, n_lines + 1), jnp.int64),
             jnp.zeros(lanes, jnp.int64),
         )
-        lane = jax.lax.while_loop(lambda ln: jnp.any(ln[4] < episodes), batched, lane)
-        _, _, _, _, done, cost_sum, cost_sq, resets, off = lane
+        lane = jax.lax.while_loop(lambda ln: jnp.any(ln[5] < episodes), batched, lane)
+        _, _, _, _, _, done, cost_sum, cost_sq, resets, off = lane
         return done.sum(), cost_sum.sum(), cost_sq.sum(), resets.sum(axis=0), off.sum()
 
     return play

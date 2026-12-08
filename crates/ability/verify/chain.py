@@ -2,8 +2,9 @@
 Markov chain, solved by policy iteration with dense linear solves.
 
 It shares nothing with `verify.game` but the problem's lock sets: the roll is walked
-option by option, and values come from `np.linalg.solve` rather than the per-lock-set
-closed form. On a toy chart (a few options) the two must agree to rounding.
+option by option and value by value, with no classes of values, and the costs come from
+`np.linalg.solve` rather than the per-lock-set closed form. On a toy chart (a few options
+and values) the two must agree to rounding.
 """
 
 from __future__ import annotations
@@ -18,20 +19,29 @@ ROUNDS = 200
 IMPROVE = 1e-12  # switch only when another option is better by more than this
 
 
-def toy_chart(base: Chart, keys: tuple[str, ...]) -> Chart:
-    """Only `keys`, each grade column rescaled to sum to 1: a small hypothetical chart."""
+def toy_chart(base: Chart, keys: tuple[str, ...], shares: tuple[tuple[float, ...], ...]) -> Chart:
+    """Only `keys`, each grade column rescaled to sum to 1, and option `i` showing one made-up
+    value per entry of `shares[i]` at every grade it rolls: a small hypothetical chart."""
     rows = base.index_of(keys)
     option = base.option[rows]
+    value = {
+        (key, grade): tuple((100 * (g + 1) + j, p) for j, p in enumerate(share))
+        for key, share, weights in zip(keys, shares, option)
+        for g, grade in enumerate(base.grades)
+        if weights[g] > 0
+    }
     return replace(
         base,
         keys=keys,
         names=tuple(base.names[i] for i in rows),
         option=option / option.sum(axis=0, keepdims=True),
+        value=value,
     )
 
 
-def walk_cells(chart: Chart, accept: st.Accept, targets, state: st.State) -> dict:
-    """P(free-line tuple, hit set) for one reset, walking every grade and option."""
+def walk_cells(chart: Chart, accept: st.Accept, floors: st.Floors, targets, state: st.State) -> dict:
+    """P(free-line board, hit set) for one reset, walking every grade, option and value; a
+    board is one (option, value) per free line."""
     q, w = chart.option, chart.line_grade
     locked = {line: targets[t] for line, t in state}
     free = [line for line in chart.lines if line not in locked]
@@ -43,28 +53,35 @@ def walk_cells(chart: Chart, accept: st.Accept, targets, state: st.State) -> dic
             out[key] = out.get(key, 0.0) + prob
             return
         line = free[i]
-        for g in range(len(chart.grades)):
+        for g, grade in enumerate(chart.grades):
             left = 1.0 - sum(q[e, g] for e in excluded)
             if w[line][g] == 0 or left <= 0:
                 continue
             for o in range(len(chart.keys)):
                 if o in excluded or q[o, g] == 0:
                     continue
-                hit = []
-                if o in targets and accept[line][targets.index(o)][g]:
-                    hit = [(line, targets.index(o))]
-                step = prob * w[line][g] * q[o, g] / left
-                walk(i + 1, [*excluded, o], step, (*board, o), hits + hit)
+                t = targets.index(o) if o in targets else None
+                for value, share in chart.value[chart.keys[o], grade]:
+                    hit = []
+                    if t is not None and accept[line][t][g] and (floors[t] is None or value >= floors[t]):
+                        hit = [(line, t)]
+                    step = prob * w[line][g] * q[o, g] / left * share
+                    walk(i + 1, [*excluded, o], step, (*board, (o, value)), hits + hit)
 
     walk(0, list(locked.values()), 1.0, (), [])
     return out
 
 
 def chain_value(problem: st.Problem, price: dict[int, float], fixed: st.Policy | None = None) -> float:
-    """Expected total cost from a fresh ability: the optimum, or `fixed`'s value."""
+    """Expected total cost from a fresh ability: the optimum, or `fixed`'s value.
+
+    A node is a lock set and what every line displays, (option, value) each: the free
+    lines' part is the board a roll cannot repeat, the locked lines' part is carried along
+    for when a lock is released.
+    """
     chart, targets = problem.chart, problem.targets
     live = [s for s in problem.states if not problem.terminal(s)]
-    cells = {s: list(walk_cells(chart, problem.accept, targets, s).items()) for s in live}
+    cells = {s: list(walk_cells(chart, problem.accept, problem.floors, targets, s).items()) for s in live}
     free = {s: [line for line in chart.lines if line not in {ln for ln, _ in s}] for s in problem.states}
     index: dict = {}
     order: list = []
@@ -75,24 +92,29 @@ def chain_value(problem: st.Problem, price: dict[int, float], fixed: st.Policy |
             order.append(n)
         return index[n]
 
-    def carry(s, y, nxt):
-        """The node `nxt` starts on: its free lines keep what the roll showed."""
-        board = {ln: targets[t] for ln, t in s}
-        board.update(zip(free[s], y))
-        return (nxt, tuple(board[ln] for ln in free[nxt]))
+    def board(s, display):
+        """What the free lines of `s` show, or `None` on a fresh ability."""
+        return None if display is None else tuple(dict(display)[ln] for ln in free[s])
+
+    def carry(s, display, y, nxt):
+        """The node `nxt` starts on: every line keeps what it shows after the roll."""
+        after = {} if display is None else dict(display)
+        after.update(zip(free[s], y))
+        return (nxt, tuple(sorted(after.items())))
 
     node((st.EMPTY, None))  # a fresh ability: nothing on display to repeat
     rows = []
     i = 0
     while i < len(order):
-        s, x = order[i]
+        s, display = order[i]
+        x = board(s, display)
         repeat = sum(p for (y, _), p in cells[s] if y == x)
         row = []
         for (y, h), p in cells[s]:
             if y == x:
-                continue  # A2: the same tuple cannot show again
+                continue  # A2: the same board cannot show again
             options = problem.options(s | h) if fixed is None else [fixed[s][s | h]]
-            targets_of = [(o, -1 if problem.terminal(o) else node(carry(s, y, o))) for o in options]
+            targets_of = [(o, -1 if problem.terminal(o) else node(carry(s, display, y, o))) for o in options]
             row.append((p / (1 - repeat), targets_of))
         rows.append(row)
         i += 1

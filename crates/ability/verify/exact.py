@@ -1,12 +1,11 @@
 """Exact check of the lock guide in the real, board-remembering game (`just verify`).
 
-For every goal the lock guide offers (`verify.cases.all_cases`): the guide's own estimate
-(fresh-board model), the exact value of its policy in the real game, and the real game's
-optimum, plus the Bellman residuals of both solves. Then, on a toy chart, `verify.game`
-against the independent explicit chain of `verify.chain`. Exits non-zero when a check
-fails.
+For every goal verified (`verify.cases.all_cases`): the guide's own estimate (fresh-board
+model), the exact value of its policy in the real game, and the real game's optimum, plus
+the Bellman residuals of both solves. Then, on toy charts, `verify.game` against the
+independent explicit chain of `verify.chain`. Exits non-zero when a check fails.
 
-    uv run python -m verify.exact
+    uv run python -m verify.exact [goals]     # only the first `goals`, for a quick look
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from ability.chart import load_chart
 from ability.config import (
     ABILITY_GRADE,
     MESO_VALUE,
+    TARGET_GRADES,
     per_target_reset_type,
 )
 from ability.pricing import price_table
@@ -34,25 +34,33 @@ from verify.game import Game
 BELLMAN_TOL = 1e-9  # relative
 CHAIN_TOL = 1e-9  # relative, game vs chain on the toy chart
 NO_LOSS = 1e-6  # a policy within this of the optimum, relatively, loses nothing
-WORKERS = 16  # goals solved in parallel; each is single-threaded (see `just verify`)
+WORKERS = 1  # goals solved in parallel, each single-threaded: this is a shared machine
 SHOWN = 5  # goals listed with the largest loss
 
-# Toy chart: the real chart cut to six options, every grade served by at least three of
-# them so no line runs out of options.
-TOY_KEYS = (
-    "boss_damage",
-    "crit_rate",
-    "abnormal_status_damage",
-    "buff_duration",
-    "meso_rate",
-    "normal_damage",
+# Toy charts: the real chart cut to a few options that every grade serves, so no line runs
+# out of options, each with made-up values: (keys, P(value) per key).
+# Values: two equally likely (one class of two boards), two unequal, a single one.
+VALUES = (
+    ("crit_rate", "abnormal_status_damage", "buff_duration", "meso_rate"),
+    ((0.5, 0.5), (0.3, 0.7), (1.0,), (0.25, 0.25, 0.5)),
 )
+# Kinds: options the real chart rolls alike, given the same values, beside the targets. Two
+# of them with two values each (a kind on two lines) ...
+KINDS = (
+    ("crit_rate", "abnormal_status_damage", "meso_rate", "str", "dex"),
+    ((1.0,), (0.3, 0.7), (1.0,), (0.5, 0.5), (0.5, 0.5)),
+)
+# ... and three with one value each (a kind on all three lines).
+PLAIN = ((*KINDS[0], "int"), ((1.0,), (0.3, 0.7), (1.0,), (1.0,), (1.0,), (1.0,)))
+# (toy chart, targets, grades, floor step): the floor is the value `step` places up each
+# target's range, `None` for no floors
 TOY_GOALS = (
-    (
-        ("crit_rate", "boss_damage", "abnormal_status_damage"),
-        ("legendary", "unique", "unique"),
-    ),
-    (("boss_damage", "crit_rate", "meso_rate"), ("legendary", "legendary", "unique")),
+    (VALUES, ("crit_rate", "abnormal_status_damage", "meso_rate"), ("legendary", "unique", "unique"), None),
+    (VALUES, ("abnormal_status_damage", "crit_rate", "meso_rate"), ("legendary", "unique", "unique"), 1),
+    (VALUES, ("crit_rate", "abnormal_status_damage", "buff_duration"), ("legendary", "legendary", "unique"), None),
+    (KINDS, ("crit_rate", "abnormal_status_damage", "meso_rate"), ("legendary", "unique", "unique"), None),
+    (KINDS, ("abnormal_status_damage", "crit_rate", "meso_rate"), ("legendary", "unique", "unique"), 1),
+    (PLAIN, ("abnormal_status_damage", "crit_rate", "meso_rate"), ("legendary", "legendary", "legendary"), 1),
 )
 
 
@@ -106,15 +114,17 @@ def check(label: str, ok: bool, detail: str) -> None:
         failures.append(label)
 
 
-def real_goals() -> None:
+def real_goals(limit: int | None) -> None:
     start = time.monotonic()
+    cases = all_cases()[:limit]
     with ProcessPoolExecutor(WORKERS) as pool:
-        rows = [r for r in pool.map(solve_goal, all_cases(), chunksize=4) if r is not None]
+        rows = [r for r in pool.map(solve_goal, cases, chunksize=4) if r is not None]
     by_type: dict[str, int] = {}
     for r in rows:
         by_type[r.case.chart.reset_type] = by_type.get(r.case.chart.reset_type, 0) + 1
     print(
-        f"{len(rows):,} lock-guide goals ({', '.join(f'{t} {n}' for t, n in by_type.items())}),"
+        f"{len(rows):,} of {len(cases):,} goals can be completed"
+        f" ({', '.join(f'{t} {n}' for t, n in by_type.items())}),"
         f" 반값 이벤트, 메소 환산   ({time.monotonic() - start:.0f}s)"
     )
     gaps = [r.estimate_gap for r in rows]
@@ -152,14 +162,21 @@ def real_goals() -> None:
 
 def toy_goals() -> None:
     print("\nToy chart: verify.game against the explicit chain (verify.chain)")
-    # the chart of a goal with every target at the top grade
-    chart = toy_chart(load_chart(ABILITY_GRADE, per_target_reset_type(3)), TOY_KEYS)
-    price = st.scalar_prices(price_table(chart, event=True), MESO_VALUE)
-    for keys, grades in TOY_GOALS:
-        problem = st.build(chart, st.exact_grades(chart, grades), tuple(chart.index_of(keys)))
-        sol = st.solve(problem, price_table(chart, event=True), MESO_VALUE)
+    for (toy_keys, shares), keys, grades, step in TOY_GOALS:
+        top = sum(g == TARGET_GRADES[0] for g in grades)
+        chart = toy_chart(load_chart(ABILITY_GRADE, per_target_reset_type(top)), toy_keys, shares)
+        prices = price_table(chart, event=True)
+        price = st.scalar_prices(prices, MESO_VALUE)
+        targets = tuple(chart.index_of(keys))
+        floors = None
+        if step is not None:
+            ranges = (chart.value[key, grade] for key, grade in zip(keys, grades))
+            floors = tuple(values[min(step, len(values) - 1)][0] for values in ranges)
+        problem = st.build(chart, st.exact_grades(chart, grades), targets, floors=floors)
+        sol = st.solve(problem, prices, MESO_VALUE)
         assert sol is not None, keys
-        name = "·".join(k[:6] for k in keys) + " " + "/".join(g[0] for g in grades)
+        name = f"{len(toy_keys)} options, " + "·".join(k[:4] for k in keys) + " " + "/".join(g[0] for g in grades)
+        name += "" if floors is None else " floors"
         for label, fixed in (("optimum", None), ("guide policy", sol.policy)):
             game = Game(problem, price).solve(fixed=fixed)
             chain = chain_value(problem, price, fixed=fixed)
@@ -171,7 +188,7 @@ def toy_goals() -> None:
 
 
 def main() -> None:
-    real_goals()
+    real_goals(int(sys.argv[1]) if len(sys.argv) > 1 else None)
     toy_goals()
     print(f"\n{'all checks passed' if not failures else f'{len(failures)} failed'}")
     sys.exit(1 if failures else 0)
