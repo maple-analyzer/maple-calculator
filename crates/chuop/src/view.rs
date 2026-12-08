@@ -4,7 +4,7 @@
 use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL};
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
-use crate::format::{chance, meso, meso_eok, num, percent};
+use crate::format::{meso, meso_eok, num, percent};
 use crate::report::{Line, Report};
 
 // The questions.
@@ -158,8 +158,10 @@ pub fn nearby_note() -> String {
 pub const CURVE_TITLE: &str = "목표 환산치에 따른 평균 사용 횟수";
 pub const CURVE_X: &str = "목표 환산치 (이상)";
 pub const CURVE_Y: &str = "평균 사용 횟수";
-pub const USES_TITLE: &str = "목표 달성에 필요한 사용 횟수";
-pub const USES_X: &str = "사용 횟수 (막대: 진한 칸부터 50% · 90% · 99% 확률로 달성하는 횟수, 세로선: 평균)";
+pub const USES_TITLE: &str = "사용 횟수에 따른 목표 달성 확률";
+pub const USES_X: &str = "사용 횟수";
+pub const USES_Y: &str = "그 안에 목표를 달성할 확률";
+pub const USES_LEGEND: &str = "평균 사용 횟수";
 
 /// The goal without its target on one line, written above a figure.
 pub fn goal_line(goal: &Goal) -> String {
@@ -183,14 +185,6 @@ pub fn legend_label(line: &Line, uses: Option<u64>) -> String {
         Some(uses) => format!("{}: {}", line_name(line), num(uses as u128)),
         None => line_name(line),
     }
-}
-
-/// What is written above a line's bar in the uses figure: its expected uses, then the uses
-/// that reach the target with each chance of `marks`.
-pub fn uses_row(line: &Line, expected: u64, marks: &[(f64, u64)]) -> String {
-    let mut parts = vec![line_name(line), format!("평균 {}회", num(expected as u128))];
-    parts.extend(marks.iter().map(|(sure, uses)| format!("{} {}회", chance(*sure), num(*uses as u128))));
-    parts.join(" · ")
 }
 
 pub fn curve_legend_title(target: Milli) -> String {

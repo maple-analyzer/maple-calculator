@@ -129,22 +129,19 @@ fn chart_texts(report: &Report, name: &str) -> Vec<String> {
 
 #[test]
 fn figures_hold_the_numbers_the_matplotlib_ones_showed() {
-    // Recorded from plot/curve.py and plot/uses.py before they were replaced (2026-12-08):
-    // expected uses 293 / 119 / 63, and the uses for 90% and 99%. (50% was not drawn then.)
+    // Recorded from plot/curve.py and plot/uses.py before they were replaced (2026-12-08).
     let report = report("kind=armor level=160 str=1 attack=3 target=120");
-    let curve = chart_texts(&report, "curve");
-    for label in ["타오르는 환생의 불꽃: 293", "검은 환생의 불꽃 / 추가옵션 재설정: 119", "심연의 환생의 불꽃: 63"]
-    {
-        assert!(curve.iter().any(|text| text == label), "{label} missing: {curve:?}");
+    let legend = ["타오르는 환생의 불꽃: 293", "검은 환생의 불꽃 / 추가옵션 재설정: 119", "심연의 환생의 불꽃: 63"];
+    for name in ["curve", "uses"] {
+        let texts = chart_texts(&report, name);
+        assert!(legend.iter().all(|label| texts.iter().any(|text| text == label)), "{name}: {texts:?}");
     }
     let uses = chart_texts(&report, "uses");
-    for row in [
-        "타오르는 환생의 불꽃 · 평균 293회 · 50% 203회 · 90% 674회 · 99% 1,347회",
-        "검은 환생의 불꽃 / 추가옵션 재설정 · 평균 119회 · 50% 82회 · 90% 272회 · 99% 544회",
-        "심연의 환생의 불꽃 · 평균 63회 · 50% 43회 · 90% 143회 · 99% 286회",
-    ] {
-        assert!(uses.iter().any(|text| text == row), "{row} missing: {uses:?}");
+    // Uses for 90% and 99%: 검은 272 and 544, 심연의 143 and 286. 타오르는 gets to 84.4% by 544.
+    for text in ["272", "544", "143", "286", "84.4%"] {
+        assert!(uses.iter().any(|shown| shown == text), "{text} missing: {uses:?}");
     }
+    assert!(!uses.iter().any(|shown| shown == "674"), "타오르는 reaches 90% past the axis");
 }
 
 #[test]
@@ -164,5 +161,5 @@ fn uses_needed_to_be_sure_follow_the_geometric_distribution() {
     assert_eq!(half.uses_to_be(0.9), 4); // 1 - 0.5^4 = 0.9375
     assert_eq!(half.uses_to_be(0.99), 7); // 1 - 0.5^7 = 0.992
     assert_eq!(Chance { numerator: 1, denominator: 1 }.uses_to_be(0.99), 1);
-    assert_eq!(half.uses_to_be(0.5), 1);
+    assert!((half.done_within(3) - 0.875).abs() < 1e-12);
 }

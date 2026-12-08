@@ -28,9 +28,14 @@ impl Chance {
         self.numerator as u128 * MAX_EXPECTED_USES as u128 >= self.denominator as u128
     }
 
+    /// The chance of having succeeded within `uses` uses: the count of uses until the first
+    /// success is geometric.
+    pub fn done_within(self, uses: u64) -> f64 {
+        1.0 - (1.0 - self.probability()).powf(uses as f64)
+    }
+
     /// Fewest uses that succeed with a chance of at least `sure`: smallest n with
-    /// 1 - (1 - p)^n >= sure
-    /// (the count of uses until the first success is geometric).
+    /// 1 - (1 - p)^n >= sure.
     pub fn uses_to_be(self, sure: f64) -> u64 {
         let p = self.probability();
         if p >= 1.0 {
