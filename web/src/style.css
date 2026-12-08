@@ -113,6 +113,10 @@ main {
   color: var(--text);
 }
 
+.note + .note {
+  margin-top: 2px;
+}
+
 .note {
   margin: 10px 0 0;
   color: var(--note);
@@ -414,6 +418,11 @@ tr.emphasis > td {
 
 .pairs dd.emphasis {
   color: var(--emphasis);
+}
+
+.pairs dd.dim {
+  color: var(--note);
+  font-weight: 400;
 }
 
 .pairs dd.plain {

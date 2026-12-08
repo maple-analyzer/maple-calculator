@@ -17,7 +17,7 @@ fn style(role: Role) -> Style {
 fn header(report: &Report) -> Vec<String> {
     let cells: Vec<(Cell, Cell)> = view::header(report)
         .into_iter()
-        .map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE)))
+        .map(|row| (Cell::new(row.label, LABEL), Cell::new(row.value, if row.missing { NOTE } else { VALUE })))
         .collect();
     grid(&cells)
 }
@@ -49,9 +49,11 @@ pub fn print_report(report: &Report) {
     let mut justify = vec![Justify::Right; sources.headers.len()];
     justify[0] = Justify::Left;
     print_lines(table(sources, justify).render());
+    print_lines(view::sources_notes(report).iter().map(|note| paint(note, NOTE)));
+    println!();
     if let Some(nearby) = view::nearby(report) {
         let justify = vec![Justify::Right; nearby.headers.len()];
         print_lines(table(nearby, justify).render());
-        println!("{}", paint(&view::nearby_note(), NOTE));
+        print_lines(view::nearby_notes(report).iter().map(|note| paint(note, NOTE)));
     }
 }

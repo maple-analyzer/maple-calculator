@@ -80,12 +80,13 @@ impl Field {
     }
 }
 
-/// A (label, value) row of a result header.
+/// A (label, value) row of a result header. A `dim` value says that there is nothing to say.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Pair {
     pub label: String,
     pub value: String,
+    pub dim: bool,
 }
 
 /// One cell of a `TextTable`. `role` names how it is read: "label", "number", "emphasis" or
@@ -108,7 +109,7 @@ pub struct TextTable {
 
 impl From<(String, String)> for Pair {
     fn from((label, value): (String, String)) -> Self {
-        Self { label, value }
+        Self { label, value, dim: false }
     }
 }
 

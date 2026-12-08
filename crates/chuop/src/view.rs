@@ -5,7 +5,7 @@ use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPO
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
 use crate::format::{meso, meso_eok, num, percent};
-use crate::report::{Line, Report};
+use crate::report::{Line, Report, SourceReport};
 
 // The questions.
 pub const KIND: &str = "장비 종류";
@@ -78,44 +78,86 @@ pub fn bad_number(question: &str) -> String {
     format!("{question}: 0 이상 {MAX_WHOLE} 이하, 소수 셋째 자리까지의 수를 넣어 주세요.")
 }
 
-/// The goal, as (label, value) rows.
-pub fn header(report: &Report) -> Vec<(String, String)> {
-    let goal = &report.goal;
-    let mut rows = goal.summary();
-    if goal.has_weights() {
-        rows.push((TARGET.to_string(), format!("{} 이상", goal.target)));
-    }
-    rows
+/// A row of the result header. `missing` rows say `NONE`, dimmed: the header keeps its rows
+/// whatever the goal, so the screen does not jump between goals.
+pub struct HeaderRow {
+    pub label: String,
+    pub value: String,
+    pub missing: bool,
 }
 
-/// Per source: the chance of one use, the expected uses and their price.
+/// What a header row says when the goal has no such thing.
+pub const NONE: &str = "없음";
+
+/// The goal, row by row.
+pub fn header(report: &Report) -> Vec<HeaderRow> {
+    let goal = &report.goal;
+    let mut rows = goal.summary();
+    rows.push((TARGET.to_string(), goal.has_weights().then(|| format!("{} 이상", goal.target))));
+    rows.into_iter()
+        .map(|(label, value)| HeaderRow {
+            label,
+            missing: value.is_none(),
+            value: value.unwrap_or_else(|| NONE.to_string()),
+        })
+        .collect()
+}
+
+/// The source without a price that rolls the same tiers as the priced `entry`: both take the
+/// same number of uses, so only the cost of `entry` is shown.
+fn twin<'a>(report: &'a Report, entry: &SourceReport) -> Option<&'a SourceReport> {
+    report.sources.iter().find(|other| other.source.meso_per_use.is_none() && other.source.tiers == entry.source.tiers)
+}
+
+/// In a cell past the cutoff.
+const PAST_CUTOFF: &str = "—";
+
+/// Per source: the chance of one use and the expected uses, or what those cost for a source
+/// that is bought (user decision 2026-12-08: its uses are those of its twin's row).
 pub fn sources(report: &Report) -> Table {
     let rows = report
         .sources
         .iter()
         .map(|entry| {
             let chance = entry.chance(report.goal.target);
-            let (uses, cost) = match chance.expected_uses() {
-                None => (Cell::new("불가능", Role::Note), Cell::new("", Role::Number)),
-                Some(uses) => {
-                    let cost = entry.cost(uses).map(|cost| format!("{} 메소", meso(cost)));
-                    (
-                        Cell::new(format!("{}{}", num(uses as u128), entry.source.unit), Role::Emphasis),
-                        Cell::new(cost.unwrap_or_default(), Role::Number),
-                    )
-                }
+            let uses = match chance.expected_uses() {
+                None => Cell::new("불가능", Role::Note),
+                Some(uses) => Cell::new(
+                    match entry.cost(uses) {
+                        Some(cost) => format!("{} 메소", meso(cost)),
+                        None => format!("{}{}", num(uses as u128), entry.source.unit),
+                    },
+                    Role::Emphasis,
+                ),
             };
-            vec![Cell::new(entry.source.name, Role::Label), Cell::new(percent(chance), Role::Number), uses, cost]
+            vec![Cell::new(entry.source.name, Role::Label), Cell::new(percent(chance), Role::Number), uses]
         })
         .collect();
     Table {
         title: "목표 달성까지 평균 사용 횟수".to_string(),
-        headers: ["종류", "1회 성공 확률", "평균 사용", "메소"].map(String::from).to_vec(),
+        headers: ["종류", "1회 성공 확률", "평균 사용"].map(String::from).to_vec(),
         rows,
     }
 }
 
-/// Expected uses for targets around the goal's; `None` when no weight is set.
+/// The footnotes under `sources`: one per source whose cost is shown instead of its uses.
+pub fn sources_notes(report: &Report) -> Vec<String> {
+    let priced = report.sources.iter().filter(|entry| entry.source.meso_per_use.is_some());
+    priced
+        .map(|entry| {
+            let name = entry.source.name;
+            match twin(report, entry) {
+                Some(twin) => {
+                    format!("{name}: {} 줄과 같은 횟수의 메소예요.", twin.source.name)
+                }
+                None => format!("{name}: 평균 횟수의 메소예요."),
+            }
+        })
+        .collect()
+}
+
+/// Expected uses for targets around the goal's (the cost, for a source that is bought);
+/// `None` when no weight is set.
 pub fn nearby(report: &Report) -> Option<Table> {
     if report.nearby.is_empty() {
         return None;
@@ -130,35 +172,36 @@ pub fn nearby(report: &Report) -> Option<Table> {
             let mut cells = vec![Cell::new(format!("{mark}{target} 이상"), role)];
             for entry in &report.sources {
                 let chance = entry.chance(target);
-                let uses = chance.expected_uses().filter(|_| chance.shown());
-                cells.push(match uses {
-                    Some(uses) => Cell::new(num(uses as u128), role),
-                    None => Cell::new("-", Role::Note),
+                cells.push(match chance.expected_uses().filter(|_| chance.shown()) {
+                    None => Cell::new(PAST_CUTOFF, Role::Note),
+                    Some(uses) => Cell::new(
+                        match entry.cost(uses) {
+                            Some(cost) => meso_eok(cost),
+                            None => num(uses as u128),
+                        },
+                        role,
+                    ),
                 });
-                // A priced source gets its cost in a column of its own, so both stay aligned.
-                if entry.source.meso_per_use.is_some() {
-                    cells.push(match uses.and_then(|uses| entry.cost(uses)) {
-                        Some(cost) => Cell::new(meso_eok(cost), role),
-                        None => Cell::new("-", Role::Note),
-                    });
-                }
             }
             cells
         })
         .collect();
     let mut headers = vec![TARGET.to_string()];
-    for entry in &report.sources {
-        headers.push(entry.source.short.to_string());
-        if entry.source.meso_per_use.is_some() {
-            headers.push("메소".to_string());
-        }
-    }
+    headers.extend(report.sources.iter().map(|entry| entry.source.short.to_string()));
     Some(Table { title: format!("{TARGET}별 평균 사용 횟수"), headers, rows })
 }
 
-/// The footnote under `nearby`.
-pub fn nearby_note() -> String {
-    format!("-: 평균 {}회를 넘는 목표", num(MAX_EXPECTED_USES as u128))
+/// The footnotes under `nearby`.
+pub fn nearby_notes(report: &Report) -> Vec<String> {
+    let mut notes = vec![format!("{PAST_CUTOFF}: 평균 {}회를 넘는 목표", num(MAX_EXPECTED_USES as u128))];
+    for entry in report.sources.iter().filter(|entry| entry.source.meso_per_use.is_some()) {
+        let short = entry.source.short;
+        notes.push(match twin(report, entry) {
+            Some(twin) => format!("{short}: {} 칸과 같은 횟수의 메소예요.", twin.source.short),
+            None => format!("{short}: 평균 횟수의 메소예요."),
+        });
+    }
+    notes
 }
 
 // The figures (`chart`).
@@ -168,11 +211,10 @@ pub const CURVE_Y: &str = "평균 사용 횟수";
 pub const USES_TITLE: &str = "사용 횟수에 따른 목표 달성 확률";
 pub const USES_X: &str = "사용 횟수";
 pub const USES_Y: &str = "그 안에 목표를 달성할 확률";
-pub const USES_LEGEND: &str = "평균 사용 횟수";
 
 /// The goal without its target on one line, written above a figure.
 pub fn goal_line(goal: &Goal) -> String {
-    goal.summary().into_iter().map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
+    goal.summary().into_iter().filter_map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
 }
 
 /// The goal on one line, with its target when one is set.
@@ -181,17 +223,15 @@ pub fn goal_line_with_target(goal: &Goal) -> String {
     format!("{}{target}", goal_line(goal))
 }
 
-/// The name of a line: every source that shares it.
+/// The name of a line: that of its first source. The others that share it are left out of the
+/// figures (user decision 2026-12-08: naming them all was cluttered).
 pub fn line_name(line: &Line) -> String {
-    line.names.join(" / ")
+    line.names[0].to_string()
 }
 
-/// A line in a figure's legend, with its expected uses for the entered target when it has any.
-pub fn legend_label(line: &Line, uses: Option<u64>) -> String {
-    match uses {
-        Some(uses) => format!("{}: {}", line_name(line), num(uses as u128)),
-        None => line_name(line),
-    }
+/// Written beside a line's dot at its expected uses in the uses figure.
+pub fn mean_mark(uses: u64) -> String {
+    format!("평균 {}", num(uses as u128))
 }
 
 pub fn curve_legend_title(target: Milli) -> String {

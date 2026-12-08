@@ -115,8 +115,9 @@ pub struct ChuopReport {
     pub header: Vec<Pair>,
     pub sources: TextTable,
     /// Absent when no weight is set.
+    pub sources_notes: Vec<String>,
     pub nearby: Option<TextTable>,
-    pub nearby_note: String,
+    pub nearby_notes: Vec<String>,
     /// The figures, each a titled SVG document.
     pub charts: Vec<ChuopChart>,
 }
@@ -145,10 +146,14 @@ pub fn chuop_report(answers: &str) -> Result<ChuopReport, String> {
     let (goal, _path) = chuop::export::parse_args(&args)?;
     let report = chuop::report::build_report(goal);
     Ok(ChuopReport {
-        header: view::header(&report).into_iter().map(Pair::from).collect(),
+        header: view::header(&report)
+            .into_iter()
+            .map(|row| Pair { label: row.label, value: row.value, dim: row.missing })
+            .collect(),
         sources: text_table(view::sources(&report)),
         nearby: view::nearby(&report).map(text_table),
-        nearby_note: view::nearby_note(),
+        sources_notes: view::sources_notes(&report),
+        nearby_notes: view::nearby_notes(&report),
         charts: chuop::chart::charts(&report)
             .into_iter()
             .map(|chart| ChuopChart { title: chart.title, svg: chart.svg })

@@ -60,11 +60,11 @@ const MARKS: [f64; 2] = [0.9, 0.99];
 /// Both figures end at the uses this source needs to reach the entered target with the last
 /// of `MARKS`. 검은 환생의 불꽃 is the flame players plan around (user decision 2026-12-08).
 const REFERENCE_SOURCE: &str = "black";
-/// Uses figure: a tick closer than this to another one (in chance) would overlap it.
-const MIN_TICK_GAP: f64 = 0.035;
-/// Uses figure: with more uses than this on the axis a step is narrower than a pixel, so the
-/// line is drawn through evenly spaced uses instead of every one.
-const MAX_STEPS: u64 = 700;
+/// Curve figure: at least this many attainable targets above the entered one are drawn, even
+/// when they take more uses than the figure is otherwise cut at.
+const MIN_TARGETS_PAST: usize = 3;
+/// Uses figure: the curve is drawn through this many evenly spaced points.
+const SAMPLES: u32 = 200;
 
 /// One figure. `name` is what a saved file is called, without its extension.
 pub struct Chart {
@@ -247,26 +247,43 @@ enum Corner {
     BottomRight,
 }
 
-/// The legend: an optional title, then a colour sample and a label per line. It has no box
-/// and every text is anchored at the corner's side, so no text is measured.
-fn legend(svg: &mut String, corner: Corner, title: Option<&str>, entries: &[(&str, String)]) {
+/// One line of a legend: its colour sample, an optional number, its name.
+struct Entry {
+    colour: &'static str,
+    number: Option<String>,
+    name: String,
+}
+
+/// The legend: an optional title, then per line a colour sample, its number and its name.
+/// It has no box, the numbers share a column of fixed width that they are set flush in, and
+/// every other text is anchored at the corner's side, so no text is measured.
+fn legend(svg: &mut String, corner: Corner, title: Option<&str>, entries: &[Entry]) {
     const ROW: f64 = 20.0;
     const SAMPLE: f64 = 26.0;
+    const GAP: f64 = 8.0;
+    /// Wide enough for the largest expected uses shown ("10,000").
+    const NUMBERS: f64 = 46.0;
     let rows = entries.len() + usize::from(title.is_some());
-    // `edge` is the side the texts line up on; the sample sits between it and its label.
-    let (edge, toward, anchor, first) = match corner {
-        Corner::TopLeft => (LEFT + 14.0, 1.0, "start", TOP + 22.0),
-        Corner::BottomRight => (RIGHT - 14.0, -1.0, "end", BOTTOM - 14.0 - (rows as f64 - 1.0) * ROW),
+    // `edge` is the side the legend lines up on, `toward` the direction it grows in from there.
+    let (edge, toward, outer, inner, first) = match corner {
+        Corner::TopLeft => (LEFT + 14.0, 1.0, "start", "end", TOP + 22.0),
+        Corner::BottomRight => (RIGHT - 14.0, -1.0, "end", "start", BOTTOM - 14.0 - (rows as f64 - 1.0) * ROW),
     };
+    let numbers = if entries.iter().any(|entry| entry.number.is_some()) { NUMBERS + GAP } else { 0.0 };
     let mut baseline = first;
     if let Some(title) = title {
-        label(svg, Label::new(title, edge, baseline, anchor, mocha::TEXT), true);
+        label(svg, Label::new(title, edge, baseline, outer, mocha::TEXT), true);
         baseline += ROW;
     }
-    for (colour, text) in entries {
+    for entry in entries {
         let middle = baseline - 4.5;
-        line(svg, (edge, middle), (edge + toward * SAMPLE, middle), colour, "none", 2.0);
-        label(svg, Label::new(text, edge + toward * (SAMPLE + 8.0), baseline, anchor, mocha::TEXT), true);
+        line(svg, (edge, middle), (edge + toward * SAMPLE, middle), entry.colour, "none", 2.0);
+        let after_sample = edge + toward * (SAMPLE + GAP);
+        if let Some(number) = &entry.number {
+            // Flush against the far side of the column, so the numbers line up.
+            label(svg, Label::new(number, after_sample + toward * NUMBERS, baseline, inner, mocha::TEXT), true);
+        }
+        label(svg, Label::new(&entry.name, after_sample + toward * numbers, baseline, outer, mocha::TEXT), true);
         baseline += ROW;
     }
 }
@@ -308,8 +325,9 @@ fn last_uses(line: &AtTarget) -> u64 {
     line.chance.uses_to_be(MARKS[MARKS.len() - 1])
 }
 
-/// Expected uses against the target: one staircase per line, the entered target marked.
-/// None without weights (every target is then the same goal) or with nothing to draw.
+/// Expected uses against the target: one line per source through its attainable targets, the
+/// entered target marked. None without weights (every target is then the same goal) or with
+/// nothing to draw.
 fn curve(report: &Report) -> Option<String> {
     let goal = &report.goal;
     if !goal.has_weights() {
@@ -317,32 +335,41 @@ fn curve(report: &Report) -> Option<String> {
     }
     let lines = report.lines();
     // Per line the (score, exact expected uses) points, ascending in both.
-    let drawn: Vec<Vec<(f64, f64)>> = lines
-        .iter()
-        .map(|line| line.points().map(|(score, chance)| (score.as_f64(), 1.0 / chance.probability())).collect())
-        .collect();
+    let points = |line: &Line| -> Vec<(f64, f64)> {
+        line.points().map(|(score, chance)| (score.as_f64(), 1.0 / chance.probability())).collect()
+    };
+    let drawn: Vec<Vec<(f64, f64)>> = lines.iter().map(points).collect();
     let all = || drawn.iter().flatten().copied();
     let target = goal.target.as_f64();
     // A target no line reaches is off the axis: stretching the axis to it would flatten the lines.
-    let marked = target > 0.0 && target <= all().map(|(score, _)| score).reduce(f64::max)?;
-    // With a target marked the figure ends where the reference line needs more uses than it
-    // takes to be all but sure of the target: far higher targets would dwarf the part around it.
+    let marked = target <= all().map(|(score, _)| score).reduce(f64::max)?;
+    // With the target marked the figure ends where the reference line needs more uses than it
+    // takes to be all but sure of the target (far higher targets would dwarf the part around
+    // it), but not before a few targets past the entered one.
     let targeted = at_target(report, &lines);
     let cut = reference(&targeted).filter(|_| marked).map(|line| {
-        let most = last_uses(line) as f64;
-        let scores = line.line.points().filter(|(_, chance)| 1.0 / chance.probability() <= most);
-        (scores.map(|(score, _)| score.as_f64()).fold(target, f64::max), most)
+        let reference = points(line.line);
+        let past = reference.iter().filter(|(score, _)| *score > target).take(MIN_TARGETS_PAST).last();
+        let most = (last_uses(line) as f64).max(past.map_or(0.0, |(_, uses)| *uses));
+        let highest =
+            reference.iter().filter(|(_, uses)| *uses <= most).map(|(score, _)| *score).fold(target, f64::max);
+        (highest, most)
     });
-    let (highest, most_uses) = match cut {
+    let (highest, cap) = match cut {
         Some(cut) => cut,
-        None => (all().map(|(score, _)| score).reduce(f64::max)?, all().map(|(_, uses)| uses).fold(1.0, f64::max)),
+        None => (all().map(|(score, _)| score).reduce(f64::max)?, f64::INFINITY),
     };
 
     let busy = all().filter(|(_, uses)| *uses >= MIN_USES_DRAWN).map(|(score, _)| score);
     let lowest = match busy.chain(marked.then_some(target)).reduce(f64::min) {
-        Some(lowest) => lowest - 1.0,
+        Some(lowest) => (lowest - 1.0).max(0.0),
         None => all().map(|(score, _)| score).fold(highest, f64::min),
     };
+    // The y axis fits what is drawn between the two ends, up to the cut.
+    let most_uses = all()
+        .filter(|(score, _)| (lowest..=highest).contains(score))
+        .map(|(_, uses)| uses.min(cap))
+        .fold(1.0, f64::max);
     let right = highest + ((highest - lowest) * MARGIN).max(0.5);
     let frame = Frame { x: (lowest, right), y: (0.0, most_uses * (1.0 + MARGIN)) };
     let title = view::goal_line(goal);
@@ -361,19 +388,15 @@ fn curve(report: &Report) -> Option<String> {
     let mut entries = Vec::new();
     for (index, (line, points)) in lines.iter().zip(&drawn).enumerate() {
         let colour = colour(line, index);
-        // A target between two attainable scores takes the higher one's uses: the level of a
-        // point reaches back to the point before it. The first point past the right edge is
-        // still drawn to, so the line leaves the plot area instead of stopping short.
+        // Straight from one attainable target to the next (user decision 2026-12-08; a target
+        // between two of them really takes the higher one's uses). The last point before the
+        // left edge and the first past the right one are kept, so the line runs edge to edge.
+        let from = points.iter().rposition(|(score, _)| *score < lowest).unwrap_or(0);
+        let until = points.iter().position(|(score, _)| *score > right).map_or(points.len(), |past| past + 1);
         let mut data = String::new();
-        let mut past = false;
-        for &(score, uses) in points.iter().filter(|(score, _)| *score >= lowest) {
-            if past {
-                break;
-            }
-            past = score > right;
-            let (x, y) = (frame.px(score), frame.py(uses));
-            let _ =
-                if data.is_empty() { write!(data, "M{LEFT:.1} {y:.1}H{x:.1}") } else { write!(data, "V{y:.1}H{x:.1}") };
+        for &(score, uses) in &points[from..until.max(from)] {
+            let command = if data.is_empty() { 'M' } else { 'L' };
+            let _ = write!(data, "{command}{:.1} {:.1}", frame.px(score), frame.py(uses));
         }
         if !data.is_empty() {
             path(&mut svg, &data, colour);
@@ -384,17 +407,17 @@ fn curve(report: &Report) -> Option<String> {
         if at_target.is_some() && uses <= frame.y.1 {
             dot(&mut svg, frame.px(target), frame.py(uses), colour);
         }
-        entries.push((colour, view::legend_label(line, at_target)));
+        let number = at_target.map(|uses| format::num(uses as u128));
+        entries.push(Entry { colour, number, name: view::line_name(line) });
     }
     let legend_title = marked.then(|| view::curve_legend_title(goal.target));
-    // Cut, the lines leave through the top and the right; uncut, they hug the bottom until the far right.
-    let corner = if cut.is_some() { Corner::BottomRight } else { Corner::TopLeft };
-    legend(&mut svg, corner, legend_title.as_deref(), &entries);
+    legend(&mut svg, Corner::TopLeft, legend_title.as_deref(), &entries);
     Some(end(svg))
 }
 
-/// The chance of being done within n uses, for the entered target: one staircase per line
-/// that is within the cutoff there. None when no line is.
+/// The chance of being done within n uses, for the entered target: one curve per line that is
+/// within the cutoff there, with its expected uses and the uses for each of `MARKS` written
+/// on it. None when no line is.
 fn uses(report: &Report) -> Option<String> {
     let goal = &report.goal;
     let lines = report.lines();
@@ -403,51 +426,11 @@ fn uses(report: &Report) -> Option<String> {
 
     // A little room on the right and at the top for the dots on the last use and at 99%.
     let frame = Frame { x: (0.0, last as f64 * 1.02), y: (0.0, 1.02) };
-    let mut y_ticks: Vec<Tick> = [0.0, 0.25, 0.5]
+    let y_ticks = [0.0, 0.25, 0.5]
         .into_iter()
         .chain(MARKS)
         .map(|at| Tick { at, label: format::chance(at), colour: mocha::SUBTEXT0 })
         .collect();
-    // What goes on top of the grid, kept until the axes (which need every tick) are drawn.
-    let mut marks = String::new();
-    let mut entries = Vec::new();
-    for at in &drawn {
-        let (chance, colour) = (at.chance, at.colour);
-        // Uses are whole, so the chance only changes at whole numbers.
-        let stride = last.div_ceil(MAX_STEPS);
-        let mut data = format!("M{:.1} {:.1}", frame.px(0.0), frame.py(0.0));
-        for uses in (stride..last).step_by(stride as usize).chain([last]) {
-            let (x, y) = (frame.px(uses as f64), frame.py(chance.done_within(uses)));
-            let _ = if stride == 1 { write!(data, "H{x:.1}V{y:.1}") } else { write!(data, "L{x:.1} {y:.1}") };
-        }
-        path(&mut marks, &data, colour);
-        for mark in MARKS {
-            let needed = chance.uses_to_be(mark);
-            if needed <= last {
-                let (x, y) = (frame.px(needed as f64), frame.py(mark));
-                dot(&mut marks, x, y, colour);
-                // Beside the dot; on its left when the right edge is too near for the text.
-                let (shift, anchor) = if needed as f64 > 0.93 * last as f64 { (-8.0, "end") } else { (8.0, "start") };
-                let text = format::num(needed as u128);
-                label(&mut marks, Label::new(&text, x + shift, y + 17.0, anchor, colour), true);
-            }
-        }
-        if chance.uses_to_be(MARKS[MARKS.len() - 1]) > last {
-            // It never gets to the last mark on this axis: mark how far it does get.
-            let reached = chance.done_within(last);
-            let y = frame.py(reached);
-            dot(&mut marks, frame.px(last as f64), y, colour);
-            let _ = writeln!(
-                marks,
-                r#"<line x1="{LEFT:.1}" y1="{y:.1}" x2="{RIGHT:.1}" y2="{y:.1}" stroke="{colour}" stroke-opacity="0.6" stroke-dasharray="2 3"/>"#
-            );
-            if y_ticks.iter().all(|tick| (tick.at - reached).abs() >= MIN_TICK_GAP) {
-                y_ticks.push(Tick { at: reached, label: format::chance(reached), colour });
-            }
-        }
-        entries.push((colour, view::legend_label(at.line, Some(at.expected))));
-    }
-
     let title = view::goal_line_with_target(goal);
     let axes = Axes {
         title: &title,
@@ -461,7 +444,34 @@ fn uses(report: &Report) -> Option<String> {
         let y = frame.py(mark);
         line(&mut svg, (LEFT, y), (RIGHT, y), mocha::OVERLAY0, "2 3", 1.0);
     }
-    svg.push_str(&marks);
-    legend(&mut svg, Corner::BottomRight, Some(view::USES_LEGEND), &entries);
+    let mut entries = Vec::new();
+    for at in &drawn {
+        let (chance, colour) = (at.chance, at.colour);
+        // Uses are whole, but a smooth curve through them reads better than their steps
+        // (user decision 2026-12-08).
+        let miss = 1.0 - chance.probability();
+        let mut data = String::new();
+        for sample in 0..=SAMPLES {
+            let uses = last as f64 * f64::from(sample) / f64::from(SAMPLES);
+            let command = if sample == 0 { 'M' } else { 'L' };
+            let _ = write!(data, "{command}{:.1} {:.1}", frame.px(uses), frame.py(1.0 - miss.powf(uses)));
+        }
+        path(&mut svg, &data, colour);
+        // A dot with its number: at the expected uses, then where the curve reaches each mark.
+        let mean = (at.expected, chance.done_within(at.expected), view::mean_mark(at.expected));
+        let marks = MARKS.map(|mark| {
+            let needed = chance.uses_to_be(mark);
+            (needed, mark, format::num(needed as u128))
+        });
+        for (uses, reached, text) in [mean].into_iter().chain(marks).filter(|(uses, ..)| *uses <= last) {
+            let (x, y) = (frame.px(uses as f64), frame.py(reached));
+            dot(&mut svg, x, y, colour);
+            // Beside the dot; on its left when the right edge is too near for the text.
+            let (shift, anchor) = if uses as f64 > 0.93 * last as f64 { (-8.0, "end") } else { (8.0, "start") };
+            label(&mut svg, Label::new(&text, x + shift, y + 17.0, anchor, colour), true);
+        }
+        entries.push(Entry { colour, number: None, name: view::line_name(at.line) });
+    }
+    legend(&mut svg, Corner::BottomRight, None, &entries);
     Some(end(svg))
 }

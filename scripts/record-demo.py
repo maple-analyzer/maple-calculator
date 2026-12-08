@@ -109,8 +109,8 @@ DEMOS = {
     # 그 외 장비, Lv.160, STR 1 / 공격력 3 / 올스탯 10 (prefilled), 목표 120: the README example.
     "chuop": Demo(
         "chuop",
-        67,  # the result screen is 34 rows, 65 cells wide
-        35,
+        67,  # the result screen is 38 rows, 65 cells wide
+        39,
         1.2,
         [
             ("j", 0.4),

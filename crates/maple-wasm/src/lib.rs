@@ -134,10 +134,9 @@ pub fn chuop_dump(args: &str) -> Result<String, String> {
     let goal = &report.goal;
 
     let mut out = format!("chuop {}\n", args.join(" "));
-    for (label, value) in goal.summary() {
-        let _ = writeln!(out, "{label}: {value}");
+    for row in chuop::view::header(&report) {
+        let _ = writeln!(out, "{}: {}", row.label, row.value);
     }
-    let _ = writeln!(out, "target: {}", goal.target);
     for entry in &report.sources {
         let chance = entry.chance(goal.target);
         let uses = chance.expected_uses();

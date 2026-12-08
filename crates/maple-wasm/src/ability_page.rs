@@ -267,12 +267,12 @@ impl AbilityGuide {
     pub fn info(&self) -> Vec<Pair> {
         let goal = &self.session.goal;
         let mut rows = vec![
-            Pair { label: view::RESET_TYPE.into(), value: view::reset_type_text(goal.reset_type()).into() },
-            Pair { label: view::EVENT.into(), value: view::on_off(goal.event).into() },
+            Pair { label: view::RESET_TYPE.into(), value: view::reset_type_text(goal.reset_type()).into(), dim: false },
+            Pair { label: view::EVENT.into(), value: view::on_off(goal.event).into(), dim: false },
         ];
         for (index, (currency, value)) in goal.rates.iter().enumerate() {
             let label = if index == 0 { view::RATES } else { "" };
-            rows.push(Pair { label: label.into(), value: rate_text(currency, *value) });
+            rows.push(Pair { label: label.into(), value: rate_text(currency, *value), dim: false });
         }
         rows
     }

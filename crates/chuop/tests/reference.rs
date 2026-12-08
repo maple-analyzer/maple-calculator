@@ -131,14 +131,13 @@ fn chart_texts(report: &Report, name: &str) -> Vec<String> {
 fn figures_hold_the_numbers_the_matplotlib_ones_showed() {
     // Recorded from plot/curve.py and plot/uses.py before they were replaced (2026-12-08).
     let report = report("kind=armor level=160 str=1 attack=3 target=120");
-    let legend = ["타오르는 환생의 불꽃: 293", "검은 환생의 불꽃 / 추가옵션 재설정: 119", "심연의 환생의 불꽃: 63"];
-    for name in ["curve", "uses"] {
-        let texts = chart_texts(&report, name);
-        assert!(legend.iter().all(|label| texts.iter().any(|text| text == label)), "{name}: {texts:?}");
-    }
+    let curve = chart_texts(&report, "curve");
+    // The legend: each line's expected uses, then its name.
+    let legend = ["293", "타오르는 환생의 불꽃", "119", "검은 환생의 불꽃", "63", "심연의 환생의 불꽃"];
+    assert!(curve.windows(legend.len()).any(|texts| texts == legend), "{curve:?}");
     let uses = chart_texts(&report, "uses");
-    // Uses for 90% and 99%: 검은 272 and 544, 심연의 143 and 286. 타오르는 gets to 84.4% by 544.
-    for text in ["272", "544", "143", "286", "84.4%"] {
+    // Expected uses, and the uses for 90% and 99%: 검은 272 and 544, 심연의 143 and 286.
+    for text in ["평균 293", "평균 119", "평균 63", "272", "544", "143", "286"] {
         assert!(uses.iter().any(|shown| shown == text), "{text} missing: {uses:?}");
     }
     assert!(!uses.iter().any(|shown| shown == "674"), "타오르는 reaches 90% past the axis");

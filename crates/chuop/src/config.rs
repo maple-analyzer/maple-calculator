@@ -159,25 +159,23 @@ impl Goal {
         self.weights.iter().any(|(_, weight)| !weight.is_zero())
     }
 
-    /// The goal without its target, in words, as (label, value) rows: the result header and
-    /// the line above a figure.
-    pub fn summary(&self) -> Vec<(String, String)> {
+    /// The goal without its target, in words, as (label, value) rows; always the same rows,
+    /// a value being None when the goal has no such thing.
+    pub fn summary(&self) -> Vec<(String, Option<String>)> {
         let job = if self.demon_avenger { " · 데몬 어벤져" } else { "" };
-        let mut rows = vec![("아이템".to_string(), format!("{}레벨 {}{job}", self.level, self.kind.label()))];
         let conditions: Vec<String> =
             self.required().into_iter().map(|(key, tier)| format!("{} {tier}단계 이상", required_label(key))).collect();
-        if !conditions.is_empty() {
-            rows.push(("필수 옵션".to_string(), conditions.join(" · ")));
-        }
-        if self.has_weights() {
-            let weights: Vec<String> = self
-                .weights
-                .iter()
-                .filter(|(_, weight)| !weight.is_zero())
-                .map(|(key, weight)| format!("{} = {weight}", component_label(key)))
-                .collect();
-            rows.push((WEIGHTS_LABEL.to_string(), weights.join(" · ")));
-        }
-        rows
+        let weights: Vec<String> = self
+            .weights
+            .iter()
+            .filter(|(_, weight)| !weight.is_zero())
+            .map(|(key, weight)| format!("{} = {weight}", component_label(key)))
+            .collect();
+        let joined = |parts: Vec<String>| (!parts.is_empty()).then(|| parts.join(" · "));
+        vec![
+            ("아이템".to_string(), Some(format!("{}레벨 {}{job}", self.level, self.kind.label()))),
+            ("필수 옵션".to_string(), joined(conditions)),
+            (WEIGHTS_LABEL.to_string(), joined(weights)),
+        ]
     }
 }
