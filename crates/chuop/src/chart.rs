@@ -37,7 +37,8 @@ const SOURCE_COLOURS: [(&str, &str); 3] = [("burning", mocha::RED), ("black", mo
 const OTHER_COLOURS: [&str; 5] = [mocha::PEACH, mocha::MAUVE, mocha::TEAL, mocha::YELLOW, mocha::PINK];
 
 /// Fonts tried in order (Hangul needs a CJK font); a saved file is drawn by whatever opens it.
-const FONTS: &str = "'Noto Sans CJK KR', 'NanumGothic', 'Malgun Gothic', 'AppleGothic', sans-serif";
+const FONTS: &str =
+    "'Pretendard Variable', Pretendard, 'Noto Sans CJK KR', 'NanumGothic', 'Malgun Gothic', 'AppleGothic', sans-serif";
 const FONT_SIZE: f64 = 13.0;
 
 // The drawing, in SVG user units; the plot area is the rectangle the axes span.
