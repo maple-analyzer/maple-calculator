@@ -1,17 +1,16 @@
 //! 추가옵션 for the website: the questions, and the result screen as text from `chuop::view`.
 //!
-//! The page hands its answers over as `key=value` lines, the keys `chuop::export` reads.
+//! The page hands its answers over as `key=value` lines, one per question asked.
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Kind, default_weight, weight_components};
+use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
 use chuop::fixed::Milli;
 use chuop::view::{self, Role};
 
 use crate::field::{Field, Pair, TextCell, TextTable, answer, answer_lines, parsed};
 
-/// What the page calls a tier that need not appear; `chuop::export` has no such value, the
-/// key is left out instead.
+/// What the page calls a tier that need not appear.
 const ANY_TIER: &str = "any";
 
 /// The key of the target question. A weapon and other equipment are aimed at different
@@ -31,16 +30,6 @@ fn weighted(components: &[&'static str], pairs: &[(&str, &str)]) -> bool {
         Some(text) => Milli::parse(text).is_none_or(|weight| !weight.is_zero()),
         None => !default_weight(component).is_zero(),
     })
-}
-
-/// The decimal questions asked for this item, as (key, what an error calls it), the target
-/// last when a weight is set.
-fn decimal_questions(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> Vec<(&'static str, String)> {
-    let components = weight_components(kind, level);
-    let target = weighted(&components, pairs).then(|| (target_key(kind), view::TARGET.to_string()));
-    let weights =
-        components.into_iter().map(|component| (component, view::weight_label(view::component_unit(component))));
-    weights.chain(target).collect()
 }
 
 /// What the page's answers say about the item; anything missing or unknown is the first choice.
@@ -142,20 +131,25 @@ pub struct ChuopChart {
 #[wasm_bindgen]
 pub fn chuop_report(answers: &str) -> Result<ChuopReport, String> {
     let pairs = answer_lines(answers);
-    let (kind, level, _) = item(&pairs);
-    // Typed numbers are checked here, so the message names the question, not its key.
-    for (key, label) in decimal_questions(kind, level, &pairs) {
-        if answer(&pairs, key).is_some_and(|text| Milli::parse(text).is_none()) {
-            return Err(view::bad_number(&label));
-        }
+    let (kind, level, demon_avenger) = item(&pairs);
+    // A typed number: the question's default while unanswered, an error naming the question
+    // when it cannot be read.
+    let decimal = |key: &str, label: &str, default: Milli| match answer(&pairs, key) {
+        Some(text) => Milli::parse(text).ok_or_else(|| view::bad_number(label)),
+        None => Ok(default),
+    };
+    let mut weights = Vec::new();
+    for component in weight_components(kind, level) {
+        let label = view::weight_label(view::component_unit(component));
+        weights.push((component, decimal(component, &label, default_weight(component))?));
     }
-    // The parser knows one target, and a tier that need not appear by its key being left out.
-    let args: Vec<String> = pairs
-        .iter()
-        .filter(|(_, value)| *value != ANY_TIER)
-        .map(|(key, value)| format!("{}={value}", if *key == target_key(kind) { "target" } else { key }))
-        .collect();
-    let (goal, _path) = chuop::export::parse_args(&args)?;
+    let target = decimal(target_key(kind), view::TARGET, Milli::ZERO)?;
+    // A tier is one of the question's choices; `ANY_TIER`, like no answer, is none.
+    let tiers = chuop::data::tier_range();
+    let tier = |key: &str| parsed(&pairs, key).filter(|tier| tiers.contains(tier));
+    let attack_tier = tier("attack_tier").or(Some(DEFAULT_ATTACK_TIER));
+    // `Goal::new` drops what does not apply to the item.
+    let goal = Goal::new(kind, level, demon_avenger, attack_tier, tier("hp_tier"), weights, target);
     let report = chuop::report::build_report(goal);
     Ok(ChuopReport {
         header: view::header(&report)

@@ -6,9 +6,15 @@
     <meta name="color-scheme" content="dark" />
     <title>메이플 계산기</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <!-- The web font must not hold the page back: its style sheet is read as a print sheet,
+         which does not block drawing, and switched on once it has arrived. Until then the
+         text is in the system font. -->
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      crossorigin
+      media="print"
+      onload="this.media = 'all'"
     />
   </head>
   <body>

@@ -32,8 +32,21 @@ WIDTHS = {"wide": 1280, "narrow": 420}
 TEXT_WIDTH = "wide"  # the width the page text is read at
 READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
 # The web font comes from a CDN after the page has drawn; a screenshot taken before it arrives
-# shows the fallback font. Reading a size lays the page out, which is what starts the download.
-FONTS_READY = "document.body.offsetHeight; return document.fonts.ready.then(() => true)"
+# shows the fallback font. Its style sheet is switched on when it arrives (web/index.html), and
+# reading a size then lays the page out, which is what starts the font's download. Without a
+# network the sheet never arrives: the fallback font is shot after FONT_PATIENCE ms.
+FONT_PATIENCE = 5000
+FONTS_READY = f"""
+return new Promise((done) => {{
+  const started = Date.now();
+  const wait = () => {{
+    if (document.querySelector('link[media="print"]') && Date.now() - started < {FONT_PATIENCE}) return setTimeout(wait, 50);
+    document.body.offsetHeight;
+    document.fonts.ready.then(() => done(true));
+  }};
+  wait();
+}});
+"""
 
 
 class Marionette:
