@@ -231,10 +231,12 @@ export function ask(form: HTMLElement, fields: () => Field[], answers: Answers, 
 // the answer waits until the press is over.
 let pressing = false;
 const waiting: (() => void)[] = [];
+/** Take the typed answers that waited. Every answer does this first, so the one a click gives
+ * comes after what was typed before it. */
+const takeWaiting = () => waiting.splice(0).forEach((act) => act());
 const released = () => {
   pressing = false;
-  const acts = waiting.splice(0);
-  if (acts.length) setTimeout(() => acts.forEach((act) => act())); // after the click that follows
+  if (waiting.length) setTimeout(takeWaiting); // after the click that follows
 };
 window.addEventListener("pointerdown", () => (pressing = true), true);
 window.addEventListener("pointerup", released, true);
@@ -242,18 +244,21 @@ window.addEventListener("pointercancel", released, true);
 
 const afterPress = (act: () => void) => (pressing ? waiting.push(act) : act());
 
-/** One question on the page: its row, and how to show another answer in it. */
-type Row = { node: HTMLElement; show: (value: string) => void };
+/** One question on the page: its row, its controls, and how to show another answer in it. */
+type Row = {
+  node: HTMLElement;
+  controls: (HTMLInputElement | HTMLButtonElement | HTMLSelectElement)[];
+  show: (value: string) => void;
+};
 /** A drawn form: its rows by field key, and who to tell about an answer. */
 type Form = { rows: Map<string, Row & { shape: string }>; change: (key: string, value: string) => void };
 const forms = new WeakMap<HTMLElement, Form>();
 
 function row(field: Question, set: (value: string) => void): Row {
-  if (!isQuestion(field)) return { node: el("h2", "", [field.label]), show: () => {} };
+  if (!isQuestion(field)) return { node: el("h2", "", [field.label]), controls: [], show: () => {} };
 
   const id = `field-${field.key}`;
-  const off: Attributes = field.disabled ? { disabled: "" } : {};
-  const className = ["field", ...(field.half ? ["half"] : []), ...(field.disabled ? ["disabled"] : [])].join(" ");
+  const className = field.half ? "field half" : "field";
   const framed = (tag: "span" | "label", control: HTMLElement) =>
     el("div", className, [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
 
@@ -264,7 +269,6 @@ function row(field: Question, set: (value: string) => void): Row {
       type: "text",
       inputmode: count ? "numeric" : "decimal",
       autocomplete: "off",
-      ...off,
     });
     input.addEventListener("change", () => {
       const typed = input.value; // a drawing before the press is over would put the old answer back
@@ -273,6 +277,7 @@ function row(field: Question, set: (value: string) => void): Row {
     input.addEventListener("focus", () => input.select());
     return {
       node: framed("label", count ? el("div", "with-unit", [input, field.unit]) : input),
+      controls: [input],
       show: (value) => {
         if (input.value !== value) input.value = value; // setting it would drop the selection
       },
@@ -280,12 +285,13 @@ function row(field: Question, set: (value: string) => void): Row {
   }
   if (asSegments(field)) {
     const buttons = field.choices.map((choice) => {
-      const button = el("button", "", [choice.label], { type: "button", ...off });
+      const button = el("button", "", [choice.label], { type: "button" });
       button.addEventListener("click", () => set(choice.value));
       return button;
     });
     return {
       node: framed("span", el("div", "segments", buttons, { id, role: "group" })),
+      controls: buttons,
       show: (value) =>
         buttons.forEach((button, index) =>
           button.setAttribute("aria-pressed", String(field.choices[index].value === value)),
@@ -296,16 +302,17 @@ function row(field: Question, set: (value: string) => void): Row {
     "select",
     "",
     field.choices.map((choice) => el("option", "", [choice.label], { value: choice.value })),
-    { id, ...off },
+    { id },
   );
   select.addEventListener("change", () => set(select.value));
-  return { node: framed("label", select), show: (value) => (select.value = value) };
+  return { node: framed("label", select), controls: [select], show: (value) => (select.value = value) };
 }
 
 /**
  * Draw `fields` into `host` with `answers` filled in. `change` is called with the key and new
  * value when the player answers; the caller settles the answers and draws again. A question
- * that is still asked keeps its control, so focus and a click in progress stay where they are.
+ * that is still there keeps its control, asked or not, so focus and a click in progress stay
+ * where they are.
  */
 export function drawForm(
   host: HTMLElement,
@@ -320,11 +327,21 @@ export function drawForm(
   const rows: Form["rows"] = new Map();
   for (const field of fields) {
     // What a row is built from, apart from the answer; a row is kept while this stays the same.
-    const shape = JSON.stringify([field.kind, field.label, field.unit, field.choices, field.disabled, field.half]);
+    const shape = JSON.stringify([field.kind, field.label, field.unit, field.choices, field.half]);
     const kept = form.rows.get(field.key);
-    const current =
-      kept?.shape === shape ? kept : { shape, ...row(field, (value) => form.change(field.key, value)) };
+    const answer = (value: string) => {
+      takeWaiting();
+      form.change(field.key, value);
+    };
+    const current = kept?.shape === shape ? kept : { shape, ...row(field, answer) };
     current.show(answers[field.key]);
+    current.node.classList.toggle("disabled", field.disabled);
+    for (const control of current.controls) {
+      // A typed box that is not asked can still be reached, only not typed in: Tab picks where
+      // it goes before the answer just typed has switched a later box on or off.
+      if (control instanceof HTMLInputElement) control.readOnly = field.disabled;
+      else control.disabled = field.disabled;
+    }
     rows.set(field.key, current);
   }
   form.rows = rows;

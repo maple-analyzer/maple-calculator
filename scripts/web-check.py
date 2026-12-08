@@ -31,6 +31,9 @@ PAGES = ["jh", "chuop", "ability"]  # web/src/main.ts
 WIDTHS = {"wide": 1280, "narrow": 420}
 TEXT_WIDTH = "wide"  # the width the page text is read at
 READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
+# The web font comes from a CDN after the page has drawn; a screenshot taken before it arrives
+# shows the fallback font. Reading a size lays the page out, which is what starts the download.
+FONTS_READY = "document.body.offsetHeight; return document.fonts.ready.then(() => true)"
 
 
 class Marionette:
@@ -114,6 +117,7 @@ def look(client: Marionette, pages: list[str], action: str | None) -> None:
                 sys.exit(f"{page}: the page did not draw")
             if action:
                 client.script(action)
+            client.script(FONTS_READY)
             if name == TEXT_WIDTH:
                 text = client.script("return document.body.innerText")
                 (OUT / f"{page}.txt").write_text(str(text) + "\n", encoding="utf-8")
