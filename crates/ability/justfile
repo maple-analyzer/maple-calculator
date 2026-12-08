@@ -29,8 +29,8 @@ format:
     cargo fmt -p ability -p ability-tui
     cargo clippy -p ability -p ability-tui --all-targets
 
-# The lock guide in the real, board-remembering game: exact solve + Bellman check of 372
-# goals (186 goals, each with and without a lowest value per target), one process.
+# The lock guide in the real, board-remembering game: exact solve + Bellman check of 672
+# goals (336 goals, each with and without a lowest value per target), ~15 min, one process.
 # `just verify 10` solves only the first 10 goals.
 verify *args:
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m verify.exact {{args}}

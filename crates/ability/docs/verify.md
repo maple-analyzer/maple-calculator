@@ -8,7 +8,7 @@ the rule on every reset and remembers the board, options and values, across lock
 
 | command | what | cost |
 | --- | --- | --- |
-| `just verify` | every verified goal (372): exact solve of the real game + Bellman check | ~5.5 min at ~0.15 GB, one process |
+| `just verify` | every verified goal (672): exact solve of the real game + Bellman check | ~15 min at ~0.15 GB, one process |
 | `just verify 10` | the same on the first 10 goals | ~10 s |
 | `just verify-toy` | the solver itself: a second solver on toy charts, then one real goal without the solver's savings | ~3 min at up to ~2.7 GB (the toy charts' dense chain), one process |
 | `just verify-toy 2` | only the first 2 toy goals | ~15 s at ~0.6 GB |
@@ -17,15 +17,16 @@ the rule on every reset and remembers the board, options and values, across lock
 Goals come from `verify/cases.py`: three targets, each at its grade or above, the per-target reset
 type, 반값 이벤트 prices, meso-equivalent cost. `all_cases()` is narrower than what the lock
 guide offers (user decision, 2026-12-08): three of the `TARGET_OPTIONS` that are not
-`HUNTING` (drop rate, meso rate, normal-monster damage), or those three together; one
-target at the top grade (any of the three) or all three: 186 goals. Each is verified twice
+`HUNTING` (drop rate, meso rate, normal-monster damage), or those three together; one,
+two or all three targets at the top grade, any of them (every grade pattern the guide
+accepts): 336 goals. Each is verified twice
 (user decision, 2026-12-08): asking no value, and asking every target the second-lowest
-value of its grade (`FLOOR_STEP`; a target whose grade shows one value asks none), 372 in
+value of its grade (`FLOOR_STEP`; a target whose grade shows one value asks none), 672 in
 all. `CASES`
 names the two goals the simulation plays.
 
 Measured 2026-12-08 by `just verify`: the guide's estimate is 0.0012–0.0053% above the real
-value of its policy (median 0.0035%); the policy costs the same as the optimum in all 372
+value of its policy (median 0.0030%); the policy costs the same as the optimum in all 672
 goals (within $10^{-6}$); Bellman residuals stay below $10^{-15}$.
 
 `WORKERS` in `verify/exact.py` is 1 on purpose: the machine is shared, and one process

@@ -22,7 +22,7 @@ from ability.pricing import Prices, price_table
 # three together: players do not mix the two (user decision, 2026-12-08).
 HUNTING = ("item_drop_rate", "meso_rate", "normal_damage")
 # How many targets a verified goal asks at the top grade.
-TOP_COUNTS = (1, 3)
+TOP_COUNTS = (1, 2, 3)
 # A goal is verified twice: asking no value, and asking each target the value this many
 # places up its grade's range (user decision, 2026-12-08: one more goal per combination).
 FLOOR_STEP = 1
