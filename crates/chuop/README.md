@@ -65,9 +65,16 @@ xattr -d com.apple.quarantine chuop-macos
 [just](https://github.com/casey/just)를 설치해야 해요.
 
 ```sh
-just plot kind=armor level=160 str=1 attack=3 target=120   # out/curve.png
+just plot kind=armor level=160 str=1 attack=3 target=120
 just plot     # 계산기에서 `그래프용 CSV 저장`으로 저장한 out/curve.csv로 그려요
 ```
+
+그림은 두 장이 나와요.
+
+- `out/curve.png`: 목표 환산치를 올리면 평균 사용 횟수가 얼마나 늘어나는지 보여 줘요.
+- `out/uses.png`: 내 목표를 몇 번 안에 달성할 수 있는지 보여 줘요. 절반(50%), 90%, 99%의 확률로
+  달성하려면 몇 번이 필요한지 같이 적혀 있어요. 평균만큼 써도 달성 못 할 때가 꽤 있어서, 넉넉히
+  준비하려면 90% 칸을 보면 돼요.
 
 `just plot`에 쓸 수 있는 항목은 아래와 같아요.
 

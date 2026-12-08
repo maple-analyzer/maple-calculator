@@ -60,7 +60,8 @@ for the rest). A key given twice is an error. When every weight is 0 the target 
 0, as in the TUI. The same subcommand feeds `verify/`.
 
 Lines starting with `#` carry the settings (one `# key=value` per line, used for the plot
-title); given back as arguments they reproduce the goal, so a weight is listed whenever it
+title; plus `# title=...` and `# max_expected_uses=...`, the cutoff, so the plots do not
+restate it); given back as arguments they reproduce the goal, so a weight is listed whenever it
 differs from its default. Then `source_key,source_ko,score,numerator,denominator`: one row per attainable
 score per distinct tier row: sources with equal tier rows are written once, under the first
 one's `source_key` and with their names joined by ` / ` in `source_ko`
@@ -68,6 +69,9 @@ one's `source_key` and with their names joined by ` / ` in `source_ko`
 `MAX_EXPECTED_USES`. `score` is the unscaled decimal.
 
 ## Plot
+
+`just plot` draws two figures from `out/curve.csv`: `out/curve.png` (expected uses against
+the target, below) and `out/uses.png` (how many uses the entered target takes, further below).
 
 `just plot` runs `uv run python -m plot.curve`: reads `out/curve.csv`, writes
 `out/curve.png`. `just plot kind=armor level=160 ...` runs the export with those arguments
@@ -83,3 +87,22 @@ first, so a figure needs no TUI.
 - Colours come only from `plot/mocha.py`, the Catppuccin Mocha palette stored once
   (palette dict + a function that applies it to matplotlib's rcParams). No colour literal
   anywhere else.
+
+### Uses for the entered target (`plot/uses.py`, user decision 2026-12-08)
+
+The number of uses until the first success is geometric in `p = P[goal]`, so `p` alone
+gives its whole distribution. Drawn as the **cumulative** chance, not the probability of
+each exact count: `P[done within n uses] = 1 - (1 - p)^n`. The exact-count probabilities
+only ever fall from `n = 1` (the likeliest single count is always 1), which reads as "it
+usually takes one"; the cumulative curve answers what a player asks, "how many do I need to
+be 90% sure".
+
+- x: uses `n`. y: chance of having reached the target within `n` uses, in percent, linear.
+- A step line per exported curve, `p` taken at the entered target. A source whose target is
+  past the cutoff has no row there and is left out.
+- Dotted guides at 50%, 90% and 99%; each source's `n` for those three in the legend
+  (smallest `n` with `1 - (1 - p)^n >= q`).
+- The x axis ends where the slowest drawn source has less than `1 / max_expected_uses`
+  (0.01%) chance left of still not being done: the same number as the cutoff, here applied
+  to the tail.
+- Works for a target of 0 too (a weapon aimed at by tier only), where the other figure is flat.

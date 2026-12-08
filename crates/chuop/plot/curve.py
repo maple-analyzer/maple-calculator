@@ -44,12 +44,17 @@ def read_curve(path: Path) -> tuple[dict[str, str], Curves]:
     return settings, curves
 
 
+def uses_at(points: list[tuple[float, Fraction]], target: float) -> Fraction | None:
+    """Expected uses for `target`: the first attainable score at or above it. None past the cutoff."""
+    return next((uses for score, uses in points if score >= target), None)
+
+
 def draw(settings: dict[str, str], curves: Curves, png: Path) -> None:
     mocha.apply()
     fig, ax = plt.subplots(figsize=(10, 6), dpi=150)
     target = float(settings.get("target", "0"))
     for name, points in curves.items():
-        at_target = next((uses for score, uses in points if score >= target), None)
+        at_target = uses_at(points, target)
         label = name if target <= 0 or at_target is None else f"{name}: {math.ceil(at_target):,}"
         # P[score >= x] is constant between attainable scores, so the curve is a staircase.
         (line,) = ax.step(*zip(*points), where="pre", linewidth=1.8, label=label)

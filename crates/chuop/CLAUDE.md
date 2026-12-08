@@ -12,7 +12,7 @@ The user's original notes are in `docs/notes/`.
 ```sh
 just tui      # the calculator
 just check    # cargo test: reference values, model properties
-just plot kind=armor level=160 str=1 attack=3 all_stat=10 target=120   # export + figure
+just plot kind=armor level=160 str=1 attack=3 target=120   # export + out/curve.png, out/uses.png
 just plot     # redraw the out/curve.csv last saved from the TUI
 just verify   # brute force + Monte Carlo -> verify/results.md (~40 s)
 just format   # ruff, rustfmt, clippy

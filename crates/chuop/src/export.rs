@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::config::{DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
+use crate::config::{DEFAULT_ATTACK_TIER, Goal, Kind, MAX_EXPECTED_USES, default_weight, weight_components};
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
 use crate::report::{Chance, Report, SourceReport};
@@ -116,6 +116,7 @@ fn curve_csv(report: &Report) -> String {
         text.push_str(&format!("# {key}={value}\n"));
     }
     text.push_str(&format!("# title={}\n", title(&report.goal)));
+    text.push_str(&format!("# max_expected_uses={MAX_EXPECTED_USES}\n"));
     text.push_str("source_key,source_ko,score,numerator,denominator\n");
     for (index, entry) in report.sources.iter().enumerate() {
         // Sources with equal tier rows share a curve: write it once, named after all of them.
