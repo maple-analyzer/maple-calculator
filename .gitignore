@@ -11,3 +11,6 @@ __pycache__/
 
 # Project-local command-line tools (cargo install --root .tools)
 /.tools
+node_modules/
+/web/dist
+/web/src/wasm

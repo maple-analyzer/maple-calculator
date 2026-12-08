@@ -1,0 +1,167 @@
+//! What the result screen says, as plain text: every label, title and formatted number, once.
+//! The TUI and the website both lay these out and colour them; neither writes its own words.
+
+use crate::format::num;
+use crate::report::Report;
+use crate::solver::{Action, INNOCENT_FREE, INNOCENT_PAID, SCROLL, WHITE_FREE, WHITE_PAID};
+
+// The questions, in the order they are asked.
+pub const PART: &str = "부위";
+pub const LEVEL: &str = "아이템 레벨";
+pub const KIND: &str = "주문서";
+pub const FEVER: &str = "피버 타임";
+pub const HALF: &str = "반값 이벤트";
+pub const RESET_SCROLL: &str = "초기화 주문서";
+pub const RESET_SCROLLS: [(&str, bool); 2] = [("이노센트", false), ("아크 이노센트", true)];
+pub const DEXTERITY: &str = "성향 손재주 보너스";
+pub const GUILD: &str = "강화의 달인 보너스";
+pub const FREE_WHITES: &str = "무료 순백 몇 장";
+pub const FREE_INNOCENTS: &str = "무료 이노 몇 장";
+pub const FREE_UNIT: &str = "장";
+pub const SUCC: &str = "현재 성공 횟수";
+pub const FAIL: &str = "현재 실패 횟수";
+
+pub fn kind_label(kind: &str) -> String {
+    format!("{kind}작")
+}
+
+pub fn bonus_label(points: usize) -> String {
+    format!("{points}%p")
+}
+
+pub fn succ_label(succ: usize) -> String {
+    format!("{succ}성공")
+}
+
+/// `left`: upgrade slots still open after this many failures.
+pub fn fail_label(fail: usize, left: usize) -> String {
+    format!("{fail}실패 (남은 강화 횟수 {left})")
+}
+
+pub const SUMMARY_TITLE: &str = "기대 소모량 (주문의 흔적, 최적 전략)";
+pub const OPTION_HEADERS: [&str; 3] = ["선택", "선택 후 기대 소모량", "최선 대비"];
+pub const BEST: &str = "최선";
+pub const COMPLETE: &str = "이미 완성된 상태.";
+pub const POLICY_CORNER: &str = "실패";
+pub const CURRENT_MARK: &str = "▶";
+pub const CURRENT_MEANING: &str = "현재 상태";
+pub const FREE_ITEMS_NOTE: &str = "무료 아이템이 남아 있을 때의 표. 다 쓰고 나면 유료 기준 표로 바뀜.";
+
+/// The actions the policy table explains, in legend order.
+pub const LEGEND: [(Action, &str); 3] = [
+    (Action::Attempt, "계속 강화"),
+    (Action::White, "남은 강화 횟수가 0일 때 순백 1장 쓰고 강화"),
+    (Action::Innocent, "이노로 초기화"),
+];
+
+/// The word in a policy table cell.
+pub fn action_short(action: Action) -> &'static str {
+    match action {
+        Action::Attempt => "강화",
+        Action::White => "순백",
+        Action::Innocent => "이노",
+        Action::Done => "완료",
+    }
+}
+
+pub fn action_long(action: Action) -> &'static str {
+    match action {
+        Action::Attempt => "한 번 더 강화",
+        Action::White => "순백 1장 쓰고 이어서 강화",
+        Action::Innocent => "이노로 초기화",
+        Action::Done => "완성",
+    }
+}
+
+pub fn on_off(flag: bool) -> &'static str {
+    if flag { "O" } else { "X" }
+}
+
+/// "successes/failures/slots left".
+pub fn state_text(report: &Report) -> String {
+    let (succ, fail) = report.state;
+    format!("{succ}/{fail}/{}", report.params.n_slots - succ - fail)
+}
+
+/// The item and its prices, as (label, value) rows.
+pub fn header(report: &Report) -> Vec<(String, String)> {
+    let (cfg, params) = (&report.config, &report.params);
+    let ark = if cfg.ark { "아크 이노" } else { "이노" };
+    vec![
+        ("아이템".to_string(), format!("{} Lv.{} (강화 {}회)", cfg.part, cfg.level, params.n_slots)),
+        ("주문서".to_string(), format!("{}작 (성공 확률 {:.0}%)", cfg.kind, params.success_rate * 100.0)),
+        ("추가 확률".to_string(), format!("+{}%p", cfg.bonus)),
+        ("이벤트".to_string(), format!("피버 {} · 반값 {}", on_off(cfg.fever), on_off(cfg.half))),
+        ("1회 강화 비용".to_string(), num(params.scroll_cost)),
+        ("순백 비용".to_string(), num(params.white_cost)),
+        (format!("{ark} 비용"), num(params.innocent_cost)),
+        ("무료 아이템".to_string(), format!("순백 {}장 · {ark} {}장", params.free_whites, params.free_innocents)),
+    ]
+}
+
+pub struct SummaryRow {
+    pub label: String,
+    pub value: String,
+    /// The row to look at: the expectation from the current state.
+    pub emphasis: bool,
+}
+
+pub fn summary(report: &Report) -> Vec<SummaryRow> {
+    let comp = &report.current_components;
+    let counts = [comp[WHITE_FREE], comp[WHITE_PAID], comp[INNOCENT_FREE], comp[INNOCENT_PAID]];
+    let width = counts.iter().map(|c| format!("{c:.2}").len()).max().unwrap_or(0);
+    let pair = |free: f64, paid: f64| format!("{free:>width$.2} / {paid:>width$.2}");
+    let row = |label: String, value: String| SummaryRow { label, value, emphasis: false };
+    vec![
+        row(format!("처음(0/0/{})부터 완성까지", report.params.n_slots), num(report.start_total)),
+        SummaryRow {
+            label: format!("현재({})부터 완성까지", state_text(report)),
+            value: num(report.current_total),
+            emphasis: true,
+        },
+        row("  └ 기본 주문의 흔적".to_string(), num(comp[SCROLL])),
+        row("  └ 순백 (무료 / 유료 장수)".to_string(), pair(counts[0], counts[1])),
+        row("  └ 이노 (무료 / 유료 장수)".to_string(), pair(counts[2], counts[3])),
+    ]
+}
+
+pub fn options_title(report: &Report) -> String {
+    format!("지금 {} 에서의 선택지", state_text(report))
+}
+
+pub struct OptionRow {
+    pub action: Action,
+    pub label: String,
+    pub total: String,
+    /// `BEST`, or how much more than the best this costs ("+1,234").
+    pub versus: String,
+    pub best: bool,
+}
+
+/// Every legal action now, cheapest first. Empty when the item is complete.
+pub fn options(report: &Report) -> Vec<OptionRow> {
+    let mut options = report.options.clone();
+    options.sort_by(|a, b| a.1.total_cmp(&b.1));
+    options
+        .into_iter()
+        .map(|(action, total)| {
+            let best = action == report.best_action();
+            OptionRow {
+                action,
+                label: format!("{}{}", action_long(action), if best { " ✔" } else { "" }),
+                total: num(total),
+                versus: if best { BEST.to_string() } else { format!("+{}", num(total - report.current_total)) },
+                best,
+            }
+        })
+        .collect()
+}
+
+pub fn policy_title(report: &Report) -> String {
+    format!("{}작 최적 행동표 (행: 실패, 열: 성공)", report.config.kind)
+}
+
+/// Whether the free-items footnote under the policy table applies.
+pub fn has_free_items(report: &Report) -> bool {
+    report.params.free_whites > 0 || report.params.free_innocents > 0
+}

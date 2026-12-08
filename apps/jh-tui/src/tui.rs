@@ -10,6 +10,7 @@ use crate::display::{print_policy_grid, print_report};
 use jh::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
 use jh::data;
 use jh::report::{SolvedItem, build_report};
+use jh::view;
 use maple_tui::form::{self, Form, Input, Screen, Step};
 use maple_tui::prompt;
 
@@ -51,7 +52,10 @@ fn on_off(_answers: &Answers) -> Options {
 }
 
 fn bonus_points(cap_key: &str) -> Options {
-    (0..=data::bonus_cap(cap_key) as usize).rev().map(|value| (format!("{value}%p"), Value::Number(value))).collect()
+    (0..=data::bonus_cap(cap_key) as usize)
+        .rev()
+        .map(|value| (view::bonus_label(value), Value::Number(value)))
+        .collect()
 }
 
 fn n_slots(answers: &Answers) -> usize {
@@ -70,9 +74,9 @@ fn free_items() -> Input<Value> {
                 Some(Value::Number(value)) => *value,
                 _ => 0,
             };
-            Ok(prompt::number(message, default, MAX_FREE_ITEMS, "장", erase)?.map(Value::Number))
+            Ok(prompt::number(message, default, MAX_FREE_ITEMS, view::FREE_UNIT, erase)?.map(Value::Number))
         },
-        label: |answers, key| format!("{}장", number(answers, key)),
+        label: |answers, key| format!("{}{}", number(answers, key), view::FREE_UNIT),
     }
 }
 
@@ -80,12 +84,12 @@ fn steps() -> Vec<Step<Value>> {
     vec![
         Step::new(
             "part",
-            "부위",
+            view::PART,
             list(|_| data::part_names().into_iter().map(|name| (name.into(), Value::Text(name))).collect()),
         ),
         Step::new(
             "level",
-            "아이템 레벨",
+            view::LEVEL,
             list(|a| {
                 let part = data::load_part(text(a, "part"));
                 let levels = data::levels(&part);
@@ -94,32 +98,34 @@ fn steps() -> Vec<Step<Value>> {
         ),
         Step::new(
             "kind",
-            "주문서",
-            list(|_| kind_labels().into_iter().rev().map(|label| (format!("{label}작"), Value::Text(label))).collect()),
+            view::KIND,
+            list(|_| {
+                kind_labels().into_iter().rev().map(|label| (view::kind_label(label), Value::Text(label))).collect()
+            }),
         ),
-        Step::new("fever", "피버 타임", list(on_off)),
-        Step::new("half", "반값 이벤트", list(on_off)),
+        Step::new("fever", view::FEVER, list(on_off)),
+        Step::new("half", view::HALF, list(on_off)),
         Step::new(
             "ark",
-            "초기화 주문서",
-            list(|_| vec![("이노센트".into(), Value::Flag(false)), ("아크 이노센트".into(), Value::Flag(true))]),
+            view::RESET_SCROLL,
+            list(|_| view::RESET_SCROLLS.into_iter().map(|(label, ark)| (label.into(), Value::Flag(ark))).collect()),
         ),
-        Step::new("dexterity", "성향 손재주 보너스", list(|_| bonus_points("dexterity"))),
-        Step::new("guild", "강화의 달인 보너스", list(|_| bonus_points("guild"))),
-        Step::new("free_whites", "무료 순백 몇 장", free_items()),
-        Step::new("free_innocents", "무료 이노 몇 장", free_items()),
+        Step::new("dexterity", view::DEXTERITY, list(|_| bonus_points("dexterity"))),
+        Step::new("guild", view::GUILD, list(|_| bonus_points("guild"))),
+        Step::new("free_whites", view::FREE_WHITES, free_items()),
+        Step::new("free_innocents", view::FREE_INNOCENTS, free_items()),
         Step::new(
             "succ",
-            "현재 성공 횟수",
-            list(|a| (0..=n_slots(a)).map(|s| (format!("{s}성공"), Value::Number(s))).collect()),
+            view::SUCC,
+            list(|a| (0..=n_slots(a)).map(|s| (view::succ_label(s), Value::Number(s))).collect()),
         ),
         Step::new(
             "fail",
-            "현재 실패 횟수",
+            view::FAIL,
             list(|a| {
                 let slots = n_slots(a);
                 let top = slots - number(a, "succ");
-                (0..=top).map(|f| (format!("{f}실패 (남은 강화 횟수 {})", top - f), Value::Number(f))).collect()
+                (0..=top).map(|f| (view::fail_label(f, top - f), Value::Number(f))).collect()
             }),
         ),
     ]

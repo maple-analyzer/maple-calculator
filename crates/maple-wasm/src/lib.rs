@@ -1,13 +1,17 @@
 //! The calculators as one WebAssembly module, for the website.
 //!
-//! Step 3 of the roadmap: every calculator has one `*_dump` function that takes plain
-//! arguments and returns everything its result screen shows as text, written with that
-//! crate's `format` module. The same functions run natively (`examples/sweep.rs`) and in wasm
-//! (`check.mjs`), and the two outputs must be equal byte for byte. The structured API the
-//! pages need replaces the dumps in step 4.
+//! `<name>_page` modules are what the pages call: the questions and the result screen, every
+//! word and number already written by that calculator's `view` and `format` modules.
+//!
+//! The `*_dump` functions here are the check (`just wasm-check`): everything a result screen
+//! shows as text, run natively (`examples/sweep.rs`) and in wasm (`check.mjs`); the two outputs
+//! must be equal byte for byte.
 //!
 //! A panic in wasm is a trap without a message, so arguments are checked here and a bad one
 //! comes back as `Err(text)`, which JavaScript sees as a thrown string.
+
+pub mod field;
+pub mod jh_page;
 
 use std::fmt::Write as _;
 

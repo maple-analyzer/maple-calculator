@@ -1,0 +1,158 @@
+// What every calculator page is built from: elements, the form, and the result pieces.
+// The words and numbers come from wasm; this file only lays them out.
+
+import type { Field } from "./wasm/maple_wasm.js";
+
+type Child = Node | string;
+type Attributes = Record<string, string>;
+
+/** An element with a class, attributes and children. */
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = "",
+  children: Child[] = [],
+  attributes: Attributes = {},
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+
+/** A titled box. */
+export function panel(title: string, children: Child[]): HTMLElement {
+  return el("section", "panel", [...(title ? [el("h2", "", [title])] : []), ...children]);
+}
+
+/** (label, value) rows. */
+export function pairs(rows: { label: string; value: string }[]): HTMLElement {
+  return el(
+    "dl",
+    "pairs",
+    rows.flatMap((row) => [el("dt", "", [row.label]), el("dd", "", [row.value])]),
+  );
+}
+
+export type Cell = { text: string; className?: string };
+
+/** A table; `headers` may be empty. A row's class marks the whole row. */
+export function table(headers: Cell[], rows: { cells: Cell[]; className?: string }[]): HTMLElement {
+  const line = (tag: "th" | "td", cells: Cell[], className = "") =>
+    el(
+      "tr",
+      className,
+      cells.map((cell) => el(tag, cell.className ?? "", [cell.text])),
+    );
+  const body = el(
+    "tbody",
+    "",
+    rows.map((row) => line("td", row.cells, row.className)),
+  );
+  const head = headers.length ? [el("thead", "", [line("th", headers)])] : [];
+  return el("div", "scroll", [el("table", "", [...head, body])]);
+}
+
+// --- The form --------------------------------------------------------------------------------
+
+/** Every answer as text, by field key. */
+export type Answers = Record<string, string>;
+
+/** Lists this short are shown as buttons side by side rather than a drop-down. */
+const MAX_SEGMENTS = 3;
+
+/**
+ * Keep each answer that still fits its field; otherwise fall back to the first choice (or 0
+ * for a typed number). Returns true when something changed, since a later field's choices may
+ * depend on it.
+ */
+export function settle(fields: Field[], answers: Answers): boolean {
+  let changed = false;
+  for (const field of fields) {
+    const current = answers[field.key];
+    let next: string;
+    if (field.choices.length > 0) {
+      const fits = field.choices.some((choice) => choice.value === current);
+      next = fits ? current : field.choices[0].value;
+    } else {
+      const number = Math.trunc(Number(current));
+      next = String(Number.isFinite(number) ? Math.min(Math.max(number, 0), field.max) : 0);
+    }
+    if (next !== current) {
+      answers[field.key] = next;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function control(field: Field, value: string, id: string, set: (value: string) => void): HTMLElement {
+  if (field.choices.length === 0) {
+    const input = el("input", "", [], {
+      id,
+      type: "number",
+      min: "0",
+      max: String(field.max),
+      step: "1",
+      inputmode: "numeric",
+      value,
+    });
+    input.addEventListener("change", () => set(input.value));
+    return el("div", "with-unit", [input, field.unit]);
+  }
+  if (field.choices.length <= MAX_SEGMENTS) {
+    const buttons = field.choices.map((choice) => {
+      const button = el("button", "", [choice.label], {
+        type: "button",
+        "aria-pressed": String(choice.value === value),
+        "data-value": choice.value,
+      });
+      button.addEventListener("click", () => set(choice.value));
+      return button;
+    });
+    return el("div", "segments", buttons, { id, role: "group" });
+  }
+  const select = el(
+    "select",
+    "",
+    field.choices.map((choice) => el("option", "", [choice.label], { value: choice.value })),
+    { id },
+  );
+  select.value = value;
+  select.addEventListener("change", () => set(select.value));
+  return select;
+}
+
+/**
+ * Draw `fields` into `host` with `answers` filled in. `change` is called with the key and new
+ * value when the player answers; the caller settles the answers and draws again. Focus stays
+ * on the control that was used.
+ */
+export function drawForm(
+  host: HTMLElement,
+  fields: Field[],
+  answers: Answers,
+  change: (key: string, value: string) => void,
+): void {
+  const active = document.activeElement as HTMLElement | null;
+  const focusedId = active?.closest("[id]")?.id;
+  const focusedValue = active?.getAttribute("data-value");
+
+  host.replaceChildren(
+    ...fields.map((field) => {
+      const id = `field-${field.key}`;
+      const input = control(field, answers[field.key], id, (value) => change(field.key, value));
+      const tag = input.tagName === "DIV" ? "span" : "label";
+      const label = el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {});
+      return el("div", "field", [label, input]);
+    }),
+  );
+
+  if (focusedId && host.querySelector(`#${CSS.escape(focusedId)}`)) {
+    const target = host.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`)!;
+    const pressed = focusedValue
+      ? target.querySelector<HTMLElement>(`[aria-pressed="true"]`)
+      : (target.querySelector<HTMLElement>("input") ?? target);
+    (pressed ?? target).focus();
+  }
+}

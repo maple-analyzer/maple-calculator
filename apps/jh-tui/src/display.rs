@@ -1,30 +1,12 @@
-//! Rendering of a Report. Formats numbers; computes nothing.
+//! Rendering of a Report: lays out and colours the text `jh::view` writes. Computes nothing.
 
-use jh::format::num;
 use jh::report::Report;
-use jh::solver::{Action, INNOCENT_FREE, INNOCENT_PAID, SCROLL, WHITE_FREE, WHITE_PAID};
+use jh::solver::Action;
+use jh::view;
 use maple_tui::table::{Cell, Justify, Table, grid};
 use maple_tui::theme::{EMPHASIS, GREEN, LABEL, NOTE, OVERLAY0, RED, SKY, Style, TEXT, VALUE, paint};
 
 const NUMBER: Style = Style::plain(TEXT);
-
-fn action_short(action: Action) -> &'static str {
-    match action {
-        Action::Attempt => "강화",
-        Action::White => "순백",
-        Action::Innocent => "이노",
-        Action::Done => "완료",
-    }
-}
-
-fn action_long(action: Action) -> &'static str {
-    match action {
-        Action::Attempt => "한 번 더 강화",
-        Action::White => "순백 1장 쓰고 이어서 강화",
-        Action::Innocent => "이노로 초기화",
-        Action::Done => "완성",
-    }
-}
 
 fn action_style(action: Action) -> Style {
     match action {
@@ -35,80 +17,40 @@ fn action_style(action: Action) -> Style {
     }
 }
 
-fn on_off(flag: bool) -> &'static str {
-    if flag { "O" } else { "X" }
-}
-
-fn state_text(report: &Report) -> String {
-    let (succ, fail) = report.state;
-    format!("{succ}/{fail}/{}", report.params.n_slots - succ - fail)
-}
-
 fn header(report: &Report) -> Vec<String> {
-    let (cfg, params) = (&report.config, &report.params);
-    let ark = if cfg.ark { "아크 이노" } else { "이노" };
-    let rows = [
-        ("아이템".to_string(), format!("{} Lv.{} (강화 {}회)", cfg.part, cfg.level, params.n_slots)),
-        ("주문서".to_string(), format!("{}작 (성공 확률 {:.0}%)", cfg.kind, params.success_rate * 100.0)),
-        ("추가 확률".to_string(), format!("+{}%p", cfg.bonus)),
-        ("이벤트".to_string(), format!("피버 {} · 반값 {}", on_off(cfg.fever), on_off(cfg.half))),
-        ("1회 강화 비용".to_string(), num(params.scroll_cost)),
-        ("순백 비용".to_string(), num(params.white_cost)),
-        (format!("{ark} 비용"), num(params.innocent_cost)),
-        ("무료 아이템".to_string(), format!("순백 {}장 · {ark} {}장", params.free_whites, params.free_innocents)),
-    ];
-    let cells: Vec<(Cell, Cell)> =
-        rows.into_iter().map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE))).collect();
+    let cells: Vec<(Cell, Cell)> = view::header(report)
+        .into_iter()
+        .map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE)))
+        .collect();
     grid(&cells)
 }
 
 fn summary_table(report: &Report) -> Table {
-    let comp = &report.current_components;
-    let counts = [comp[WHITE_FREE], comp[WHITE_PAID], comp[INNOCENT_FREE], comp[INNOCENT_PAID]];
-    let width = counts.iter().map(|c| format!("{c:.2}").len()).max().unwrap_or(0);
-    let pair = |free: f64, paid: f64| format!("{free:>width$.2} / {paid:>width$.2}");
-    let row = |label: String, value: String| vec![Cell::new(label, LABEL), Cell::new(value, NUMBER)];
-
-    Table {
-        title: "기대 소모량 (주문의 흔적, 최적 전략)".to_string(),
-        headers: None,
-        justify: vec![Justify::Left, Justify::Right],
-        rows: vec![
-            row(format!("처음(0/0/{})부터 완성까지", report.params.n_slots), num(report.start_total)),
-            vec![
-                Cell::new(format!("현재({})부터 완성까지", state_text(report)), EMPHASIS),
-                Cell::new(num(report.current_total), EMPHASIS),
-            ],
-            row("  └ 기본 주문의 흔적".to_string(), num(comp[SCROLL])),
-            row("  └ 순백 (무료 / 유료 장수)".to_string(), pair(counts[0], counts[1])),
-            row("  └ 이노 (무료 / 유료 장수)".to_string(), pair(counts[2], counts[3])),
-        ],
-    }
+    let rows = view::summary(report)
+        .into_iter()
+        .map(|row| {
+            let (label, value) = if row.emphasis { (EMPHASIS, EMPHASIS) } else { (LABEL, NUMBER) };
+            vec![Cell::new(row.label, label), Cell::new(row.value, value)]
+        })
+        .collect();
+    Table { title: view::SUMMARY_TITLE.to_string(), headers: None, justify: vec![Justify::Left, Justify::Right], rows }
 }
 
 fn options_table(report: &Report) -> Table {
-    let mut options = report.options.clone();
-    options.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let rows = options
+    let rows = view::options(report)
         .into_iter()
-        .map(|(action, total)| {
-            let is_best = action == report.best_action();
-            let mark = if is_best { " ✔" } else { "" };
-            let versus = if is_best {
-                Cell::new("최선", Style::plain(GREEN))
-            } else {
-                Cell::new(format!("+{}", num(total - report.current_total)), Style::plain(RED))
-            };
+        .map(|row| {
+            let versus = Style::plain(if row.best { GREEN } else { RED });
             vec![
-                Cell::new(format!("{}{mark}", action_long(action)), action_style(action)),
-                Cell::new(num(total), NUMBER),
-                versus,
+                Cell::new(row.label, action_style(row.action)),
+                Cell::new(row.total, NUMBER),
+                Cell::new(row.versus, versus),
             ]
         })
         .collect();
     Table {
-        title: format!("지금 {} 에서의 선택지", state_text(report)),
-        headers: Some(vec!["선택".into(), "선택 후 기대 소모량".into(), "최선 대비".into()]),
+        title: view::options_title(report),
+        headers: Some(view::OPTION_HEADERS.map(String::from).to_vec()),
         justify: vec![Justify::Left, Justify::Right, Justify::Right],
         rows,
     }
@@ -125,7 +67,7 @@ pub fn print_report(report: &Report) {
     println!();
     print_lines(summary_table(report).render());
     if report.options.is_empty() {
-        println!("{}", paint("이미 완성된 상태.", Style::bold(GREEN)));
+        println!("{}", paint(view::COMPLETE, Style::bold(GREEN)));
     } else {
         print_lines(options_table(report).render());
     }
@@ -142,12 +84,12 @@ pub fn print_policy_grid(report: &Report) {
                 let cell = match report.policy.get(&(succ, fail)) {
                     None => Cell::bare(""),
                     Some(&action) if (succ, fail) == report.state => {
-                        Cell::new(format!("▶{}", action_short(action)), EMPHASIS)
+                        Cell::new(format!("{}{}", view::CURRENT_MARK, view::action_short(action)), EMPHASIS)
                     }
                     Some(&action) => {
-                        // In the marked column a space keeps the words aligned under "▶".
+                        // In the marked column a space keeps the words aligned under the mark.
                         let pad = if succ == marked_succ { " " } else { "" };
-                        Cell::new(format!("{pad}{}", action_short(action)), action_style(action))
+                        Cell::new(format!("{pad}{}", view::action_short(action)), action_style(action))
                     }
                 };
                 cells.push(cell);
@@ -155,29 +97,22 @@ pub fn print_policy_grid(report: &Report) {
             cells
         })
         .collect();
-    let mut headers = vec!["실패".to_string()];
+    let mut headers = vec![view::POLICY_CORNER.to_string()];
     headers.extend((0..=n_slots).map(|succ| succ.to_string()));
     let mut justify = vec![Justify::Right];
     justify.extend(std::iter::repeat_n(Justify::Center, n_slots + 1));
-    let table = Table {
-        title: format!("{}작 최적 행동표 (행: 실패, 열: 성공)", report.config.kind),
-        headers: Some(headers),
-        justify,
-        rows,
-    };
+    let table = Table { title: view::policy_title(report), headers: Some(headers), justify, rows };
     print_lines(table.render());
 
-    let legend: Vec<(Cell, Cell)> = [
-        (Action::Attempt, "계속 강화"),
-        (Action::White, "남은 강화 횟수가 0일 때 순백 1장 쓰고 강화"),
-        (Action::Innocent, "이노로 초기화"),
-    ]
-    .into_iter()
-    .map(|(action, meaning)| (Cell::new(action_short(action), action_style(action)), Cell::new(meaning, NOTE)))
-    .chain([(Cell::new("▶", EMPHASIS), Cell::new("현재 상태", NOTE))])
-    .collect();
+    let legend: Vec<(Cell, Cell)> = view::LEGEND
+        .into_iter()
+        .map(|(action, meaning)| {
+            (Cell::new(view::action_short(action), action_style(action)), Cell::new(meaning, NOTE))
+        })
+        .chain([(Cell::new(view::CURRENT_MARK, EMPHASIS), Cell::new(view::CURRENT_MEANING, NOTE))])
+        .collect();
     print_lines(grid(&legend));
-    if report.params.free_whites > 0 || report.params.free_innocents > 0 {
-        println!("{}", paint("무료 아이템이 남아 있을 때의 표. 다 쓰고 나면 유료 기준 표로 바뀜.", NOTE));
+    if view::has_free_items(report) {
+        println!("{}", paint(view::FREE_ITEMS_NOTE, NOTE));
     }
 }
