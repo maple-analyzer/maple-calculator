@@ -1,14 +1,352 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+//! The calculators as one WebAssembly module, for the website.
+//!
+//! Step 3 of the roadmap: every calculator has one `*_dump` function that takes plain
+//! arguments and returns everything its result screen shows as text, written with that
+//! crate's `format` module. The same functions run natively (`examples/sweep.rs`) and in wasm
+//! (`check.mjs`), and the two outputs must be equal byte for byte. The structured API the
+//! pages need replaces the dumps in step 4.
+//!
+//! A panic in wasm is a trap without a message, so arguments are checked here and a bad one
+//! comes back as `Err(text)`, which JavaScript sees as a thrown string.
+
+use std::fmt::Write as _;
+
+use wasm_bindgen::prelude::wasm_bindgen;
+
+use ability::guide::{self as ability_guide, Session};
+use chuop::config::{COMPONENTS, Kind, weight_components};
+use jh::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
+use jh::report::SolvedItem;
+
+// --- 주문의 흔적 -----------------------------------------------------------------------------
+
+/// The `&'static str` in `known` equal to `text`: a string from JavaScript cannot be stored
+/// in a config, the crate's own copy can.
+fn known_text(known: &[&'static str], text: &str, what: &str) -> Result<&'static str, String> {
+    known.iter().copied().find(|item| *item == text).ok_or(format!("{what} {text:?}: {known:?} 중 하나"))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+#[allow(clippy::too_many_arguments)]
+fn jh_config(
+    part: &str,
+    level: u32,
+    kind: &str,
+    fever: bool,
+    half: bool,
+    ark: bool,
+    bonus: u32,
+    free_whites: usize,
+    free_innocents: usize,
+) -> Result<ItemConfig, String> {
+    let part = known_text(&jh::data::part_names(), part, "부위")?;
+    let levels = jh::data::levels(&jh::data::load_part(part));
+    if !levels.contains(&level) {
+        return Err(format!("레벨 {level}: {levels:?} 중 하나"));
     }
+    let kind = known_text(&kind_labels(), kind, "주문서")?;
+    let cap = jh::data::bonus_cap_total();
+    if bonus > cap {
+        return Err(format!("추가 확률 {bonus}%p: 0~{cap}"));
+    }
+    if free_whites > MAX_FREE_ITEMS || free_innocents > MAX_FREE_ITEMS {
+        return Err(format!("무료 아이템은 {MAX_FREE_ITEMS}장까지"));
+    }
+    Ok(ItemConfig { part, level, kind, fever, half, ark, bonus, free_whites, free_innocents })
+}
+
+fn jh_text(item: &SolvedItem, succ: usize, fail: usize) -> Result<String, String> {
+    use jh::format::num;
+    let n_slots = item.solution.params.n_slots;
+    if succ + fail > n_slots {
+        return Err(format!("{succ}성공 {fail}실패: 강화 횟수 {n_slots}회를 넘음"));
+    }
+    let report = jh::report::build_report(item, (succ, fail));
+    let params = &report.params;
+    let mut out = String::new();
+    let cfg = &report.config;
+    let _ = writeln!(
+        out,
+        "jh {} Lv.{} {} fever={} half={} ark={} bonus={} free={}/{} state={succ}/{fail}",
+        cfg.part, cfg.level, cfg.kind, cfg.fever, cfg.half, cfg.ark, cfg.bonus, cfg.free_whites, cfg.free_innocents
+    );
+    let _ = writeln!(
+        out,
+        "slots={n_slots} rate={:.0}% scroll={} white={} innocent={}",
+        params.success_rate * 100.0,
+        num(params.scroll_cost),
+        num(params.white_cost),
+        num(params.innocent_cost)
+    );
+    let _ = writeln!(out, "start={} current={}", num(report.start_total), num(report.current_total));
+    let parts: Vec<String> = report.current_components.0.iter().map(|value| format!("{value:.2}")).collect();
+    let _ = writeln!(out, "components={}", parts.join(" "));
+    let mut options = report.options.clone();
+    options.sort_by(|a, b| a.1.total_cmp(&b.1));
+    for (action, total) in options {
+        let _ = writeln!(out, "option {action:?} {} +{}", num(total), num(total - report.current_total));
+    }
+    for fail in 0..=n_slots {
+        let row: Vec<String> = (0..=n_slots)
+            .map(|succ| report.policy.get(&(succ, fail)).map_or("-".to_string(), |action| format!("{action:?}")))
+            .collect();
+        let _ = writeln!(out, "policy {fail}: {}", row.join(" "));
+    }
+    Ok(out)
+}
+
+/// Everything the 주문의 흔적 result screen shows for one item and state.
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn jh_dump(
+    part: &str,
+    level: u32,
+    kind: &str,
+    fever: bool,
+    half: bool,
+    ark: bool,
+    bonus: u32,
+    free_whites: usize,
+    free_innocents: usize,
+    succ: usize,
+    fail: usize,
+) -> Result<String, String> {
+    let config = jh_config(part, level, kind, fever, half, ark, bonus, free_whites, free_innocents)?;
+    jh_text(&SolvedItem::new(config), succ, fail)
+}
+
+// --- 추가옵션 --------------------------------------------------------------------------------
+
+/// Everything the 추가옵션 result screen shows, then the curve file. `args` is the
+/// space-separated `key=value` list `chuop::export` reads, e.g.
+/// `kind=armor level=160 str=1 attack=3 target=120`.
+#[wasm_bindgen]
+pub fn chuop_dump(args: &str) -> Result<String, String> {
+    use chuop::format::{meso, meso_eok, num, percent};
+    let args: Vec<String> = args.split_whitespace().map(str::to_string).collect();
+    let (goal, _path) = chuop::export::parse_args(&args)?;
+    let report = chuop::report::build_report(goal);
+    let goal = &report.goal;
+
+    let mut out = format!("chuop {}\n", args.join(" "));
+    for (label, value) in goal.summary() {
+        let _ = writeln!(out, "{label}: {value}");
+    }
+    let _ = writeln!(out, "target: {}", goal.target);
+    for entry in &report.sources {
+        let chance = entry.chance(goal.target);
+        let uses = chance.expected_uses();
+        let cost = uses.zip(entry.source.meso_per_use).map(|(uses, price)| meso(uses as u128 * price as u128));
+        let _ = writeln!(
+            out,
+            "source {} {} uses={} cost={}",
+            entry.source.key,
+            percent(chance),
+            uses.map_or("-".to_string(), |uses| num(uses as u128)),
+            cost.unwrap_or("-".to_string())
+        );
+    }
+    for &target in &report.nearby {
+        let _ = write!(out, "nearby {target}");
+        for entry in &report.sources {
+            let chance = entry.chance(target);
+            let uses = chance.expected_uses().filter(|_| chance.shown());
+            let cost = uses.zip(entry.source.meso_per_use).map(|(uses, price)| meso_eok(uses as u128 * price as u128));
+            let _ = write!(
+                out,
+                " | {} {}",
+                uses.map_or("-".to_string(), |uses| num(uses as u128)),
+                cost.unwrap_or("-".to_string())
+            );
+        }
+        out.push('\n');
+    }
+    out.push_str(&chuop::export::curve_csv(&report));
+    Ok(out)
+}
+
+// --- 어빌리티 --------------------------------------------------------------------------------
+
+/// The solved goal for comma-separated `option_key`s and grades ("boss_damage,crit_rate,attack",
+/// "unique,unique,legendary"), in the order the TUI shows it. `Ok(None)`: the grades cannot
+/// all be placed on one ability.
+fn ability_session(targets: &str, grades: &str, event: bool) -> Result<Option<Session>, String> {
+    let chart = ability_guide::option_chart();
+    let count = chart.line_grade.len();
+    let keys: Vec<&str> = targets.split(',').collect();
+    let grade_texts: Vec<&str> = grades.split(',').collect();
+    if keys.len() != count || grade_texts.len() != count {
+        return Err(format!("목표 옵션과 등급은 {count}개씩"));
+    }
+    let offered = ability_guide::target_choices(&chart);
+    let mut indices = Vec::new();
+    let mut chosen = Vec::new();
+    for (key, grade) in keys.iter().zip(&grade_texts) {
+        let option = offered
+            .iter()
+            .copied()
+            .find(|&option| chart.keys[option] == *key)
+            .ok_or(format!("{key}: 목표로 고를 수 없는 옵션"))?;
+        if indices.contains(&option) {
+            return Err(format!("{key}: 두 번 고름"));
+        }
+        let choices = ability_guide::grade_choices(&chart, option);
+        let grade = known_text(&choices, grade, "등급")?;
+        indices.push(option);
+        chosen.push(grade);
+    }
+    let goal = ability_guide::Goal { targets: indices, grades: chosen, event, rates: Vec::new() }.ordered(&chart);
+    Ok(Session::new(goal))
+}
+
+fn ability_text(session: &Session) -> String {
+    use ability::format::{money, percent, resets, worth_releasing};
+    let mut out = String::new();
+    let mut states = session.problem.states.clone();
+    states.sort();
+    for state in states.iter().filter(|state| !session.problem.terminal(state)) {
+        let mean = session.mean(state);
+        let _ = writeln!(
+            out,
+            "state {:?} value={:.10e} {} {} complete={} multi={}",
+            state.hits(),
+            session.solution.value[state],
+            money(session, mean),
+            resets(mean),
+            percent(session.completion(state)),
+            percent(session.multi_hit_mass(state)),
+        );
+        if let Some(best) = worth_releasing(session, state) {
+            let _ = writeln!(out, "  release -> {:?}", best.hits());
+        }
+        for hit in session.single_hits(state) {
+            let after = if hit.completes { "done".to_string() } else { money(session, session.mean(&hit.best)) };
+            let _ = writeln!(out, "  hit {:?} {} -> {:?} {after}", hit.hit, percent(hit.p), hit.best.hits());
+        }
+    }
+    out
+}
+
+/// Everything the 어빌리티 screens can show for one goal: every lock state's remaining cost,
+/// odds and advice.
+#[wasm_bindgen]
+pub fn ability_dump(targets: &str, grades: &str, event: bool) -> Result<String, String> {
+    let head = format!("ability {targets} {grades} event={event}\n");
+    Ok(match ability_session(targets, grades, event)? {
+        Some(session) => {
+            let goal = &session.goal;
+            let order =
+                format!("order {} | {} | {}\n", session.names.join(","), goal.grades.join(","), goal.reset_type());
+            head + &order + &ability_text(&session)
+        }
+        None => head + "unsolvable\n",
+    })
+}
+
+/// Solve one goal and return its number of lock states: the slow part alone, for timing.
+#[wasm_bindgen]
+pub fn ability_solve(targets: &str, grades: &str, event: bool) -> Result<usize, String> {
+    Ok(ability_session(targets, grades, event)?.map_or(0, |session| session.problem.states.len()))
+}
+
+// --- The sweep -------------------------------------------------------------------------------
+
+/// How many parts `sweep` has.
+#[wasm_bindgen]
+pub fn sweep_parts() -> usize {
+    3
+}
+
+/// Dumps over a broad set of inputs, enumerated from the game data. Part 0 is 주문의 흔적,
+/// 1 추가옵션, 2 어빌리티. Native and wasm must return the same text.
+#[wasm_bindgen]
+pub fn sweep(part: usize) -> String {
+    match part {
+        0 => sweep_jh(),
+        1 => sweep_chuop(),
+        2 => sweep_ability(),
+        _ => panic!("sweep has {} parts", sweep_parts()),
+    }
+}
+
+fn sweep_jh() -> String {
+    let mut out = String::new();
+    let cap = jh::data::bonus_cap_total();
+    for part in jh::data::part_names() {
+        for level in jh::data::levels(&jh::data::load_part(part)) {
+            for kind in kind_labels() {
+                // (fever, half, ark, bonus, free whites, free innocents)
+                for (fever, half, ark, bonus, whites, innocents) in [
+                    (false, false, false, 0, 0, 0),
+                    (true, true, false, cap, 0, 0),
+                    (true, false, true, cap / 2, 2, 1),
+                    (false, true, true, 1, 0, 3),
+                ] {
+                    let config = jh_config(part, level, kind, fever, half, ark, bonus, whites, innocents)
+                        .expect("enumerated from the data");
+                    let item = SolvedItem::new(config);
+                    let n_slots = item.solution.params.n_slots;
+                    for (succ, fail) in [(0, 0), (1, 1), (n_slots / 2, n_slots - n_slots / 2), (n_slots - 1, 0)] {
+                        out.push_str(&jh_text(&item, succ, fail).expect("a state inside the slots"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn sweep_chuop() -> String {
+    let mut out = String::new();
+    for kind in Kind::ALL {
+        for level in chuop::data::levels() {
+            let components = weight_components(kind, level);
+            // The first stat and the first attack-like component, when this item scores them.
+            let extra: Vec<String> = COMPONENTS
+                .iter()
+                .map(|(key, _)| *key)
+                .filter(|key| components.contains(key) && ["str", "attack"].contains(key))
+                .zip(["1", "3.5"])
+                .map(|(key, weight)| format!(" {key}={weight}"))
+                .collect();
+            for demon_avenger in [false, true] {
+                let job = if demon_avenger { " demon_avenger=1 hp_tier=5" } else { "" };
+                for target in ["0", "30", "77.5", "120", "160", "240"] {
+                    let args = format!("kind={} level={level}{job}{} target={target}", kind.key(), extra.concat());
+                    out.push_str(&chuop_dump(&args).expect("enumerated from the data"));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn sweep_ability() -> String {
+    let chart = ability_guide::option_chart();
+    let offered = ability_guide::target_choices(&chart);
+    let mut out = String::new();
+    // Every third triple of targets, each with every grade combination it can take.
+    let mut index = 0;
+    for a in 0..offered.len() {
+        for b in a + 1..offered.len() {
+            for c in b + 1..offered.len() {
+                index += 1;
+                if index % 3 != 0 {
+                    continue;
+                }
+                let triple = [offered[a], offered[b], offered[c]];
+                let keys = triple.map(|option| chart.keys[option].as_str()).join(",");
+                let choices = triple.map(|option| ability_guide::grade_choices(&chart, option));
+                for first in &choices[0] {
+                    for second in &choices[1] {
+                        for third in &choices[2] {
+                            let grades = [*first, *second, *third].join(",");
+                            let event = index % 2 == 0;
+                            out.push_str(&ability_dump(&keys, &grades, event).expect("enumerated from the data"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
 }

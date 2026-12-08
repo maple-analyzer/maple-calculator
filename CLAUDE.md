@@ -14,6 +14,7 @@ just format               # rustfmt, clippy, ruff
 just jh tui               # a calculator's own recipe: just <chuop|jh|ability> <recipe>
 just --list --list-submodules
 just demo-gif chuop       # re-record docs/demo/<app>.gif
+just wasm-check           # build crates/maple-wasm and diff its output against native
 ```
 
 Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tui/Cargo.toml`);

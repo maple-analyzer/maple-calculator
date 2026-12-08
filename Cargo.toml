@@ -18,3 +18,8 @@ unicode-width = "0.2.3"
 lto = true
 codegen-units = 1
 strip = true
+
+# The website's module. wasm-bindgen reads a custom section that `strip = true` removes.
+[profile.wasm]
+inherits = "release"
+strip = "debuginfo"

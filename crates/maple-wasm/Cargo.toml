@@ -3,6 +3,9 @@ name = "maple-wasm"
 version = "0.1.0"
 edition.workspace = true
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 ability = { version = "0.1.1", path = "../ability" }
 chuop = { version = "0.1.0", path = "../chuop" }
