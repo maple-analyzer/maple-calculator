@@ -1,24 +1,9 @@
-/* Catppuccin Mocha, accent Blue. Colour roles match crates/maple-tui/src/theme.rs, so the
-   same thing looks the same in the terminal and on the page. */
-:root {
-  --base: #1e1e2e;
-  --mantle: #181825;
-  --crust: #11111b;
-  --surface0: #313244;
-  --surface1: #45475a;
-  --overlay0: #6c7086;
-  --overlay1: #7f849c;
-  --subtext0: #a6adc8;
-  --text: #cdd6f4;
-  --rosewater: #f5e0dc;
-  --mauve: #cba6f7;
-  --red: #f38ba8;
-  --peach: #fab387;
-  --yellow: #f9e2af;
-  --green: #a6e3a1;
-  --sky: #89dceb;
-  --blue: #89b4fa;
+/* Catppuccin Mocha (theme/mocha.css), accent Blue. Colour roles match
+   crates/maple-tui/src/theme.rs, so the same thing looks the same in the terminal and on the
+   page. */
+@import "../../theme/mocha.css";
 
+:root {
   --accent: var(--blue);
   --label: var(--subtext0);
   --value: var(--rosewater);

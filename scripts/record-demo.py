@@ -26,11 +26,36 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 KEY_GAP = 0.12  # seconds between the keys of one step
-# Catppuccin Mocha: background, foreground, then the 16 terminal colours.
-THEME = (
-    "1e1e2e,cdd6f4,45475a,f38ba8,a6e3a1,f9e2af,89b4fa,f5c2e7,94e2d5,bac2de,"
-    "585b70,f38ba8,a6e3a1,f9e2af,89b4fa,f5c2e7,94e2d5,a6adc8"
-)
+# agg's theme: background, foreground, then the 16 terminal colours, by their names in
+# theme/mocha.css.
+THEME_COLOURS = [
+    "base",
+    "text",
+    "surface1",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "pink",
+    "teal",
+    "subtext1",
+    "surface2",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "pink",
+    "teal",
+    "subtext0",
+]
+
+
+def theme() -> str:
+    """The `--theme` argument for agg, read from the palette file."""
+    palette = dict(re.findall(r"--(\w+): #([0-9a-f]{6});", (ROOT / "theme" / "mocha.css").read_text(encoding="utf-8")))
+    return ",".join(palette[name] for name in THEME_COLOURS)
+
+
 # Rendered at 2x (32px) and meant to be shown at half width, so it reads as 16px but stays
 # sharp on HiDPI screens.
 FONT_SIZE = 32
@@ -182,7 +207,7 @@ def main() -> None:
     gif = ROOT / "docs" / "demo" / f"{app}.gif"
     subprocess.run(
         ["agg", str(cast), str(gif), "--font-dir", str(ROOT / "assets" / "fonts"), "--font-family", "D2Coding"]
-        + ["--font-size", str(FONT_SIZE), "--theme", THEME, "--last-frame-duration", str(demo.last_frame)],
+        + ["--font-size", str(FONT_SIZE), "--theme", theme(), "--last-frame-duration", str(demo.last_frame)],
         check=True,
     )
     print(gif.relative_to(ROOT))

@@ -61,7 +61,8 @@ TUI saves it. Both therefore show the same figure. They replace the matplotlib f
 `plot/` (removed 2026-12-08); `tests/reference.rs` holds numbers recorded from those.
 
 - Words come from `view`, number text from `format`; `chart.rs` places and colours them.
-- Colours come only from the `mocha` module in `chart.rs` (Catppuccin Mocha). Each source
+- Colours come only from the `mocha` module in `chart.rs` (Catppuccin Mocha; to be read
+  from `theme/mocha.css` like the rest of the project). Each source
   has a fixed colour (`SOURCE_COLOURS`, user decision 2026-12-08): 타오르는 = red, 검은 = blue,
   심연의 = green. Colours matched to the item icons were tried and rejected. A source without
   an entry takes one of `OTHER_COLOURS` by its position. Both figures use it, so a source
@@ -69,8 +70,10 @@ TUI saves it. Both therefore show the same figure. They replace the matplotlib f
 - One line per distinct tier row (`Report::lines`): sources with equal tier rows share a
   line, named after all of them joined by ` / ` (user decision 2026-12-08).
 - The goal is written above each figure on one line, set smaller when it is long.
-- There is no font to measure text with, so the legend box is sized from an estimate
-  (Hangul a full square, the rest about half).
+- There is no font to measure text with (a saved file is drawn with the reader's fonts), so
+  nothing is laid out by a text's width: the legend has no box and text over lines gets an
+  outline in the background colour instead. The one estimate left (Hangul a full square, the
+  rest about half) only decides whether a long title is set smaller.
 
 ### Expected uses against the target (`curve`)
 
@@ -84,33 +87,24 @@ TUI saves it. Both therefore show the same figure. They replace the matplotlib f
 - A target no line reaches is not marked, and the axis is not stretched to it.
 - Not drawn when no weight is set (every target is then the same goal).
 
-### Uses for the entered target (`uses`, user decision 2026-12-08)
+### Uses for the entered target (`uses`)
 
 The number of uses until the first success is geometric in `p = P[goal]`, so `p` alone
-gives its whole distribution. Drawn as the **cumulative** chance, not the probability of
-each exact count: `P[done within n uses] = 1 - (1 - p)^n`. The exact-count probabilities
-only ever fall from `n = 1` (the likeliest single count is always 1), which reads as "it
-usually takes one"; the cumulative curve answers what a player asks, "how many do I need to
-be 90% sure".
+gives its whole distribution: `P[done within n uses] = 1 - (1 - p)^n`. What a player asks of
+it is "how many do I need to be 90% sure", so the figure shows those few numbers instead of
+the whole curve (user decision 2026-12-08, replacing the cumulative curve drawn before:
+only its crossings of 90% and 99% were ever read).
 
-- x: uses `n`. y: chance of having reached the target within `n` uses, in percent, linear.
-- A staircase per line, `p` taken at the entered target. A line whose target is past the
-  cutoff is left out; with no line left the figure is not drawn. With more than `MAX_STEPS`
-  uses on the axis a step is narrower than a pixel, and the line goes through evenly spaced
-  uses instead.
-- The legend holds only each line's expected uses (user decision 2026-12-08: anything
-  more made it crowded).
-- Dotted guides at 90% and 99%. Where a line crosses one there is a dot with the number of
-  uses written beside it in the line's colour (smallest `n` with `1 - (1 - p)^n >= q`).
-  No vertical guides and no extra x ticks: the numbers of different sources fall too close
-  together on the axis.
-- The x axis ends at the uses 검은 환생의 불꽃 (`REFERENCE_SOURCE = "black"`, the flame players
-  actually plan around) needs for 99% (user decision 2026-12-08; cutting at a 0.01% tail left
-  the right half of the figure flat). If it is not drawn, the slowest drawn line's 99% is
-  used instead.
-- A line that has not reached 99% by then (타오르는 환생의 불꽃) gets a dot at the right
-  edge, a dotted guide at that height and a y tick with the chance (`84.4%`), all in its colour.
-  The tick is left out when it would sit on another tick.
+- One horizontal bar per line, `p` taken at the entered target. A line whose target is past
+  the cutoff is left out; with no line left the figure is not drawn.
+- x: uses. A bar reaches, in ever lighter parts, the uses that reach the target with a chance
+  of 50%, 90% and 99% (`MARKS`; smallest `n` with `1 - (1 - p)^n >= q`,
+  `Chance::uses_to_be`). A vertical tick on the bar marks the expected uses.
+- The numbers are written above each bar (`view::uses_row`): the line's name, its expected
+  uses, then the uses for each chance. There is no legend; the axis label says how to read
+  a bar.
+- The x axis ends a little past the longest bar, so nothing is cut off.
+- The figure is as tall as its bars need.
 - Works for a target of 0 too (a weapon aimed at by tier only).
 
 ## Export
