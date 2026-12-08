@@ -26,6 +26,7 @@ TABLES = {"레/유/유": "normal", "레/레/레": "advanced"}
 FIRST_LINE = 1  # the line the stage tables reroll and never lock
 # The identical-result reroll is modelled only where a reset rerolls this many lines; with
 # more, a repeat is too rare to matter (user decision, 2026-12-08; docs/domain.md §3.3).
+# A name for that decision, not a dial: `roll_repeats` is written for one free line.
 # Mirrored in src/config.rs.
 REROLL_FREE_LINES = 1
 # Options players actually aim for; the rest are 꽝 nobody keeps. The lock guide offers

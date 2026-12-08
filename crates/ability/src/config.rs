@@ -19,7 +19,8 @@ pub fn per_target_reset_type(top_targets: usize) -> &'static str {
 }
 
 /// The identical-result reroll is modelled only where a reset rerolls this many lines
-/// (`REROLL_FREE_LINES`; user decision, 2026-12-08; docs/domain.md §3.3).
+/// (`REROLL_FREE_LINES`; user decision, 2026-12-08; docs/domain.md §3.3). A name for that
+/// decision, not a dial: `roll_repeats` is written for one free line.
 pub const REROLL_FREE_LINES: usize = 1;
 
 /// Cost multiplier per (reset type, currency) during the 반값 이벤트 (`EVENT_MULTIPLIER`).
