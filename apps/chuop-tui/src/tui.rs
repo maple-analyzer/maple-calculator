@@ -1,10 +1,9 @@
 //! Interactive front end: the goal once, then the result, then edit / export / restart.
 //!
-//! The form flow is `../jh/src/tui.rs`. List questions: j/k move, l or Enter answers, h goes
-//! back. Decimal questions (weights, target) are typed: Enter answers, Esc goes back. Lists
-//! the player usually picks from the top end (level, tier) are shown highest first.
+//! The form flow is `maple_tui::form`, shared with jh. Decimal questions (weights, target)
+//! are typed. Lists the player usually picks from the top end (level, tier) are shown
+//! highest first.
 
-use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
@@ -16,10 +15,9 @@ use chuop::config::{
 use chuop::data;
 use chuop::export::{DEFAULT_PATH, write_curve};
 use chuop::fixed::Milli;
-use chuop::report::build_report;
-use maple_tui::prompt::{self, Answer};
-use maple_tui::table::{Cell, grid, width};
-use maple_tui::theme::{NOTE, paint};
+use chuop::report::{Report, build_report};
+use maple_tui::form::{self, Form, Input, Screen, Step};
+use maple_tui::prompt;
 
 /// One answer. Each step stores the variant its options carry.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,28 +30,8 @@ enum Value {
     Decimal(Milli),
 }
 
-type Answers = HashMap<&'static str, Value>;
-type Options = Vec<(String, Value)>; // (label shown, value stored)
-
-enum Input {
-    /// A list; the second value is preselected until the step has an answer.
-    Select(fn(&Answers) -> Options, Option<Value>),
-    Decimal,
-}
-
-struct Step {
-    key: &'static str,
-    message: String,
-    /// Whether the step applies, given the answers before it and the step's own key.
-    asked: fn(&Answers, &'static str) -> bool,
-    input: Input,
-}
-
-impl Step {
-    fn applies(&self, answers: &Answers) -> bool {
-        (self.asked)(answers, self.key)
-    }
-}
+type Answers = form::Answers<Value>;
+type Options = form::Options<Value>; // (label shown, value stored)
 
 fn kind(answers: &Answers) -> Kind {
     match answers["kind"] {
@@ -96,64 +74,64 @@ fn tiers_down() -> Options {
     data::tier_range().into_iter().rev().map(|t| (format!("{t}단계 이상"), Value::Tier(Some(t)))).collect()
 }
 
-fn steps() -> Vec<Step> {
-    let always = |_: &Answers, _: &'static str| true;
+fn list(options: fn(&Answers) -> Options) -> Input<Value> {
+    Input::Select { options, preselected: None }
+}
+
+/// A typed weight or target; its default (0 unless config says otherwise) until answered.
+fn typed_decimal() -> Input<Value> {
+    Input::Typed {
+        ask: |message, answers, key, erase| {
+            Ok(prompt::decimal(message, &decimal(answers, key), Milli::parse, erase)?.map(Value::Decimal))
+        },
+        label: |answers, key| decimal(answers, key).to_string(),
+    }
+}
+
+fn steps() -> Vec<Step<Value>> {
     let mut steps = vec![
-        Step {
-            key: "kind",
-            message: "장비 종류".into(),
-            asked: always,
-            input: Input::Select(|_| Kind::ALL.into_iter().map(|k| (k.label().into(), Value::Kind(k))).collect(), None),
-        },
-        Step {
-            key: "level",
-            message: "아이템 레벨".into(),
-            asked: always,
-            input: Input::Select(
-                |_| data::levels().into_iter().rev().map(|lv| (lv.to_string(), Value::Level(lv))).collect(),
-                None,
-            ),
-        },
-        Step {
-            key: "demon_avenger",
-            message: "데몬 어벤져".into(),
-            asked: always,
-            input: Input::Select(|_| vec![("X".into(), Value::Flag(false)), ("O".into(), Value::Flag(true))], None),
-        },
-        Step {
-            key: "attack_tier",
-            message: format!("{WEAPON_REQUIRED_LABEL} 단계"),
-            asked: |a, _| kind(a) == Kind::Weapon,
-            input: Input::Select(|_| tiers_down(), Some(Value::Tier(Some(DEFAULT_ATTACK_TIER)))),
-        },
-        Step {
-            key: "hp_tier",
-            message: format!("{DEMON_AVENGER_REQUIRED_LABEL} 단계"),
-            asked: |a, _| flag(a, "demon_avenger"),
-            input: Input::Select(
-                |_| {
-                    let mut options = tiers_down();
-                    options.push(("상관없음".into(), Value::Tier(None)));
-                    options
-                },
-                None,
-            ),
-        },
+        Step::new(
+            "kind",
+            "장비 종류",
+            list(|_| Kind::ALL.into_iter().map(|k| (k.label().into(), Value::Kind(k))).collect()),
+        ),
+        Step::new(
+            "level",
+            "아이템 레벨",
+            list(|_| data::levels().into_iter().rev().map(|lv| (lv.to_string(), Value::Level(lv))).collect()),
+        ),
+        Step::new(
+            "demon_avenger",
+            "데몬 어벤져",
+            list(|_| vec![("X".into(), Value::Flag(false)), ("O".into(), Value::Flag(true))]),
+        ),
+        Step::new(
+            "attack_tier",
+            format!("{WEAPON_REQUIRED_LABEL} 단계"),
+            Input::Select { options: |_| tiers_down(), preselected: Some(Value::Tier(Some(DEFAULT_ATTACK_TIER))) },
+        )
+        .when(|a, _| kind(a) == Kind::Weapon),
+        Step::new(
+            "hp_tier",
+            format!("{DEMON_AVENGER_REQUIRED_LABEL} 단계"),
+            list(|_| {
+                let mut options = tiers_down();
+                options.push(("상관없음".into(), Value::Tier(None)));
+                options
+            }),
+        )
+        .when(|a, _| flag(a, "demon_avenger")),
     ];
     for (component, label) in COMPONENTS {
-        steps.push(Step {
-            key: component,
-            message: format!("{label} 환산치"),
-            asked: |a, key| weight_components(kind(a), level(a)).contains(&key),
-            input: Input::Decimal,
-        });
+        steps.push(
+            Step::new(component, format!("{label} 환산치"), typed_decimal())
+                .when(|a, key| weight_components(kind(a), level(a)).contains(&key)),
+        );
     }
-    steps.push(Step {
-        key: "target",
-        message: "목표 환산치".into(),
-        asked: |a, _| weights(a).iter().any(|(_, weight)| !weight.is_zero()),
-        input: Input::Decimal,
-    });
+    steps.push(
+        Step::new("target", "목표 환산치", typed_decimal())
+            .when(|a, _| weights(a).iter().any(|(_, weight)| !weight.is_zero())),
+    );
     steps
 }
 
@@ -172,177 +150,34 @@ fn goal(answers: &Answers) -> Goal {
     Goal::new(kind, level(answers), demon_avenger, attack_tier, hp_tier, weights(answers), decimal(answers, "target"))
 }
 
-/// Widest step message, so answered lines line their values up like the result header.
-fn label_width(steps: &[Step]) -> usize {
-    steps.iter().map(|step| width(&step.message)).max().unwrap_or(0)
+/// The result screen; it keeps the report last shown for the CSV menu item.
+struct ResultScreen {
+    report: Option<Report>,
 }
 
-/// Ask one step with its current answer preselected; `Back` on h/Esc. The message is padded
-/// to `align` cells.
-fn ask_step(step: &Step, answers: &Answers, align: usize, erase: bool, back: bool) -> io::Result<Answer<Value>> {
-    let message = format!("{}{}", step.message, " ".repeat(align.saturating_sub(width(&step.message))));
-    let current = answers.get(step.key).copied();
-    match step.input {
-        Input::Decimal => Ok(match prompt::decimal(&message, &decimal(answers, step.key), Milli::parse, erase)? {
-            Answer::Value(value) => Answer::Value(Value::Decimal(value)),
-            Answer::Back => Answer::Back,
-        }),
-        Input::Select(options_for, preselected) => {
-            let options = options_for(answers);
-            let wanted = current.or(preselected);
-            let default = options.iter().position(|(_, value)| Some(*value) == wanted).unwrap_or(0);
-            prompt::select(&message, &options, default, erase, back)
-        }
-    }
-}
-
-/// Ask the steps that apply, in order, filling `answers`. Earlier answers become the defaults.
-fn run_form(steps: &[Step], answers: &mut Answers) -> io::Result<()> {
-    let align = label_width(steps);
-    let mut asked: Vec<usize> = Vec::new(); // the steps answered so far, for going back
-    let mut index = 0;
-    while index < steps.len() {
-        if !steps[index].applies(answers) {
-            index += 1;
-            continue;
-        }
-        match ask_step(&steps[index], answers, align, false, !asked.is_empty())? {
-            Answer::Back => {
-                prompt::erase_previous_line()?;
-                index = asked.pop().expect("back is offered only after an answer");
-            }
-            Answer::Value(value) => {
-                answers.insert(steps[index].key, value);
-                asked.push(index);
-                index += 1;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn answer_label(step: &Step, answers: &Answers) -> String {
-    match step.input {
-        Input::Decimal => decimal(answers, step.key).to_string(),
-        Input::Select(options_for, _) => {
-            let value = answers[step.key];
-            options_for(answers).into_iter().find(|(_, v)| *v == value).map(|(label, _)| label).unwrap_or_default()
-        }
-    }
-}
-
-/// What the edit list holds: a step (index into `steps`) to change, or the 계산 row.
-#[derive(Clone, Copy, PartialEq)]
-enum EditRow {
-    Step(usize),
-    Compute,
-}
-
-/// Show every answer that applies; pick one to change, then 계산.
-///
-/// Returns true on 계산. h on the list cancels: every change made here is undone.
-/// Prompts erase themselves, so the result above stays clean.
-fn edit_form(steps: &[Step], answers: &mut Answers) -> io::Result<bool> {
-    let original = answers.clone();
-    let align = label_width(steps);
-    // The target is what changes most often.
-    let mut last = EditRow::Step(steps.len() - 1);
-    loop {
-        let shown: Vec<usize> = (0..steps.len()).filter(|&index| steps[index].applies(answers)).collect();
-        let cells: Vec<_> = shown
-            .iter()
-            .map(|&index| (Cell::bare(steps[index].message.clone()), Cell::bare(answer_label(&steps[index], answers))))
-            .collect();
-        let mut rows: Vec<(String, EditRow)> =
-            grid(&cells).into_iter().zip(shown.iter().map(|&index| EditRow::Step(index))).collect();
-        rows.push(("계산".into(), EditRow::Compute));
-        let default = rows.iter().position(|(_, row)| *row == last).unwrap_or(rows.len() - 1);
-
-        let picked = match prompt::select("입력값 수정 (h: 취소)", &rows, default, true, true)? {
-            Answer::Value(EditRow::Compute) => return Ok(true),
-            Answer::Back => {
-                *answers = original;
-                return Ok(false);
-            }
-            Answer::Value(EditRow::Step(index)) => index,
-        };
-        last = EditRow::Step(picked);
-        if let Answer::Value(value) = ask_step(&steps[picked], answers, align, true, true)? {
-            answers.insert(steps[picked].key, value);
-        }
-        // A changed answer can bring in a step that was never asked (무기 -> its attack tier,
-        // a first weight -> the target). Ask those until every applying step has an answer.
-        for later in steps {
-            while later.applies(answers) && !answers.contains_key(later.key) {
-                if let Answer::Value(value) = ask_step(later, answers, align, true, true)? {
-                    answers.insert(later.key, value);
-                }
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Next {
-    Edit,
-    Export,
-    Restart,
-    Quit,
-}
-
-fn session() -> io::Result<()> {
-    let steps = steps();
-    let mut answers = Answers::new(); // h/Esc reuses answers; a new item starts empty
-    run_form(&steps, &mut answers)?;
-    loop {
-        let report = build_report(goal(&answers));
-        prompt::clear_screen()?; // only the latest result stays on screen
+impl Screen<Value> for ResultScreen {
+    fn show(&mut self, answers: &Answers) {
+        let report = build_report(goal(answers));
         print_report(&report);
-        println!();
+        self.report = Some(report);
+    }
 
-        let menu = vec![
-            ("입력값 수정".to_string(), Next::Edit),
-            ("그래프용 CSV 저장".to_string(), Next::Export),
-            ("처음부터 다시 입력".to_string(), Next::Restart),
-            ("종료".to_string(), Next::Quit),
-        ];
-        loop {
-            let Answer::Value(choice) = prompt::select("다음", &menu, 0, true, false)? else {
-                continue; // h is disabled here, so this never happens
-            };
-            match choice {
-                Next::Quit => return Ok(()),
-                Next::Export => {
-                    // A failed save is not worth losing the answers over: say so and stay.
-                    let message = match write_curve(&report, Path::new(DEFAULT_PATH)) {
-                        Ok(()) => format!("{DEFAULT_PATH}에 저장했어요. 그림 그리는 방법은 README에 있어요."),
-                        Err(err) => format!("{DEFAULT_PATH}에 저장하지 못했어요: {err}"),
-                    };
-                    println!("{}", paint(&message, NOTE));
-                }
-                Next::Restart => {
-                    prompt::clear_screen()?;
-                    answers.clear();
-                    run_form(&steps, &mut answers)?;
-                    break;
-                }
-                Next::Edit => {
-                    if edit_form(&steps, &mut answers)? {
-                        break;
-                    }
-                    // a cancelled edit: keep the current result and ask again
-                }
-            }
+    fn actions(&self) -> Vec<String> {
+        vec!["그래프용 CSV 저장".to_string()]
+    }
+
+    fn act(&mut self, _index: usize) -> String {
+        let report = self.report.as_ref().expect("the menu opens after a result is shown");
+        // A failed save is not worth losing the answers over: say so and stay.
+        match write_curve(report, Path::new(DEFAULT_PATH)) {
+            Ok(()) => format!("{DEFAULT_PATH}에 저장했어요. 그림 그리는 방법은 README에 있어요."),
+            Err(err) => format!("{DEFAULT_PATH}에 저장하지 못했어요: {err}"),
         }
     }
 }
 
 pub fn run() -> io::Result<()> {
-    match session() {
-        Err(err) if prompt::is_interrupt(&err) => {
-            println!("{}", paint("종료", NOTE));
-            Ok(())
-        }
-        result => result,
-    }
+    // The target is what changes most often.
+    let form = Form { steps: steps(), focus: "target" };
+    form::run(&form, &mut ResultScreen { report: None })
 }

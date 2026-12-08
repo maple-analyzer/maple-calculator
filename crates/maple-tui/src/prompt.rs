@@ -34,6 +34,16 @@ pub enum Answer<T> {
     Back,
 }
 
+impl<T> Answer<T> {
+    /// The answer with its value passed through `f`; `Back` stays `Back`.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Answer<U> {
+        match self {
+            Answer::Value(value) => Answer::Value(f(value)),
+            Answer::Back => Answer::Back,
+        }
+    }
+}
+
 /// Ctrl+C inside a prompt surfaces as this error kind.
 pub fn is_interrupt(err: &io::Error) -> bool {
     err.kind() == io::ErrorKind::Interrupted
