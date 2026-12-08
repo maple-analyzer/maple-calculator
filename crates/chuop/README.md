@@ -82,5 +82,5 @@ just format   # ruff, rustfmt, clippy
 
 - 확률은 끝까지 정수로 계산해요. 계산 방식은 [docs/model.md](docs/model.md)에 있어요.
 - 게임 수치는 모두 `data/*.csv`에 있어요. 수치가 바뀌면 이 파일만 고치면 돼요.
-- `v0.1.0` 같은 태그를 push하면 GitHub Actions가 Windows와 macOS(Apple Silicon)용 실행 파일을
+- `chuop-v0.2.0` 같은 태그를 push하면 GitHub Actions가 Windows와 macOS(Apple Silicon)용 실행 파일을
   빌드해서 **draft 릴리스**를 만들어 줘요. 여기에 패치 노트를 붙여서 공개하면 돼요.

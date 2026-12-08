@@ -8,7 +8,7 @@ version = "0.1.1"
 
 [[package]]
 name = "ability-tui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ability",
  "maple-tui",
@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "chuop-tui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chuop",
  "maple-tui",
@@ -130,7 +130,7 @@ version = "0.1.2"
 
 [[package]]
 name = "jh-tui"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jh",
  "maple-tui",

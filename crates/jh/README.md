@@ -48,7 +48,7 @@ just check    # cargo test --release (Python 시절 결과와 일치, 닫힌 해
 just format   # cargo fmt + clippy
 ```
 
-로컬에서는 Linux용만 빌드해요. `v0.1.0` 같은 태그를 push하면 GitHub Actions가 Windows와
+로컬에서는 Linux용만 빌드해요. `jh-v0.1.3` 같은 태그를 push하면 GitHub Actions가 Windows와
 macOS(Apple Silicon)용 실행 파일을 빌드해서 **draft 릴리스**를 만들어 줘요. 여기에 패치노트를
 붙여서 공개하면 돼요.
 
