@@ -315,7 +315,7 @@ fn session() -> io::Result<()> {
                 Next::Export => {
                     // A failed save is not worth losing the answers over: say so and stay.
                     let message = match write_curve(&report, Path::new(DEFAULT_PATH)) {
-                        Ok(()) => format!("{DEFAULT_PATH}에 저장했어요. `just plot`으로 그림을 그려요."),
+                        Ok(()) => format!("{DEFAULT_PATH}에 저장했어요. 그림 그리는 방법은 README에 있어요."),
                         Err(err) => format!("{DEFAULT_PATH}에 저장하지 못했어요: {err}"),
                     };
                     println!("{}", paint(&message, NOTE));

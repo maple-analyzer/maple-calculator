@@ -43,7 +43,9 @@ goal (user decision 2026-12-07).
   shows `-`; a row where every source is past it is left out. Skipped when no weight is set.
   A priced source is followed by a 메소 column, always in 억 with one decimal so the
   column lines up (user decision 2026-12-08).
-- Menu adds "그래프용 CSV 저장". A failed save prints the error and returns to the menu.
+- Menu adds "그래프용 CSV 저장". A save says where the file
+  went and points to the README for drawing (the binary alone cannot draw; that needs this
+  repository and uv). A failed save prints the error and returns to the menu.
 
 Expected uses: whole numbers, rounded up (user decision 2026-12-07). Meso: the rounded
 uses times the price, in 조 / 억 with one decimal, whole 만 below 1억.
