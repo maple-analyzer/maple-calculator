@@ -344,7 +344,7 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             print_lines(progress_box(session, &marks, view::OUTCOME_TITLE));
             let line = free[picks.len()];
             let fitting = session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t)));
-            let options = target_options(session, view::NOT_SHOWN_CHOICE, fitting);
+            let options = target_options(session, &view::not_shown_choice(session), fitting);
             let default = memory[picks.len()].and_then(|m| options.iter().position(|(_, t)| *t == m)).unwrap_or(0);
             match prompt::select(&view::shown_question(line), &options, default, true, true)? {
                 Answer::Value(t) => {

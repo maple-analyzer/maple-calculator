@@ -35,6 +35,12 @@ struct Slot {
     floor: Option<i64>,
 }
 
+/// The key of a slot's lowest-value question. It names the option and the grade, so a value
+/// picked for one does not carry over to another that happens to show the same number.
+fn floor_key(chart: &Chart, slot: usize, option: usize, grade: &str) -> String {
+    format!("floor{slot}_{}_{grade}", chart.keys[option])
+}
+
 /// The goal the answers describe, as far as they go: one slot per line.
 fn picked(chart: &Chart, offered: &[usize], pairs: &[(&str, &str)]) -> Vec<Slot> {
     let get = |key: &str| answer(pairs, key);
@@ -48,7 +54,7 @@ fn picked(chart: &Chart, offered: &[usize], pairs: &[(&str, &str)]) -> Vec<Slot>
             guide::grade_choices(chart, option).into_iter().find(|grade| *grade == wanted)
         });
         let floor = option.zip(grade).and_then(|(option, grade)| {
-            let wanted: i64 = parsed(pairs, &format!("floor{slot}"))?;
+            let wanted: i64 = parsed(pairs, &floor_key(chart, slot, option, grade))?;
             guide::floor_choices(chart, option, grade).into_iter().find(|value| *value == wanted)
         });
         slots.push(Slot { option, grade, floor });
@@ -96,7 +102,7 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
         let values = guide::floor_choices(chart, shown, wanted);
         fields.push(
             Field::list(
-                &format!("floor{slot}"),
+                &floor_key(chart, slot, shown, wanted),
                 view::FLOOR,
                 values.iter().map(|&value| Choice::new(view::floor_text(value), value.to_string()).toned(wanted)),
             )
@@ -294,7 +300,7 @@ impl AbilityGuide {
                 return Err(view::target_missing(index + 1));
             };
             // A lowest value that was sent must be one the grade shows; none sent asks nothing.
-            if slot.floor.is_none() && get(&format!("floor{}", index + 1)).is_some() {
+            if slot.floor.is_none() && get(&floor_key(chart, index + 1, option, grade)).is_some() {
                 return Err(view::bad_floor(index + 1));
             }
             targets.push(option);
@@ -366,7 +372,13 @@ impl AbilityGuide {
     pub fn shown_field(&self, state: &str, shown: &str, line: usize) -> Result<Field, String> {
         let (state, shown) = (self.state(state)?, self.state(shown)?);
         let open = |t| !state.has_target(t) && (!shown.has_target(t) || shown.on_line(line) == Some(t));
-        Ok(self.line_field(&format!("shown{line}"), &view::shown_question(line), view::NOT_SHOWN_CHOICE, line, open))
+        Ok(self.line_field(
+            &format!("shown{line}"),
+            &view::shown_question(line),
+            &view::not_shown_choice(&self.session),
+            line,
+            open,
+        ))
     }
 
     pub fn locks_title(&self) -> String {

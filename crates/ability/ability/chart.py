@@ -176,7 +176,7 @@ def _option_values(
 ) -> dict[tuple[str, str], tuple[tuple[int, float], ...]]:
     """`option_value.csv` as P(value | option, grade), equal values merged.
 
-    Checked on load: one row per (option, tier), the same tiers for every option, tier
+    Checked on load: one row per (option, tier), tier
     probabilities summing to 100, a value exactly where the option chart has a weight, and
     an option's values at a higher grade all above its values at a lower one, so a value
     names its grade (docs/data.md).

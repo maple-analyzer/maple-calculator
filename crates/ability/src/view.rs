@@ -135,7 +135,17 @@ pub const OUTCOME_TITLE: &str = "이번 결과";
 pub const EMPTY_LINE: &str = "·";
 pub const NOT_LOCKED: &str = "잠그지 않음";
 pub const NOT_SHOWN: &str = "목표 옵션이 아님";
-pub const NOT_SHOWN_CHOICE: &str = "목표 옵션이 아님 (등급이나 수치가 낮음)";
+
+/// The answer for a line that shows no target. It says why a look-alike does not count:
+/// its grade is too low, or its value is, where the goal asks more than the lowest value.
+pub fn not_shown_choice(session: &Session) -> String {
+    let goal = &session.goal;
+    let lowest =
+        |t: usize| guide::floor_choices(&session.problem.chart, goal.targets[t], goal.grades[t]).first().copied();
+    let floored = (0..goal.targets.len()).any(|t| goal.floors[t] > lowest(t));
+    let reason = if floored { "등급이나 수치가 낮음" } else { "등급이 낮음" };
+    format!("{NOT_SHOWN} ({reason})")
+}
 pub const ALREADY_COMPLETE: &str = "이미 완성된 상태예요.";
 pub const COMPLETED: &str = "완성! 축하해요. 새 어빌리티의 잠금을 입력해요.";
 pub const LOCK_QUESTION: &str = "무엇을 잠글까요?";

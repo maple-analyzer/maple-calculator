@@ -105,8 +105,8 @@ proper probability distribution.
 
 > 재설정 결과로 기존과 완전히 동일한 옵션이 선택될 경우, 동일한 결과가 등장하지 않도록 재설정됩니다.
 
-"Identical" means the same option **and the same value** on every rerolled line: holding 메소
-획득량 18%, a reset can show 메소 획득량 19% on that line, but not 18% again (corrected by
+"Identical" means the same option **and the same value** on every rerolled line: a reset can show
+the held option again with a different value, but not with the same one (corrected by
 the user, 2026-12-08; the note of 2026-12-02 read it as option types only). The values an
 option shows at a grade, and their odds, are `option_value.csv` ([data.md](data.md)). An
 option's values at different grades never overlap, so a value names its grade.

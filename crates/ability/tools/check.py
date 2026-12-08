@@ -466,17 +466,18 @@ def append_row(name: str, row: str | None = None):
     return edit
 
 
-def swap_text(name: str, old: str, new: str):
-    """Replace one exact piece of a CSV; the piece must be there."""
-
-    def edit(data: Path) -> None:
-        path = data / name
-        text = path.read_text()
-        if old not in text:
-            raise AssertionError(f"{name} has no {old!r}")
-        path.write_text(text.replace(old, new))
-
-    return edit
+def overlap_values(data: Path) -> None:
+    """Copy one option's values at a grade over its values at the next grade it shows."""
+    path = data / "option_value.csv"
+    with path.open(newline="") as f:
+        head, *rows = csv.reader(f)
+    filled = lambda row: [i for i in range(3, len(head)) if row[i]]  # after key, tier, probability
+    option, (low, high) = next((row[0], filled(row)[:2]) for row in rows if len(filled(row)) > 1)
+    for row in rows:
+        if row[0] == option:
+            row[high] = row[low]
+    with path.open("w", newline="") as f:
+        csv.writer(f, lineterminator="\n").writerows([head, *rows])
 
 
 def main() -> None:
@@ -873,7 +874,7 @@ def main() -> None:
     )
     check(
         "an option's values overlapping across grades are rejected",
-        loader_rejects(swap_text("option_value.csv", "boss_damage,6,10,,,10,20", "boss_damage,6,10,,,15,20")),
+        loader_rejects(overlap_values),
     )
     check(
         "every (option, grade) with a weight has values summing to 1",
