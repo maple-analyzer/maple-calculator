@@ -67,6 +67,7 @@
 
 - GitHub에 `maple-calculator`를 만들고 올려요.
 - Pages 배포 workflow를 추가해요.
+  - GitHub 쪽 빌드 서버에 wasm 타깃과 `wasm-bindgen`을 설치해야 해요. 연구실 서버에는 아무것도 설치하지 않아요.
 - 기존 저장소 세 개는 지우지 않고 보관(archive)해요. 예전 다운로드 링크가 계속 살아 있어요.
 
 ## 손이 많이 갈 것 같은 부분

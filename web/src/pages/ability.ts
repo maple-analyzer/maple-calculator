@@ -73,11 +73,18 @@ export function abilityPage(host: HTMLElement): void {
   };
 
   const targetCell = (targets: AbilityTarget[], target: number) =>
-    el("td", targets[target].grade, [targets[target].name]);
+    el("td", `${targets[target].grade} wrap`, [targets[target].name]);
 
   const drawBoard = () => {
     if (!guide) return;
-    const session = guide;
+    try {
+      drawSession(guide);
+    } catch (error) {
+      result.replaceChildren(el("p", "error", [String(error)]));
+    }
+  };
+
+  const drawSession = (session: AbilityGuide) => {
     const targets = session.targets();
     const lines = [...session.lines()];
     const state = boardText(locks);

@@ -275,6 +275,12 @@ thead th {
   color: var(--label);
 }
 
+/* A long name may break so the columns after it stay in view on a narrow screen. */
+td.wrap {
+  white-space: normal;
+  min-width: 9em;
+}
+
 td.note {
   color: var(--note);
   margin: 0;

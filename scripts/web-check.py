@@ -11,6 +11,7 @@ on fixed ports, and both are stopped before the script returns.
 import base64
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -77,7 +78,8 @@ def main() -> None:
     only, action = (sys.argv[1], Path(sys.argv[2]).read_text(encoding="utf-8")) if len(sys.argv) == 3 else (None, None)
     OUT.mkdir(parents=True, exist_ok=True)
     profile = OUT / "profile"
-    profile.mkdir(exist_ok=True)
+    shutil.rmtree(profile, ignore_errors=True)  # a kept profile could show a cached, older build
+    profile.mkdir()
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "start_new_session": True}
     server = subprocess.Popen(["npx", "--no-install", "vite", "preview"], cwd=ROOT / "web", **quiet)
     browser = subprocess.Popen(
