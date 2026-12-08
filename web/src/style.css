@@ -200,11 +200,18 @@ a:focus-visible {
   outline-offset: 1px;
 }
 
+/* The unit stays on one line, whatever its length; the box takes the rest. */
 .with-unit {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--label);
+  white-space: nowrap;
+}
+
+.with-unit input {
+  flex: 1;
+  min-width: 0;
 }
 
 .segments {
