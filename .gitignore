@@ -3,3 +3,8 @@
 
 # Local fonts for rendering docs/demo/*.gif (not redistributed)
 /assets/fonts
+
+# Python
+/.venv
+__pycache__/
+.ruff_cache/
