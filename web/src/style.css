@@ -121,7 +121,7 @@ main {
   min-width: 0;
 }
 
-.panel > h2 {
+.panel h2 {
   margin: 0 0 12px;
   font-size: 1rem;
   font-weight: 600;
@@ -365,4 +365,155 @@ tr.emphasis > td {
   font-weight: 700;
   border-color: var(--emphasis);
   background: var(--surface0);
+}
+
+/* --- 어빌리티 ---------------------------------------------------------------------------- */
+
+.legendary {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.unique {
+  color: var(--yellow);
+  font-weight: 700;
+}
+
+.pairs dd.legendary {
+  color: var(--green);
+}
+
+.pairs dd.unique {
+  color: var(--yellow);
+}
+
+.pairs dd.emphasis {
+  color: var(--emphasis);
+}
+
+.pairs dd.plain {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.stack h2 {
+  margin: 0;
+}
+
+.notice {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--peach);
+  border-radius: 8px;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice .strong {
+  color: var(--peach);
+  font-weight: 700;
+}
+
+.action {
+  padding: 6px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--base);
+  border: 1px solid var(--surface1);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.action:hover {
+  border-color: var(--accent);
+}
+
+.action.primary {
+  justify-self: start;
+  margin-top: 6px;
+  color: var(--crust);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.take {
+  color: var(--green);
+}
+
+.skip {
+  color: var(--red);
+}
+
+.complete {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.choice {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 12px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: var(--base);
+  border: 1px solid var(--surface1);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.choice:hover {
+  border-color: var(--accent);
+}
+
+.choice.best {
+  border-color: var(--accent);
+}
+
+.choice .badge {
+  color: var(--accent);
+  font-weight: 700;
+  min-height: 1.5em;
+}
+
+.choice .lines {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+}
+
+.choice .lines > :nth-child(odd) {
+  color: var(--label);
+}
+
+.choice .costs {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.choice .costs > :nth-child(odd) {
+  color: var(--label);
+}
+
+.dim {
+  color: var(--note);
 }

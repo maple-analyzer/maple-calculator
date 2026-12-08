@@ -7,14 +7,14 @@
 use std::io;
 
 use crate::display::{
-    self, Mark, SetupView, board_box, choice_blocks, dotted, grade_text, progress_box, setup_box, single_hit_table,
-    summary,
+    self, Mark, SetupView, board_box, choice_blocks, dotted, progress_box, setup_box, single_hit_table, summary,
 };
 use ability::chart::Chart;
-use ability::config::{self, CURRENCY_NAMES, MAX_RATE};
+use ability::config::MAX_RATE;
 use ability::format;
 use ability::guide::{self, Goal, Session};
 use ability::strategy::State;
+use ability::view::{self, NOT_LOCKED, NOT_SHOWN, UNSOLVABLE, grade_text};
 use maple_tui::prompt::{self, Answer};
 use maple_tui::theme::{NOTE, PEACH, Style, TEXT, paint};
 
@@ -103,7 +103,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             message = None;
             let picked: Vec<usize> = targets.iter().filter_map(|o| items.iter().position(|(_, x)| x == o)).collect();
             let Answer::Value(new) =
-                prompt::multi_select(&format!("목표 옵션 {count}개를 고르세요"), &items, count, &picked, false)?
+                prompt::multi_select(&view::targets_question(count), &items, count, &picked, false)?
             else {
                 continue;
             };
@@ -132,7 +132,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             message = None;
             let options: Vec<(String, &'static str)> = offered.iter().map(|g| (grade_text(g), *g)).collect();
             let default = chosen[i].and_then(|m| offered.iter().position(|g| *g == m)).unwrap_or(0);
-            let question = format!("{}: 등급은?", chart.names[targets[i]]);
+            let question = view::grade_question(&chart.names[targets[i]]);
             match prompt::select(&question, &options, default, true, true)? {
                 Answer::Value(grade) => {
                     chosen[i] = Some(grade);
@@ -147,13 +147,13 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
         } else if step == EVENT_STEP {
             redraw(&view, &message)?;
             message = None;
-            let labels = dotted(&[
-                ("예".to_string(), Some("반값 가격".to_string())),
-                ("아니요".to_string(), Some("정가".to_string())),
-            ]);
-            let options: Vec<(String, bool)> = labels.into_iter().zip([true, false]).collect();
+            let labels = dotted(
+                &view::EVENT_CHOICES.map(|(answer, meaning, _)| (answer.to_string(), Some(meaning.to_string()))),
+            );
+            let options: Vec<(String, bool)> =
+                labels.into_iter().zip(view::EVENT_CHOICES.map(|(_, _, on)| on)).collect();
             let default = usize::from(event == Some(false));
-            match prompt::select("반값 이벤트 기간인가요?", &options, default, true, true)? {
+            match prompt::select(view::EVENT_QUESTION, &options, default, true, true)? {
                 Answer::Back => {
                     step = count;
                     forward = false;
@@ -180,11 +180,7 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
             let mut backed = false;
             for (currency, default_value) in wanted {
                 let current = rates.iter().find(|(c, _)| *c == currency).map_or(default_value, |(_, v)| *v);
-                let question = format!(
-                    "추천을 고를 때 {} 1만을 몇 만 {}로 칠까요?",
-                    config::lookup(&CURRENCY_NAMES, currency),
-                    config::lookup(&CURRENCY_NAMES, Chart::base_currency())
-                );
+                let question = view::rate_question(currency);
                 match prompt::number(&question, current.round() as usize, MAX_RATE, "", true)? {
                     Answer::Value(value) => answers.push((currency, value as f64)),
                     Answer::Back => {
@@ -205,8 +201,6 @@ fn setup(chart: &Chart, prev: Option<&Goal>, at_end: bool) -> io::Result<Session
         }
     }
 }
-
-const UNSOLVABLE: &str = "이 등급 조합으로는 세 옵션을 한 어빌리티에 모두 띄울 수 없어요. 다시 골라 주세요.";
 
 /// Solve the goal (already in its final order, see the top of `setup`'s loop), or, if it
 /// cannot be completed, the step to go back to.
@@ -244,7 +238,7 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
             if !session.problem.terminal(&s) {
                 return Ok(Some(s));
             }
-            message = Some("이미 완성된 상태예요.".into());
+            message = Some(view::ALREADY_COMPLETE.into());
             picks.pop();
         }
         redraw(&view, &message)?;
@@ -254,13 +248,13 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
             .enumerate()
             .map(|(i, &line)| (line, answer_mark(picks.get(i).copied(), i == picks.len(), NOT_LOCKED)))
             .collect();
-        print_lines(progress_box(session, &marks, "현재 잠금"));
+        print_lines(progress_box(session, &marks, view::LOCKS_TITLE));
 
         let line = lines[picks.len()];
         let options = target_options(session, NOT_LOCKED, session.fitting(line, |t| !picks.contains(&Some(t))));
         let earlier = memory[picks.len()].unwrap_or_else(|| current.and_then(|s| s.on_line(line)));
         let default = options.iter().position(|(_, t)| *t == earlier).unwrap_or(0);
-        match prompt::select(&format!("{line}번 줄에 잠근 옵션은?"), &options, default, true, true)? {
+        match prompt::select(&view::locked_question(line), &options, default, true, true)? {
             Answer::Value(t) => {
                 memory[picks.len()] = Some(t);
                 picks.push(t);
@@ -272,9 +266,6 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
         }
     }
 }
-
-const NOT_LOCKED: &str = "잠그지 않음";
-const NOT_SHOWN: &str = "목표 옵션이 아님";
 
 /// A line's mark on a board being filled in: its answer, or whether it is being asked.
 fn answer_mark(answer: Option<Option<usize>>, asking: bool, nothing: &'static str) -> Mark {
@@ -297,22 +288,17 @@ fn target_options(session: &Session, none: &str, targets: Vec<usize>) -> Vec<(St
 
 fn report(session: &Session, s: &State) -> io::Result<()> {
     redraw(&display::session_view(session), &None)?;
-    print_lines(board_box(session, s, "현재 잠금"));
+    print_lines(board_box(session, s, view::LOCKS_TITLE));
     print_lines(summary(session, s));
     println!();
-    if let Some([why, advice, change]) = display::release_notice(session, s) {
+    if let Some([why, advice, change]) = view::release_notice(session, s) {
         println!("{}", paint(&why, Style::bold(PEACH)));
         println!("{}", paint(&advice, Style::bold(PEACH)));
         println!("{}", paint(&change, Style::plain(TEXT)));
         println!();
     }
     print_lines(single_hit_table(session, s));
-    let multi = session.multi_hit_mass(s);
-    if multi > 0.0 {
-        let text = format!(
-            "두 개 이상이 한 번에 뜰 확률은 {}예요. 그때는 '결과 입력'에서 무엇을 잠글지 볼 수 있어요.",
-            format::percent(multi)
-        );
+    if let Some(text) = view::multi_hit_note(session, s, &format!("'{}'", view::MENU_OUTCOME)) {
         println!("{}", paint(&text, NOTE));
     }
     println!();
@@ -349,12 +335,12 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             .collect();
         if picks.len() < free.len() {
             redraw(&view, &None)?;
-            print_lines(progress_box(session, &marks, "이번 결과"));
+            print_lines(progress_box(session, &marks, view::OUTCOME_TITLE));
             let line = free[picks.len()];
             let fitting = session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t)));
-            let options = target_options(session, "목표 옵션이 아님 (또는 등급이 다름)", fitting);
+            let options = target_options(session, view::NOT_SHOWN_CHOICE, fitting);
             let default = memory[picks.len()].and_then(|m| options.iter().position(|(_, t)| *t == m)).unwrap_or(0);
-            match prompt::select(&format!("{line}번 줄에 뜬 옵션은?"), &options, default, true, true)? {
+            match prompt::select(&view::shown_question(line), &options, default, true, true)? {
                 Answer::Value(t) => {
                     memory[picks.len()] = Some(t);
                     picks.push(t);
@@ -377,8 +363,8 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             choice_blocks(session, &choices).into_iter().zip(choices.iter().map(|c| c.lock.clone())).collect();
         let default = choices.iter().position(|c| c.best).unwrap_or(0);
         redraw(&view, &None)?;
-        print_lines(progress_box(session, &marks, "이번 결과"));
-        match prompt::select_blocks("무엇을 잠글까요?", &blocks, default)? {
+        print_lines(progress_box(session, &marks, view::OUTCOME_TITLE));
+        match prompt::select_blocks(view::LOCK_QUESTION, &blocks, default)? {
             Answer::Value(lock) => return Ok(Step::Lock(lock)),
             Answer::Back => {
                 picks.pop();
@@ -412,15 +398,15 @@ fn session_loop() -> io::Result<()> {
             let release = format::worth_releasing(&session, &s);
             let mut menu = Vec::new();
             if let Some(best) = &release {
-                menu.push(("추천대로 잠금 풀기".to_string(), Next::Release(best.clone())));
+                menu.push((view::MENU_RELEASE.to_string(), Next::Release(best.clone())));
             }
             menu.extend([
-                ("결과 입력".to_string(), Next::Step),
-                ("현재 잠금 다시 입력".to_string(), Next::State),
-                ("목표 다시 설정".to_string(), Next::Setup),
-                ("종료".to_string(), Next::Quit),
+                (view::MENU_OUTCOME.to_string(), Next::Step),
+                (view::MENU_LOCKS.to_string(), Next::State),
+                (view::MENU_GOAL.to_string(), Next::Setup),
+                (view::MENU_QUIT.to_string(), Next::Quit),
             ]);
-            let Answer::Value(next) = prompt::select("다음", &menu, 0, true, false)? else {
+            let Answer::Value(next) = prompt::select(view::MENU, &menu, 0, true, false)? else {
                 continue; // h is disabled here
             };
             match next {
@@ -430,7 +416,7 @@ fn session_loop() -> io::Result<()> {
                     Step::Back | Step::NoHit => {}
                     Step::Lock(lock) => s = lock,
                     Step::Complete => {
-                        message = Some("완성! 축하해요. 새 어빌리티의 잠금을 입력해요.".into());
+                        message = Some(view::COMPLETED.into());
                         break;
                     }
                 },

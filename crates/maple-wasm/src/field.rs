@@ -12,7 +12,7 @@ pub struct Choice {
 
 /// A question, by `kind`:
 /// - "pick": one of `choices`; `initial` is the default, or the first choice when empty.
-/// - "count": a whole number typed in, from 0 to `max`, followed by `unit`.
+/// - "count": a whole number typed in, from 0 to `max`, starting at `initial`, followed by `unit`.
 /// - "decimal": a decimal typed in, starting at `initial`; the calculator checks it.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
@@ -45,7 +45,7 @@ impl Field {
     }
 
     pub fn count(key: &str, label: &str, max: usize, unit: &str) -> Self {
-        Self { max: max as u32, unit: unit.into(), ..Self::new(key, label, "count") }
+        Self { max: max as u32, unit: unit.into(), initial: "0".into(), ..Self::new(key, label, "count") }
     }
 
     pub fn decimal(key: &str, label: &str, initial: String) -> Self {

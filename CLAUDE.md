@@ -3,6 +3,8 @@
 MapleStory calculators in one Cargo workspace: `crates/chuop` (추가옵션), `crates/jh`
 (주문의 흔적), `crates/ability` (어빌리티). Those crates only compute. `apps/<name>-tui` is each
 one's terminal program, built on the shared `crates/maple-tui` (colours, tables, prompts).
+`web/` is the website (Vite + TypeScript, no framework), which calls the same crates through
+`crates/maple-wasm`.
 The plan towards a website is [roadmap.md](roadmap.md). Each crate's own `CLAUDE.md` and `docs/`
 hold its model and rules; read them before touching that crate.
 
@@ -15,6 +17,8 @@ just jh tui               # a calculator's own recipe: just <chuop|jh|ability> <
 just --list --list-submodules
 just demo-gif chuop       # re-record docs/demo/<app>.gif
 just wasm-check           # build crates/maple-wasm and diff its output against native
+just web                  # build the website into web/dist (wasm, tsc, vite build)
+just web-check            # page text and screenshots from headless Firefox, into target/web-check
 ```
 
 Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tui/Cargo.toml`);
@@ -31,8 +35,12 @@ Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tu
 - Compute crates never touch the terminal; apps may read them, never the reverse.
 - A TUI behaviour shared by the calculators is changed in `crates/maple-tui`, never copied
   into an app.
-- How a number is written (rounding, 억/만, percent) lives in each crate's `format` module, so
-  the TUI and the website show the same text. Apps add colour and layout only.
+- How a number is written (rounding, 억/만, percent) lives in each crate's `format` module,
+  and every word a screen shows (labels, questions, titles, advice) in its `view` module, so
+  the TUI and the website show the same text. `apps/` and `web/` add colour and layout only;
+  `crates/maple-wasm` only hands `view` over to the page.
+- The website's servers (`vite`, `vite preview`, Firefox's Marionette) listen on 127.0.0.1
+  only, on fixed ports, and are stopped after a check. Never pass `--host`.
 - Shared settings live once at the root (`Cargo.toml` versions, `Cargo.lock`,
   `rustfmt.toml`, `ruff.toml`, release workflow). Do not add per-crate copies.
 

@@ -9,3 +9,4 @@ pub mod data;
 pub mod format;
 pub mod guide;
 pub mod strategy;
+pub mod view;

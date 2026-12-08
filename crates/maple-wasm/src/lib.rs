@@ -10,6 +10,7 @@
 //! A panic in wasm is a trap without a message, so arguments are checked here and a bad one
 //! comes back as `Err(text)`, which JavaScript sees as a thrown string.
 
+pub mod ability_page;
 pub mod chuop_page;
 pub mod field;
 pub mod jh_page;

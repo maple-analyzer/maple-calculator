@@ -1,18 +1,17 @@
 import "./style.css";
 import init from "./wasm/maple_wasm.js";
 import { el } from "./ui.ts";
+import { abilityPage } from "./pages/ability.ts";
 import { chuopPage } from "./pages/chuop.ts";
 import { jhPage } from "./pages/jh.ts";
 
 /** A calculator: its tab and the function that fills the page. */
 type Page = { path: string; title: string; mount: (host: HTMLElement) => void };
 
-const soon = (host: HTMLElement) => host.append(el("p", "note", ["준비 중이에요."]));
-
 const pages: Page[] = [
   { path: "jh", title: "주문의 흔적", mount: jhPage },
   { path: "chuop", title: "추가옵션", mount: chuopPage },
-  { path: "ability", title: "어빌리티", mount: soon },
+  { path: "ability", title: "어빌리티", mount: abilityPage },
 ];
 
 const app = document.querySelector<HTMLDivElement>("#app")!;

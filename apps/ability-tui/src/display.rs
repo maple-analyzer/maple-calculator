@@ -1,15 +1,14 @@
 //! What the TUI prints: the setup box, the board, the summary, the "이번에 뜨면" table and the
 //! boxed lock choices. Formats numbers; computes nothing.
 
-use ability::config::{self, CURRENCY_NAMES, GRADE_NAMES, RESET_TYPE_NAMES};
-use ability::format::{amount, money, percent, rate_text, resets, worth_releasing};
-use ability::guide::{Choice, Session, SingleHit};
+use ability::config;
+use ability::format::rate_text;
+use ability::guide::{Choice, Session};
 use ability::strategy::State;
+use ability::view::{self, Advice, EMPTY_LINE};
 use maple_tui::table::{Cell, Justify, Table, grid, width};
 use maple_tui::theme::{EMPHASIS, GREEN, LABEL, MAUVE, NOTE, RED, SKY, SUBTEXT0, Style, TEXT, VALUE, YELLOW};
 
-/// An unlocked line on a board.
-pub const EMPTY_LINE: &str = "·";
 const NUMBER: Style = Style::plain(TEXT);
 
 /// Colour of an option shown at a grade (the game's colours: legendary green, unique yellow).
@@ -19,11 +18,6 @@ const GRADE_COLORS: [(&str, Style); 4] = [
     ("epic", Style::plain(MAUVE)),
     ("rare", Style::plain(SKY)),
 ];
-
-/// "레전드리", "유니크".
-pub fn grade_text(grade: &str) -> String {
-    config::lookup(&GRADE_NAMES, grade).to_string()
-}
 
 /// `left · right` per row, the dots in one column; a row without `right` is `left` alone.
 pub fn dotted(rows: &[(String, Option<String>)]) -> Vec<String> {
@@ -52,27 +46,27 @@ pub struct SetupView {
 
 pub fn setup_box(view: &SetupView) -> Vec<String> {
     let mut rows = Vec::new();
-    let texts = dotted(&view.targets.iter().map(|(name, g)| (name.clone(), g.map(grade_text))).collect::<Vec<_>>());
+    let texts =
+        dotted(&view.targets.iter().map(|(name, g)| (name.clone(), g.map(view::grade_text))).collect::<Vec<_>>());
     for (i, ((_, grade), text)) in view.targets.iter().zip(texts).enumerate() {
-        let label = if i == 0 { "목표 옵션" } else { "" };
+        let label = if i == 0 { view::TARGETS } else { "" };
         let style = grade.map_or(Style::bold(TEXT), grade_style);
         rows.push(vec![Cell::new(label, LABEL), Cell::new(text, style)]);
     }
     if let Some(reset) = view.reset_type {
-        rows.push(vec![Cell::new("재설정 종류", LABEL), Cell::new(config::lookup(&RESET_TYPE_NAMES, reset), VALUE)]);
+        rows.push(vec![Cell::new(view::RESET_TYPE, LABEL), Cell::new(view::reset_type_text(reset), VALUE)]);
     }
     if let Some(event) = view.event {
-        let text = if event { "O" } else { "X" };
-        rows.push(vec![Cell::new("반값 이벤트", LABEL), Cell::new(text, VALUE)]);
+        rows.push(vec![Cell::new(view::EVENT, LABEL), Cell::new(view::on_off(event), VALUE)]);
     }
     for (i, (currency, value)) in view.rates.iter().enumerate() {
-        let label = if i == 0 { "추천 기준 환산" } else { "" };
+        let label = if i == 0 { view::RATES } else { "" };
         rows.push(vec![Cell::new(label, LABEL), Cell::new(rate_text(currency, *value), VALUE)]);
     }
     if rows.is_empty() {
         return Vec::new();
     }
-    Table { title: "목표".into(), headers: None, justify: vec![Justify::Left, Justify::Left], rows }.render()
+    Table { title: view::GOAL_TITLE.into(), headers: None, justify: vec![Justify::Left, Justify::Left], rows }.render()
 }
 
 pub fn session_view(session: &Session) -> SetupView {
@@ -143,108 +137,48 @@ pub fn board_box(session: &Session, s: &State, title: &str) -> Vec<String> {
 
 pub fn summary(session: &Session, s: &State) -> Vec<String> {
     let mean = session.mean(s);
-    let currencies = session.chart().currencies();
-    let amounts: Vec<String> = currencies.iter().zip(mean).map(|(c, v)| amount(*v, c)).collect();
-    let amount_width = amounts.iter().map(|a| width(a)).max().unwrap_or(0);
-    let mut rows: Vec<(Cell, Cell)> = currencies
+    let costs = view::costs(session, mean);
+    let amount_width = costs.iter().map(|(amount, _)| width(amount)).max().unwrap_or(0);
+    let mut rows: Vec<(Cell, Cell)> = costs
         .iter()
-        .zip(&amounts)
         .enumerate()
-        .map(|(i, (c, a))| {
-            let label = if i == 0 { "남은 기대 비용" } else { "" };
-            let pad = " ".repeat(amount_width - width(a));
-            let text = format!("{pad}{a} {}", config::lookup(&CURRENCY_NAMES, c));
-            (Cell::new(label, LABEL), Cell::new(text, EMPHASIS))
+        .map(|(i, (amount, currency))| {
+            let label = if i == 0 { view::COST_LEFT } else { "" };
+            let pad = " ".repeat(amount_width - width(amount));
+            (Cell::new(label, LABEL), Cell::new(format!("{pad}{amount} {currency}"), EMPHASIS))
         })
         .collect();
-    rows.push((Cell::new("남은 재설정", LABEL), Cell::new(resets(mean), NUMBER)));
-    rows.push((Cell::new("이번 1회로 완성될 확률", LABEL), Cell::new(percent(session.completion(s)), NUMBER)));
+    rows.push((Cell::new(view::RESETS_LEFT, LABEL), Cell::new(view::reset_count(mean), NUMBER)));
+    rows.push((Cell::new(view::COMPLETION, LABEL), Cell::new(view::completion(session, s), NUMBER)));
     grid(&rows)
 }
 
-/// The policy's pick after one new hit, as the lines it leaves locked: "2·3번 잠금",
-/// "3번만 잠금", "모두 풀기".
-fn advice(s: &State, hit: &SingleHit) -> Cell {
-    if hit.completes {
-        return Cell::new("완성", Style::bold(GREEN));
+fn advice_style(kind: Advice) -> Style {
+    match kind {
+        Advice::Complete => Style::bold(GREEN),
+        Advice::Take => Style::plain(GREEN),
+        Advice::Skip => Style::plain(RED),
     }
-    let takes = hit.best.hits().contains(&hit.hit);
-    let mut offered: Vec<usize> = s.hits().iter().map(|(line, _)| *line).collect();
-    offered.push(hit.hit.0);
-    let text = lock_text(&offered, &hit.best, !s.is_empty());
-    Cell::new(text, if takes { Style::plain(GREEN) } else { Style::plain(RED) })
-}
-
-/// The lines `kept` locks, out of the `offered` lines that could stay locked: every one
-/// ("2·3번 잠금"), some ("3번만 잠금"), or none ("모두 풀기" when locks were held, else
-/// "잠그지 않음").
-fn lock_text(offered: &[usize], kept: &State, had_locks: bool) -> String {
-    let mut lines: Vec<usize> = kept.hits().iter().map(|(line, _)| *line).collect();
-    lines.sort_unstable();
-    let joined = lines.iter().map(usize::to_string).collect::<Vec<_>>().join("·");
-    if lines.is_empty() {
-        (if had_locks { "모두 풀기" } else { "잠그지 않음" }).to_string()
-    } else if lines.len() == offered.len() {
-        format!("{joined}번 잠금")
-    } else {
-        format!("{joined}번만 잠금")
-    }
-}
-
-/// "2번 줄 해제" for the locks `s` holds that `best` drops, or `None`.
-fn released(s: &State, best: &State) -> Option<String> {
-    let lines: Vec<String> = s.minus(best).hits().iter().map(|(line, _)| format!("{line}번")).collect();
-    (!lines.is_empty()).then(|| format!("{} 줄 해제", lines.join(", ")))
-}
-
-/// The release advice as three lines: the notice, the advice, and how the remaining spend
-/// and resets change (kept -> released).
-pub fn release_notice(session: &Session, s: &State) -> Option<[String; 3]> {
-    let best = worth_releasing(session, s)?;
-    let what = released(s, &best)?;
-    let (kept, freed) = (session.mean(s), session.mean(&best));
-    let spend = session
-        .chart()
-        .currencies()
-        .iter()
-        .zip(kept.iter().zip(freed))
-        .map(|(c, (k, f))| format!("{} → {} {}", amount(*k, c), amount(*f, c), config::lookup(&CURRENCY_NAMES, c)))
-        .collect::<Vec<_>>()
-        .join(" / ");
-    Some([
-        "지금 잠금은 그대로 두는 것보다 풀어 두는 게 나아요.".into(),
-        format!("추천: {what}"),
-        format!("풀면 남은 비용 {spend}, 남은 재설정 {} → {}", resets(kept), resets(freed)),
-    ])
 }
 
 /// For the outcome with no new target, then every outcome that shows one: its odds, what the
 /// optimal policy does, and what is left to pay after doing it (which may release a lock).
 pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
-    let rows: Vec<Vec<Cell>> = session
-        .single_hits(s)
+    let rows: Vec<Vec<Cell>> = view::single_hits(session, s)
         .into_iter()
-        .map(|hit| {
-            let (line, t) = hit.hit;
-            let cost = if hit.completes { "—".to_string() } else { money(session, session.mean(&hit.best)) };
+        .map(|row| {
             vec![
-                Cell::new(format!("{line}번 줄"), LABEL),
-                target_cell(session, t),
-                Cell::new(percent(hit.p), NUMBER),
-                advice(s, &hit),
-                Cell::new(cost, NUMBER),
+                Cell::new(row.line, LABEL),
+                target_cell(session, row.target),
+                Cell::new(row.chance, NUMBER),
+                Cell::new(row.advice, advice_style(row.kind)),
+                Cell::new(row.cost, NUMBER),
             ]
         })
         .collect();
     Table {
-        title: "이번에 뜨면".into(),
-        headers: Some(vec![
-            "줄".into(),
-            "뜬 옵션".into(),
-            "확률".into(),
-            "추천".into(),
-            "추천대로 할 때 남은 비용".into(),
-        ]),
+        title: view::HITS_TITLE.into(),
+        headers: Some(view::HIT_HEADERS.map(String::from).to_vec()),
         justify: vec![Justify::Left, Justify::Left, Justify::Right, Justify::Left, Justify::Right],
         rows,
     }
@@ -266,7 +200,7 @@ pub fn choice_blocks(session: &Session, choices: &[Choice]) -> Vec<Vec<String>> 
         .iter()
         .zip(sides)
         .map(|(choice, [cost, count])| {
-            let side = [if choice.best { "★ 추천".to_string() } else { String::new() }, cost, count];
+            let side = [if choice.best { view::RECOMMENDED.to_string() } else { String::new() }, cost, count];
             let mut block = vec![rule("┌", "┬", "┐")];
             for (r, &line) in lines.iter().enumerate() {
                 let text = name(&choice.lock, line);
@@ -292,29 +226,28 @@ pub fn choice_blocks(session: &Session, choices: &[Choice]) -> Vec<Vec<String>> 
 /// column across all boxes so they compare at a glance:
 /// "남은 비용    3,178만 명성치 / 124억 메소".
 fn aligned_sides(session: &Session, choices: &[Choice]) -> Vec<[String; 2]> {
-    let currencies = session.chart().currencies();
-    let n = currencies.len();
-    // per choice: each currency's mean, then the reset mean
+    // per choice: each currency's (amount, name), then the reset count
+    let costs: Vec<Vec<(String, &str)>> =
+        choices.iter().map(|choice| view::costs(session, session.mean(&choice.lock))).collect();
+    let n = costs.first().map_or(0, Vec::len);
     let cells: Vec<Vec<String>> = choices
         .iter()
-        .map(|choice| {
-            let mean = session.mean(&choice.lock);
-            let mut row: Vec<String> = currencies.iter().zip(mean).map(|(c, v)| amount(*v, c)).collect();
-            row.push(resets(mean));
+        .zip(&costs)
+        .map(|(choice, row)| {
+            let mut row: Vec<String> = row.iter().map(|(amount, _)| amount.clone()).collect();
+            row.push(view::reset_count(session.mean(&choice.lock)));
             row
         })
         .collect();
     let widths: Vec<usize> = (0..=n).map(|i| cells.iter().map(|row| width(&row[i])).max().unwrap_or(0)).collect();
     let right = |row: &[String], i: usize| format!("{}{}", " ".repeat(widths[i] - width(&row[i])), row[i]);
-    let labels = ["남은 비용", "남은 재설정"];
+    let labels = [view::CHOICE_COST, view::CHOICE_RESETS];
     let label_width = labels.iter().map(|l| width(l)).max().unwrap_or(0);
     let label = |l: &str| format!("{l}{}", " ".repeat(label_width - width(l)));
     cells
         .iter()
         .map(|row| {
-            let means: Vec<String> = (0..n)
-                .map(|i| format!("{} {}", right(row, i), config::lookup(&CURRENCY_NAMES, currencies[i])))
-                .collect();
+            let means: Vec<String> = (0..n).map(|i| format!("{} {}", right(row, i), costs[0][i].1)).collect();
             [format!("{} {}", label(labels[0]), means.join(" / ")), format!("{} {}", label(labels[1]), right(row, n))]
         })
         .collect()

@@ -1,0 +1,418 @@
+//! 어빌리티 for the website: the goal questions, then one solved goal the page asks about any
+//! lock state. Every word and number comes from `ability::view`.
+//!
+//! A lock state crosses the boundary as text, `line:target` pairs joined by commas
+//! ("1:0,3:2"; empty for no locks), where `target` is a position in `AbilityGuide::targets`.
+
+use wasm_bindgen::prelude::wasm_bindgen;
+
+use ability::chart::Chart;
+use ability::config::{MAX_RATE, TARGET_GRADES, per_target_reset_type};
+use ability::format::{rate_text, worth_releasing};
+use ability::guide::{self, Goal, Session};
+use ability::strategy::State;
+use ability::view::{self, Advice};
+
+use crate::field::{Choice, Field, Pair, answer_lines};
+
+/// How many targets a goal has: one per line.
+fn target_count(chart: &Chart) -> usize {
+    chart.line_grade.len()
+}
+
+/// The goal the answers describe, as far as they go: per target slot the option (if valid and
+/// not a repeat of an earlier slot) and the grade (if that option can roll it).
+fn picked(chart: &Chart, pairs: &[(&str, &str)]) -> Vec<(Option<usize>, Option<&'static str>)> {
+    let get = |wanted: &str| pairs.iter().find(|(key, _)| *key == wanted).map(|(_, value)| *value);
+    let offered = guide::target_choices(chart);
+    let mut slots: Vec<(Option<usize>, Option<&'static str>)> = Vec::new();
+    for slot in 1..=target_count(chart) {
+        let option = get(&format!("target{slot}"))
+            .and_then(|key| offered.iter().copied().find(|&option| chart.keys[option] == key))
+            .filter(|option| slots.iter().all(|(earlier, _)| earlier != &Some(*option)));
+        let grade = option.and_then(|option| {
+            let wanted = get(&format!("grade{slot}"))?;
+            guide::grade_choices(chart, option).into_iter().find(|grade| *grade == wanted)
+        });
+        slots.push((option, grade));
+    }
+    slots
+}
+
+/// The questions in order, given the answers so far as `key=value` lines. A target list
+/// leaves out the options the other slots hold, so the three always differ.
+#[wasm_bindgen]
+pub fn ability_fields(answers: &str) -> Vec<Field> {
+    let chart = guide::option_chart();
+    let pairs = answer_lines(answers);
+    let slots = picked(&chart, &pairs);
+    let offered = guide::target_choices(&chart);
+    let mut fields = Vec::new();
+    for (index, (option, _)) in slots.iter().enumerate() {
+        let slot = index + 1;
+        let taken = |candidate: usize| {
+            slots.iter().enumerate().any(|(other, (held, _))| other != index && *held == Some(candidate))
+        };
+        let choices: Vec<usize> = offered.iter().copied().filter(|&candidate| !taken(candidate)).collect();
+        fields.push(Field::pick(
+            &format!("target{slot}"),
+            &format!("{} {slot}", view::TARGETS),
+            choices.iter().map(|&candidate| (chart.names[candidate].clone(), chart.keys[candidate].clone())),
+        ));
+        // Before the slot is answered its grades are those of the option it will default to.
+        let shown = option.unwrap_or(choices[0]);
+        fields.push(Field::pick(
+            &format!("grade{slot}"),
+            view::GRADE,
+            guide::grade_choices(&chart, shown).into_iter().map(|grade| (view::grade_text(grade), grade.to_string())),
+        ));
+    }
+    fields.push(Field::pick(
+        "event",
+        view::EVENT_QUESTION,
+        view::EVENT_CHOICES.into_iter().map(|(answer, meaning, on)| (format!("{answer} · {meaning}"), on.to_string())),
+    ));
+    // The exchange rate matters only when the reset type charges several currencies, and the
+    // reset type follows from the grades.
+    let top = slots.iter().filter(|(_, grade)| *grade == Some(TARGET_GRADES[0])).count();
+    for (currency, default) in guide::rate_currencies(per_target_reset_type(top)) {
+        fields.push(
+            Field::count(&format!("rate_{currency}"), &view::rate_question(currency), MAX_RATE, "만")
+                .starting_at(default.round().to_string()),
+        );
+    }
+    fields
+}
+
+/// One target of the goal, in display order.
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone)]
+pub struct AbilityTarget {
+    pub name: String,
+    /// The grade's key ("legendary"), which the page colours by.
+    pub grade: String,
+    pub grade_text: String,
+}
+
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone)]
+pub struct AbilityHit {
+    pub line: String,
+    pub target: usize,
+    pub chance: String,
+    pub advice: String,
+    /// "complete", "take" or "skip".
+    pub kind: String,
+    pub cost: String,
+    /// The lock state the advice leads to.
+    pub state: String,
+}
+
+/// The advice to drop locks even when nothing new shows.
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone)]
+pub struct AbilityRelease {
+    pub lines: Vec<String>,
+    pub button: String,
+    pub state: String,
+}
+
+/// Everything shown for one lock state.
+#[wasm_bindgen(getter_with_clone)]
+pub struct AbilityBoard {
+    /// Set when all targets are locked already; the rest is empty then.
+    pub complete: String,
+    pub summary: Vec<Pair>,
+    pub release: Option<AbilityRelease>,
+    pub hits_title: String,
+    pub hit_headers: Vec<String>,
+    pub hits: Vec<AbilityHit>,
+    /// Empty when two targets cannot show at once.
+    pub note: String,
+}
+
+/// One lock set the player could keep after an outcome.
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone)]
+pub struct AbilityLockChoice {
+    pub state: String,
+    /// "★ 추천" on the optimal policy's pick, else empty.
+    pub badge: String,
+    /// Per line: the target position locked there, or -1.
+    pub targets: Vec<i32>,
+    pub cost_label: String,
+    pub cost: String,
+    pub resets_label: String,
+    pub resets: String,
+}
+
+/// What follows from an outcome, by `kind`: "none" (nothing shown, nothing locked: nothing to
+/// choose), "complete" (`message` says so), or "choose" (`choices`, cheapest first).
+#[wasm_bindgen(getter_with_clone)]
+pub struct AbilityOutcome {
+    pub kind: String,
+    pub message: String,
+    pub question: String,
+    pub choices: Vec<AbilityLockChoice>,
+}
+
+fn state_text(state: &State) -> String {
+    state.hits().iter().map(|(line, target)| format!("{line}:{target}")).collect::<Vec<_>>().join(",")
+}
+
+/// One solved goal.
+#[wasm_bindgen]
+pub struct AbilityGuide {
+    session: Session,
+}
+
+impl AbilityGuide {
+    /// A lock state from the page. It must be one the board can hold: known lines, each target
+    /// once and on a line it fits.
+    fn state(&self, text: &str) -> Result<State, String> {
+        let bad = || format!("잠금 상태 {text:?}를 읽을 수 없어요.");
+        let mut hits = Vec::new();
+        for pair in text.split(',').filter(|pair| !pair.is_empty()) {
+            let (line, target) = pair.split_once(':').ok_or_else(bad)?;
+            hits.push((line.parse().map_err(|_| bad())?, target.parse().map_err(|_| bad())?));
+        }
+        let state = State::new(hits);
+        if self.session.problem.states.contains(&state) { Ok(state) } else { Err(bad()) }
+    }
+
+    fn target_label(&self, target: usize) -> String {
+        format!("{} · {}", self.session.names[target], view::grade_text(self.session.goal.grades[target]))
+    }
+
+    /// `none` first, then each of `targets`.
+    fn choices(&self, none: &str, targets: Vec<usize>) -> Vec<Choice> {
+        let mut choices = vec![Choice { label: none.to_string(), value: String::new() }];
+        choices.extend(targets.into_iter().map(|t| Choice { label: self.target_label(t), value: t.to_string() }));
+        choices
+    }
+}
+
+#[wasm_bindgen]
+impl AbilityGuide {
+    /// Solve the goal the page's answers describe (`key=value` lines, one per question shown).
+    #[wasm_bindgen(constructor)]
+    pub fn new(answers: &str) -> Result<AbilityGuide, String> {
+        let chart = guide::option_chart();
+        let pairs = answer_lines(answers);
+        let get = |wanted: &str| pairs.iter().find(|(key, _)| *key == wanted).map(|(_, value)| *value);
+        let mut targets = Vec::new();
+        let mut grades = Vec::new();
+        for (index, slot) in picked(&chart, &pairs).into_iter().enumerate() {
+            let (Some(option), Some(grade)) = slot else {
+                return Err(format!("{} {}: 옵션과 등급을 골라 주세요.", view::TARGETS, index + 1));
+            };
+            targets.push(option);
+            grades.push(grade);
+        }
+        let event = get("event") == Some("true");
+        let goal = Goal { targets, grades, event, rates: Vec::new() }.ordered(&chart);
+        let mut rates = Vec::new();
+        for (currency, default) in guide::rate_currencies(goal.reset_type()) {
+            let rate = match get(&format!("rate_{currency}")) {
+                Some(text) => text
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|rate| *rate <= MAX_RATE)
+                    .ok_or(format!("{}: 0~{MAX_RATE} 사이의 정수를 넣어 주세요.", view::rate_question(currency)))?
+                    as f64,
+                None => default,
+            };
+            rates.push((currency, rate));
+        }
+        let session = Session::new(Goal { rates, ..goal }).ok_or(view::UNSOLVABLE)?;
+        Ok(AbilityGuide { session })
+    }
+
+    pub fn targets(&self) -> Vec<AbilityTarget> {
+        let goal = &self.session.goal;
+        self.session
+            .names
+            .iter()
+            .zip(&goal.grades)
+            .map(|(name, grade)| AbilityTarget {
+                name: name.clone(),
+                grade: grade.to_string(),
+                grade_text: view::grade_text(grade),
+            })
+            .collect()
+    }
+
+    /// The rest of the goal box, as (label, value) rows.
+    pub fn info(&self) -> Vec<Pair> {
+        let goal = &self.session.goal;
+        let mut rows = vec![
+            Pair { label: view::RESET_TYPE.into(), value: view::reset_type_text(goal.reset_type()).into() },
+            Pair { label: view::EVENT.into(), value: view::on_off(goal.event).into() },
+        ];
+        for (index, (currency, value)) in goal.rates.iter().enumerate() {
+            let label = if index == 0 { view::RATES } else { "" };
+            rows.push(Pair { label: label.into(), value: rate_text(currency, *value) });
+        }
+        rows
+    }
+
+    pub fn lines(&self) -> Vec<usize> {
+        self.session.lines()
+    }
+
+    /// The question and the answers for the lock on `line`, given the other lines of `state`.
+    pub fn lock_field(&self, state: &str, line: usize) -> Result<Field, String> {
+        let state = self.state(state)?;
+        let fitting = self.session.fitting(line, |t| !state.has_target(t) || state.on_line(line) == Some(t));
+        let choices = self.choices(view::NOT_LOCKED, fitting);
+        Ok(Field::pick(
+            &format!("lock{line}"),
+            &view::locked_question(line),
+            choices.into_iter().map(|c| (c.label, c.value)),
+        ))
+    }
+
+    /// The question and the answers for what showed on the free `line`, given the locks
+    /// `state` and what `shown` (locks plus answers so far) already holds.
+    pub fn shown_field(&self, state: &str, shown: &str, line: usize) -> Result<Field, String> {
+        let (state, shown) = (self.state(state)?, self.state(shown)?);
+        let fitting = self
+            .session
+            .fitting(line, |t| !state.has_target(t) && (!shown.has_target(t) || shown.on_line(line) == Some(t)));
+        let choices = self.choices(view::NOT_SHOWN_CHOICE, fitting);
+        Ok(Field::pick(
+            &format!("shown{line}"),
+            &view::shown_question(line),
+            choices.into_iter().map(|c| (c.label, c.value)),
+        ))
+    }
+
+    pub fn locks_title(&self) -> String {
+        view::LOCKS_TITLE.into()
+    }
+
+    pub fn outcome_title(&self) -> String {
+        view::OUTCOME_TITLE.into()
+    }
+
+    pub fn goal_title(&self) -> String {
+        view::GOAL_TITLE.into()
+    }
+
+    /// Said after a board was completed.
+    pub fn completed(&self) -> String {
+        view::COMPLETED.into()
+    }
+
+    pub fn targets_label(&self) -> String {
+        view::TARGETS.into()
+    }
+
+    /// What is left to pay from `state`, and what to do when one target shows.
+    pub fn board(&self, state: &str) -> Result<AbilityBoard, String> {
+        let s = self.state(state)?;
+        let session = &self.session;
+        if session.problem.terminal(&s) {
+            return Ok(AbilityBoard {
+                complete: view::ALREADY_COMPLETE.into(),
+                summary: Vec::new(),
+                release: None,
+                hits_title: String::new(),
+                hit_headers: Vec::new(),
+                hits: Vec::new(),
+                note: String::new(),
+            });
+        }
+        let mean = session.mean(&s);
+        let mut summary: Vec<Pair> = view::costs(session, mean)
+            .into_iter()
+            .enumerate()
+            .map(|(index, (amount, currency))| Pair {
+                label: if index == 0 { view::COST_LEFT.into() } else { String::new() },
+                value: format!("{amount} {currency}"),
+            })
+            .collect();
+        summary.push(Pair { label: view::RESETS_LEFT.into(), value: view::reset_count(mean) });
+        summary.push(Pair { label: view::COMPLETION.into(), value: view::completion(session, &s) });
+        let release = view::release_notice(session, &s).zip(worth_releasing(session, &s)).map(|(lines, best)| {
+            AbilityRelease { lines: lines.to_vec(), button: view::MENU_RELEASE.into(), state: state_text(&best) }
+        });
+        let hits = view::single_hits(session, &s)
+            .into_iter()
+            .map(|row| AbilityHit {
+                line: row.line,
+                target: row.target,
+                chance: row.chance,
+                advice: row.advice,
+                kind: match row.kind {
+                    Advice::Complete => "complete",
+                    Advice::Take => "take",
+                    Advice::Skip => "skip",
+                }
+                .into(),
+                cost: row.cost,
+                state: state_text(&row.best),
+            })
+            .collect();
+        Ok(AbilityBoard {
+            complete: String::new(),
+            summary,
+            release,
+            hits_title: view::HITS_TITLE.into(),
+            hit_headers: view::HIT_HEADERS.map(String::from).to_vec(),
+            hits,
+            note: view::multi_hit_note(session, &s, &format!("'{}'", view::OUTCOME_TITLE)).unwrap_or_default(),
+        })
+    }
+
+    /// What the player can keep after a reset from `state` left the board at `shown` (the
+    /// locks plus whatever showed on the free lines).
+    pub fn outcome(&self, state: &str, shown: &str) -> Result<AbilityOutcome, String> {
+        let (s, shown_state) = (self.state(state)?, self.state(shown)?);
+        let session = &self.session;
+        let plain = |kind: &str, message: &str| AbilityOutcome {
+            kind: kind.into(),
+            message: message.into(),
+            question: String::new(),
+            choices: Vec::new(),
+        };
+        if shown_state == s {
+            return Ok(plain("none", ""));
+        }
+        let possible =
+            session.problem.shown.get(&s).is_some_and(|row| row.iter().any(|(outcome, _)| *outcome == shown_state));
+        if !possible {
+            return Err(format!("{shown:?}는 {state:?}에서 나올 수 없는 결과예요."));
+        }
+        if session.problem.terminal(&shown_state) {
+            return Ok(plain("complete", view::COMPLETED));
+        }
+        let lines = session.lines();
+        let choices = session
+            .choices(&s, &shown_state)
+            .into_iter()
+            .map(|choice| {
+                let mean = session.mean(&choice.lock);
+                let cost: Vec<String> = view::costs(session, mean)
+                    .into_iter()
+                    .map(|(amount, currency)| format!("{amount} {currency}"))
+                    .collect();
+                AbilityLockChoice {
+                    state: state_text(&choice.lock),
+                    badge: if choice.best { view::RECOMMENDED.into() } else { String::new() },
+                    targets: lines.iter().map(|&line| choice.lock.on_line(line).map_or(-1, |t| t as i32)).collect(),
+                    cost_label: view::CHOICE_COST.into(),
+                    cost: cost.join(" / "),
+                    resets_label: view::CHOICE_RESETS.into(),
+                    resets: view::reset_count(mean),
+                }
+            })
+            .collect();
+        Ok(AbilityOutcome {
+            kind: "choose".into(),
+            message: String::new(),
+            question: view::LOCK_QUESTION.into(),
+            choices,
+        })
+    }
+}

@@ -74,8 +74,14 @@ export function textTable(source: TextTable, leftColumns: number): HTMLElement {
 /** Every answer as text, by field key. */
 export type Answers = Record<string, string>;
 
-/** Lists this short are shown as buttons side by side rather than a drop-down. */
+/** A list this short, with labels this short in total, is shown as buttons side by side
+ * rather than a drop-down. */
 const MAX_SEGMENTS = 3;
+const MAX_SEGMENT_TEXT = 24;
+
+const asSegments = (field: Field) =>
+  field.choices.length <= MAX_SEGMENTS &&
+  field.choices.reduce((length, choice) => length + choice.label.length, 0) <= MAX_SEGMENT_TEXT;
 
 /**
  * Keep each answer that still fits its field; otherwise fall back to the field's default.
@@ -90,8 +96,8 @@ export function settle(fields: Field[], answers: Answers): boolean {
       const fits = field.choices.some((choice) => choice.value === current);
       next = fits ? current : field.initial || field.choices[0].value;
     } else if (field.kind === "count") {
-      const number = Math.trunc(Number(current));
-      next = String(Number.isFinite(number) ? Math.min(Math.max(number, 0), field.max) : 0);
+      const number = Math.trunc(Number(current ?? field.initial));
+      next = String(Number.isFinite(number) ? Math.min(Math.max(number, 0), field.max) : field.initial);
     } else {
       next = current === undefined ? field.initial : current.trim();
     }
@@ -122,7 +128,7 @@ function control(field: Field, value: string, id: string, set: (value: string) =
     input.addEventListener("focus", () => input.select());
     return count ? el("div", "with-unit", [input, field.unit]) : input;
   }
-  if (field.choices.length <= MAX_SEGMENTS) {
+  if (asSegments(field)) {
     const buttons = field.choices.map((choice) => {
       const button = el("button", "", [choice.label], {
         type: "button",
