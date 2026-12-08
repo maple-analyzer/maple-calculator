@@ -1,10 +1,7 @@
 //! What the screens say, as plain text: every label, title and formatted number, once.
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
-use crate::config::{
-    DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL, WEIGHTS_LABEL, attack_at_least,
-    hp_at_least,
-};
+use crate::config::{Goal, Kind, MAX_EXPECTED_USES};
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
 use crate::format::{meso, meso_eok, num, percent};
@@ -12,6 +9,14 @@ use crate::report::{Line, Report, SourceReport};
 
 // The questions.
 pub const KIND: &str = "장비 종류";
+
+pub fn kind_label(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Weapon => "무기",
+        Kind::Armor => "그 외 장비",
+    }
+}
+
 pub const LEVEL: &str = "아이템 레벨";
 pub const DEMON_AVENGER: &str = "데몬 어벤져";
 pub const DEMON_AVENGER_CHOICES: [(&str, bool); 2] = [("X", false), ("O", true)];
@@ -19,12 +24,26 @@ pub const DEMON_AVENGER_CHOICES: [(&str, bool); 2] = [("X", false), ("O", true)]
 pub const TARGET: &str = "목표 추가옵션 값";
 pub const ANY_TIER: &str = "상관없음";
 
+/// What the required options (`config::WEAPON_REQUIRED`, `DEMON_AVENGER_REQUIRED`) are called.
+const WEAPON_REQUIRED_LABEL: &str = "공격력/마력";
+const DEMON_AVENGER_REQUIRED_LABEL: &str = "최대 HP";
+
 pub fn attack_tier_label() -> String {
     format!("{WEAPON_REQUIRED_LABEL} 단계")
 }
 
 /// The HP question: its answers are tiers too, but read as the HP they give.
 pub const HP_TIER: &str = DEMON_AVENGER_REQUIRED_LABEL;
+
+/// A lowest accepted tier in words: the attack tier as a tier (its value depends on the
+/// weapon), an HP tier as the HP it gives at `level`.
+fn attack_at_least(tier: i64) -> String {
+    format!("{tier}단계 이상")
+}
+
+fn hp_at_least(level: u32, tier: i64) -> String {
+    format!("{} 이상", num((tier * data::max_hp_per_tier(level)) as u128))
+}
 
 /// The answers to the attack tier question, highest first, as (label, tier).
 pub fn attack_tier_choices() -> Vec<(String, i64)> {
@@ -36,13 +55,31 @@ pub fn hp_tier_choices(level: u32) -> Vec<(String, i64)> {
     data::tier_range().into_iter().rev().map(|tier| (hp_at_least(level, tier), tier)).collect()
 }
 
+/// What the weights are called: how much one unit of a component is worth, in main stat.
+const WEIGHTS_LABEL: &str = "스탯 효율";
+
+/// What one unit of a `config::COMPONENTS` component is called.
+pub fn component_unit(component: &str) -> &'static str {
+    match component {
+        "str" => "STR 1",
+        "dex" => "DEX 1",
+        "int" => "INT 1",
+        "luk" => "LUK 1",
+        "attack" => "공격력 1",
+        "magic" => "마력 1",
+        "all_stat" => "올스탯 1%",
+        "damage" => "보총뎀 1%",
+        other => panic!("no component {other:?}"),
+    }
+}
+
 /// Written above the weight questions where they are shown together (the website).
 pub fn weights_heading() -> String {
     format!("{WEIGHTS_LABEL} 입력")
 }
 
-/// The question for one weight asked on its own; `unit` is a `config::COMPONENTS` label such
-/// as "STR 1". Under `weights_heading` the unit alone is the question.
+/// The question for one weight asked on its own; `unit` is a `component_unit` such as
+/// "STR 1". Under `weights_heading` the unit alone is the question.
 pub fn weight_label(unit: &str) -> String {
     format!("{unit} {WEIGHTS_LABEL}")
 }
@@ -92,10 +129,31 @@ pub struct HeaderRow {
 /// What a header row says when the goal has no such thing.
 pub const NONE: &str = "없음";
 
+/// The goal without its target, in words, as (label, value) rows; always the same rows, a
+/// value being None when the goal has no such thing.
+fn summary(goal: &Goal) -> Vec<(String, Option<String>)> {
+    let job = if goal.demon_avenger { " · 데몬 어벤져" } else { "" };
+    let attack = goal.attack_tier.map(|tier| format!("{WEAPON_REQUIRED_LABEL} {}", attack_at_least(tier)));
+    let hp = goal.hp_tier.map(|tier| format!("{DEMON_AVENGER_REQUIRED_LABEL} {}", hp_at_least(goal.level, tier)));
+    let conditions: Vec<String> = attack.into_iter().chain(hp).collect();
+    let weights: Vec<String> = goal
+        .weights
+        .iter()
+        .filter(|(_, weight)| !weight.is_zero())
+        .map(|(key, weight)| format!("{} = {weight}", component_unit(key)))
+        .collect();
+    let joined = |parts: Vec<String>| (!parts.is_empty()).then(|| parts.join(" · "));
+    vec![
+        ("아이템".to_string(), Some(format!("{}레벨 {}{job}", goal.level, kind_label(goal.kind)))),
+        ("필수 옵션".to_string(), joined(conditions)),
+        (WEIGHTS_LABEL.to_string(), joined(weights)),
+    ]
+}
+
 /// The goal, row by row.
 pub fn header(report: &Report) -> Vec<HeaderRow> {
     let goal = &report.goal;
-    let mut rows = goal.summary();
+    let mut rows = summary(goal);
     rows.push((TARGET.to_string(), goal.has_weights().then(|| format!("{} 이상", goal.target))));
     rows.into_iter()
         .map(|(label, value)| HeaderRow {
@@ -145,7 +203,9 @@ pub fn sources(report: &Report) -> Table {
 
 /// The footnotes under `sources`: one per source whose cost is shown instead of its uses.
 pub fn sources_notes(report: &Report) -> Vec<String> {
-    let priced = report.sources.iter().filter(|entry| entry.source.meso_per_use.is_some());
+    let priced = report.sources.iter().filter(|entry| {
+        entry.source.meso_per_use.is_some() && entry.chance(report.goal.target).expected_uses().is_some()
+    });
     priced
         .map(|entry| {
             let name = entry.source.name;
@@ -194,10 +254,14 @@ pub fn nearby(report: &Report) -> Option<Table> {
     Some(Table { title: format!("{TARGET}별 평균 사용 횟수"), headers, rows })
 }
 
-/// The footnotes under `nearby`.
+/// The footnotes under `nearby`: what the cutoff mark means, then one per source with a cost
+/// in some row.
 pub fn nearby_notes(report: &Report) -> Vec<String> {
     let mut notes = vec![format!("{PAST_CUTOFF}: 평균 {}회를 넘는 목표", num(MAX_EXPECTED_USES as u128))];
-    for entry in report.sources.iter().filter(|entry| entry.source.meso_per_use.is_some()) {
+    let costed = |entry: &&SourceReport| {
+        entry.source.meso_per_use.is_some() && report.nearby.iter().any(|&target| entry.chance(target).shown())
+    };
+    for entry in report.sources.iter().filter(costed) {
         let short = entry.source.short;
         notes.push(match twin(report, entry) {
             Some(twin) => format!("{short}: {} 칸과 같은 횟수의 메소예요.", twin.source.short),
@@ -217,7 +281,7 @@ pub const USES_Y: &str = "그 안에 목표를 달성할 확률";
 
 /// The goal without its target on one line, written above a figure.
 pub fn goal_line(goal: &Goal) -> String {
-    goal.summary().into_iter().filter_map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
+    summary(goal).into_iter().filter_map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
 }
 
 /// The goal on one line, with its target when one is set.

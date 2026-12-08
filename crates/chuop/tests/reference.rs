@@ -151,6 +151,8 @@ fn figures_are_drawn_only_when_there_is_something_to_draw() {
     assert_eq!(names("kind=weapon level=200 all_stat=0"), ["uses"]);
     // No source reaches this target within the cutoff.
     assert_eq!(names("kind=armor level=160 str=1 target=400"), ["curve"]);
+    // Every use reaches a target of 0 when nothing is required: one use, nothing to draw.
+    assert_eq!(names("kind=armor level=250"), ["curve"]);
 }
 
 #[test]

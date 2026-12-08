@@ -47,7 +47,8 @@ Weights are entered per component, default 0 (`all_stat`: 10, `DEFAULT_WEIGHTS` 
 보스 몬스터 데미지% options both go to it, since against a boss 1% of either is the same gain
 (데미지 4% + 보공 8% is worth what 보공 12% is; user decision 2026-12-08). Which of them
 apply to an item is derived from `options.csv` (components of the kind's scored options);
-`COMPONENTS` in `src/config.rs` only fixes their order and Korean labels.
+`COMPONENTS` in `src/config.rs` only fixes their order; `view::component_unit` holds their
+Korean labels.
 Options that are `tier_only` or `junk` have no weight.
 
 ## Expected uses

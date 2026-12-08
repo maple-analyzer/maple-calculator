@@ -311,8 +311,7 @@ fn sweep_chuop() -> String {
             let components = weight_components(kind, level);
             // The first stat and the first attack-like component, when this item scores them.
             let extra: Vec<String> = COMPONENTS
-                .iter()
-                .map(|(key, _)| *key)
+                .into_iter()
                 .filter(|key| components.contains(key) && ["str", "attack"].contains(key))
                 .zip(["1", "3.5"])
                 .map(|(key, weight)| format!(" {key}={weight}"))

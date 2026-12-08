@@ -101,7 +101,9 @@ TUI saves it. Both therefore show the same figure. They replace the matplotlib f
   ([model.md](model.md#cutoff)) to the next (user decision 2026-12-08; drawn as a staircase
   before, which is what the numbers are: a target between two attainable scores takes the
   higher one's uses). A dashed vertical line at the entered target with a dot on each line
-  at its exact uses, and each line's expected uses for that target in the legend, top left.
+  where the line crosses it (between two attainable scores that is on the straight piece,
+  below the exact uses), and each line's exact expected uses for that target in the legend,
+  top left.
 - The x axis starts one below the first target that takes some source `MIN_USES_DRAWN` (100)
   uses, or one below the entered target if that is lower (never below 0): below it the curve
   is flat on a linear scale.
@@ -128,7 +130,9 @@ the user the same day.
 - x: uses `n`. y: chance of having reached the target within `n` uses, in percent, linear.
 - A smooth curve per line through `SAMPLES` points of `1 - (1 - p)^x`, `p` taken at the
   entered target (not a staircase over whole uses). A line whose target is past the cutoff
-  is left out; with no line left the figure is not drawn.
+  is left out, and so is one that is certain of the target (`p = 1`, e.g. a target of 0 with
+  no required option: its curve would be a single point); with no line left the figure is
+  not drawn.
 - Dotted guides at 90% and 99% (`MARKS`). Each line carries dots with a text beside them in
   its colour: at its expected uses (`평균 119`, `view::mean_mark`) and where it crosses a
   guide (the number of uses). A dot past the right edge is left out. No vertical guides and
@@ -137,7 +141,7 @@ the user the same day.
 - The x axis ends at the number both figures are cut by (cutting at a 0.01% tail left the
   right half of the figure flat). A line that has not reached 99% by then (타오르는 환생의
   불꽃) simply ends lower; nothing marks where.
-- Works for a target of 0 too (a weapon aimed at by tier only).
+- Works for a target of 0 too when that is not certain (a weapon aimed at by tier only).
 
 ## Export
 

@@ -9,7 +9,6 @@ use crate::config::{DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_comp
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
 use crate::report::Report;
-use crate::view;
 
 pub const DEFAULT_PATH: &str = "out/curve.csv";
 
@@ -113,7 +112,7 @@ pub fn curve_csv(report: &Report) -> String {
     }
     text.push_str("source_key,source_ko,score,numerator,denominator\n");
     for line in report.lines() {
-        let (key, name) = (line.entry.source.key, view::line_name(&line));
+        let (key, name) = (line.entry.source.key, line.names.join(" / "));
         for (score, chance) in line.points() {
             text.push_str(&format!("{key},{name},{score},{},{}\n", chance.numerator, chance.denominator));
         }

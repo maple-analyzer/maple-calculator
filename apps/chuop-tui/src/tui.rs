@@ -91,7 +91,7 @@ fn steps() -> Vec<Step<Value>> {
         Step::new(
             "kind",
             view::KIND,
-            list(|_| Kind::ALL.into_iter().map(|k| (k.label().into(), Value::Kind(k))).collect()),
+            list(|_| Kind::ALL.into_iter().map(|k| (view::kind_label(k).into(), Value::Kind(k))).collect()),
         ),
         Step::new(
             "level",
@@ -125,9 +125,9 @@ fn steps() -> Vec<Step<Value>> {
         )
         .when(|a, _| flag(a, "demon_avenger")),
     ];
-    for (component, label) in COMPONENTS {
+    for component in COMPONENTS {
         steps.push(
-            Step::new(component, view::weight_label(label), typed_decimal())
+            Step::new(component, view::weight_label(view::component_unit(component)), typed_decimal())
                 .when(|a, key| weight_components(kind(a), level(a)).contains(&key)),
         );
     }

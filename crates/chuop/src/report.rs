@@ -23,6 +23,11 @@ impl Chance {
         (self.numerator > 0).then(|| self.denominator.div_ceil(self.numerator))
     }
 
+    /// True when every use succeeds.
+    pub fn certain(self) -> bool {
+        self.numerator == self.denominator
+    }
+
     /// False when the goal is too unlikely to be worth showing (docs/model.md § Cutoff).
     pub fn shown(self) -> bool {
         self.numerator as u128 * MAX_EXPECTED_USES as u128 >= self.denominator as u128

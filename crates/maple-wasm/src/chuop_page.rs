@@ -29,8 +29,8 @@ fn decimal_questions(kind: Kind, level: u32, pairs: &[(&str, &str)]) -> Vec<(&'s
     let components = weight_components(kind, level);
     let mut questions: Vec<(&'static str, String)> = COMPONENTS
         .into_iter()
-        .filter(|(component, _)| components.contains(component))
-        .map(|(component, unit)| (component, view::weight_label(unit)))
+        .filter(|component| components.contains(component))
+        .map(|component| (component, view::weight_label(view::component_unit(component))))
         .collect();
     if weighted(kind, level, pairs) {
         questions.push(("target", view::TARGET.to_string()));
@@ -61,7 +61,7 @@ pub fn chuop_fields(answers: &str) -> Vec<Field> {
         Field::pick(
             "kind",
             view::KIND,
-            Kind::ALL.into_iter().map(|kind| (kind.label().to_string(), kind.key().to_string())),
+            Kind::ALL.into_iter().map(|kind| (view::kind_label(kind).to_string(), kind.key().to_string())),
         ),
         // Highest first, as in the TUI.
         Field::pick(
@@ -81,8 +81,8 @@ pub fn chuop_fields(answers: &str) -> Vec<Field> {
         Field::heading("weights", &view::weights_heading()),
     ];
     let components = weight_components(kind, level);
-    for (component, unit) in COMPONENTS {
-        let field = Field::decimal(component, unit, default_weight(component).to_string());
+    for component in COMPONENTS {
+        let field = Field::decimal(component, view::component_unit(component), default_weight(component).to_string());
         fields.push(field.half().asked_when(components.contains(&component)));
     }
     let target = Field::decimal("target", view::TARGET, Milli::ZERO.to_string());
@@ -114,9 +114,11 @@ fn text_table(table: view::Table) -> TextTable {
 pub struct ChuopReport {
     pub header: Vec<Pair>,
     pub sources: TextTable,
-    /// Absent when no weight is set.
+    /// The footnotes under `sources`.
     pub sources_notes: Vec<String>,
+    /// Absent when no weight is set.
     pub nearby: Option<TextTable>,
+    /// The footnotes under `nearby`.
     pub nearby_notes: Vec<String>,
     /// The figures, each a titled SVG document.
     pub charts: Vec<ChuopChart>,

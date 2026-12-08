@@ -404,9 +404,18 @@ fn curve(report: &Report) -> Option<String> {
         }
         let chance = line.entry.chance(goal.target);
         let at_target = chance.expected_uses().filter(|_| marked && chance.shown());
-        let uses = 1.0 / chance.probability();
-        if at_target.is_some() && uses <= frame.y.1 {
-            dot(&mut svg, frame.px(target), frame.py(uses), colour);
+        // The dot sits on the line as drawn: between two attainable targets that is on the
+        // straight piece joining them, below the uses the legend gives.
+        let next = points.iter().position(|(score, _)| *score >= target).filter(|_| at_target.is_some());
+        if let Some(next) = next {
+            let (score, uses) = points[next];
+            let drawn = match next.checked_sub(1).map(|before| points[before]) {
+                Some((before, fewer)) => fewer + (uses - fewer) * (target - before) / (score - before),
+                None => uses, // at or below the first attainable target, where the line starts
+            };
+            if drawn <= frame.y.1 {
+                dot(&mut svg, frame.px(target), frame.py(drawn), colour);
+            }
         }
         let number = at_target.map(|uses| format::num(uses as u128));
         entries.push(Entry { colour, number, name: view::line_name(line) });
@@ -417,12 +426,13 @@ fn curve(report: &Report) -> Option<String> {
 }
 
 /// The chance of being done within n uses, for the entered target: one curve per line that is
-/// within the cutoff there, with its expected uses and the uses for each of `MARKS` written
-/// on it. None when no line is.
+/// within the cutoff there and not certain of it (one use is then all there is to show), with
+/// its expected uses and the uses for each of `MARKS` written on it. None when no line is left.
 fn uses(report: &Report) -> Option<String> {
     let goal = &report.goal;
     let lines = report.lines();
-    let drawn = at_target(report, &lines);
+    let mut drawn = at_target(report, &lines);
+    drawn.retain(|at| !at.chance.certain());
     let last = last_uses(reference(&drawn)?);
 
     // A little room on the right and at the top for the dots on the last use and at 99%.
