@@ -25,6 +25,9 @@ just web-check            # page text and screenshots from headless Firefox, int
 Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tui/Cargo.toml`);
 `.github/workflows/release.yml` builds only that program into a draft release.
 
+Website: every push to `main` runs `.github/workflows/pages.yml`, which builds with `just web`
+and deploys to <https://maple-analyzer.github.io/maple-calculator/>.
+
 ## Hard rules
 
 - **Never install.** No `cargo add`, `cargo install`, `rustup target add`, `uv add`,

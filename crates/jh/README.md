@@ -6,7 +6,7 @@
 
 ## 받아서 실행하기
 
-[Releases](../../releases)에서 최신 버전을 받아 주세요.
+[Releases](https://github.com/maple-analyzer/maple-calculator/releases)에서 최신 버전을 받아 주세요.
 
 **Windows**
 

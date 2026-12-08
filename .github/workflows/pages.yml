@@ -1,0 +1,63 @@
+# Push to main -> build the website with `just web` -> GitHub Pages
+# (https://maple-analyzer.github.io/maple-calculator/). The build is the justfile's own recipe;
+# this file only installs what the recipe needs: the wasm target, `just`, and a wasm-bindgen
+# with the version Cargo.lock pins for the wasm-bindgen crate.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Read the wasm-bindgen version from Cargo.lock
+        run: |
+          version="$(awk '$0 == "name = \"wasm-bindgen\"" { getline; gsub(/[^0-9.]/, ""); print }' Cargo.lock)"
+          test -n "$version"
+          echo "wasm_bindgen=$version" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        id: tools
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-wasm-bindgen-${{ env.wasm_bindgen }}
+      - name: Install just and wasm-bindgen into .tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          cargo install --locked --root .tools just
+          cargo install --locked --root .tools wasm-bindgen-cli --version "$wasm_bindgen"
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci
+        working-directory: web
+      - run: .tools/bin/just web
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment

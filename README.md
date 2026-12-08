@@ -2,6 +2,8 @@
 
 메이플스토리 강화에 드는 비용을 미리 계산해 보는 프로그램 모음이에요.
 
+설치 없이 웹에서 바로 쓸 수 있어요: <https://maple-analyzer.github.io/maple-calculator/>
+
 | 계산기 | 알려 주는 것 |
 | --- | --- |
 | [추가옵션](crates/chuop/README.md) | 원하는 추옵이 뜰 때까지 환생의 불꽃을 평균 몇 개 쓰는지 |
