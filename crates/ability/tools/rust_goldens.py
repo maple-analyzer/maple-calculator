@@ -60,6 +60,8 @@ def middle_floors(chart, targets: tuple[int, ...], grades: tuple[str, ...]) -> t
 def problem_of(keys: tuple[str, ...], grades: tuple[str, ...], floored: bool) -> st.Problem | None:
     """The goal's problem, shared by both event flags (only the prices differ)."""
     top = sum(m == TARGET_GRADES[0] for m in grades)
+    if top == 0:
+        return None  # the guide refuses a goal with no top-grade target (`Session::new`)
     chart = chart_of(per_target_reset_type(top))
     targets = tuple(chart.index_of(keys))
     for o, m in zip(targets, grades):

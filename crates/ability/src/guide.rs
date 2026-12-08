@@ -93,8 +93,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// Solve the optimal policy; `None` if the targets cannot all be placed.
+    /// Solve the optimal policy; `None` if the targets cannot all be placed, or none of them
+    /// asks the top grade: the first line always rolls it, so such a goal names no real
+    /// ability (user decision, 2026-12-08).
     pub fn new(goal: Goal) -> Option<Self> {
+        if !goal.grades.contains(&TARGET_GRADES[0]) {
+            return None;
+        }
         let chart = Chart::load(ABILITY_GRADE, goal.reset_type());
         let accept = strategy::grade_or_above(&chart, &goal.grades);
         let prices = chart.prices(goal.event);

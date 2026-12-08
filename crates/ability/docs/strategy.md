@@ -34,8 +34,9 @@ to fill it:
   레/레/레. A one-legendary goal under `normal` puts that target on line 1 (the only line
   rolling legendary) and the others on lines 2/3: a `unique` target showing on line 1
   counts, but locking it there leaves the legendary target no line, so the goal costs what
-  it did under the exact-grade rule. All `unique` under `normal` is solvable, any target
-  taking line 1. A `unique` target under `advanced` also counts on a line 2/3 that rolls
+  it did under the exact-grade rule. A goal with no `legendary` target is refused
+  (`Session::new`; user decision, 2026-12-08): line 1 always rolls `legendary`, so the
+  finished ability always has a legendary line and the player names it. A `unique` target under `advanced` also counts on a line 2/3 that rolls
   `legendary`. A grade's values all lie above a lower grade's (the loader asserts it), so
   "grade or above" is "value at least the grade's lowest".
 
@@ -56,7 +57,7 @@ the same goal as no floor. The lock guide does not ask for floors yet
 A per-target goal also picks its reset type, and that choice is **hardcoded**, against the
 "never branch on a reset type" rule (user decision, 2026-12-02): at most
 `NORMAL_MAX_TOP_TARGETS` (1) targets at the top grade → `normal`, otherwise `advanced`.
-A goal with at most one legendary target is never cheaper with `advanced`. The rule lives in
+A goal with one legendary target is never cheaper with `advanced`. The rule lives in
 `per_target_reset_type` (`ability/config.py`) and its mirror in `src/config.rs`, nowhere else.
 
 A grade a target cannot roll at all is not offered (e.g. `passive_skill_level` has no

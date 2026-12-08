@@ -36,7 +36,7 @@ verify *args:
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m verify.exact {{args}}
 
 # The solver behind `verify`, checked two other ways: toy charts against a second solver,
-# and one real goal without the solver's savings. Heavy, so apart from `verify`.
+# and one real goal without the solver's savings. Heavy (~3 min, up to ~2.7 GB), so apart from `verify`.
 # `just verify-toy 2` checks only the first 2 toy goals.
 verify-toy *args:
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m verify.exact toy {{args}}

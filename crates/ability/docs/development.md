@@ -14,7 +14,7 @@ just goldens     # regenerate the goldens `just test` uses
 just format      # ruff, rustfmt, clippy
 just weights     # re-derive data/option_weight.csv from the published percents
 just verify      # 372 goals of the guide in the real game, solved exactly (~5.5 min, one process)
-just verify-toy  # the solver behind it against a second solver (~3 min, up to ~2.3 GB)
+just verify-toy  # the solver behind it against a second solver (~3 min, up to ~2.7 GB)
 just verify-sim  # the same, simulated on the GPU with JAX (minutes)
 ```
 

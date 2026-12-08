@@ -10,7 +10,7 @@ the rule on every reset and remembers the board, options and values, across lock
 | --- | --- | --- |
 | `just verify` | every verified goal (372): exact solve of the real game + Bellman check | ~5.5 min at ~0.15 GB, one process |
 | `just verify 10` | the same on the first 10 goals | ~10 s |
-| `just verify-toy` | the solver itself: a second solver on toy charts, then one real goal without the solver's savings | toy charts ~2.5 min at ~2.3 GB (measured before the grade rule changed), the real goal ~20 s at ~0.7 GB; one process |
+| `just verify-toy` | the solver itself: a second solver on toy charts, then one real goal without the solver's savings | ~3 min at up to ~2.7 GB (the toy charts' dense chain), one process |
 | `just verify-toy 2` | only the first 2 toy goals | ~15 s at ~0.6 GB |
 | `just verify-sim` | two goals: the guide's policy played in the real game on the GPU (JAX) | not run since values were added ([todo.md](todo.md)) |
 
@@ -21,7 +21,7 @@ guide offers (user decision, 2026-12-08): three of the `TARGET_OPTIONS` that are
 target at the top grade (any of the three) or all three: 186 goals. Each is verified twice
 (user decision, 2026-12-08): asking no value, and asking every target the second-lowest
 value of its grade (`FLOOR_STEP`; a target whose grade shows one value asks none), 372 in
-all. All `unique`, solvable since a grade or above counts, is not in the list. `CASES`
+all. `CASES`
 names the two goals the simulation plays.
 
 Measured 2026-12-08 by `just verify`: the guide's estimate is 0.0012–0.0053% above the real

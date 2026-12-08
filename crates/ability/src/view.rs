@@ -27,7 +27,8 @@ pub const NO_RATES: &str = "없음";
 pub const EVENT_QUESTION: &str = "반값 이벤트 기간인가요?";
 /// (answer, what it means, the event flag), the default first.
 pub const EVENT_CHOICES: [(&str, &str, bool); 2] = [("예", "반값 가격", true), ("아니요", "정가", false)];
-pub const UNSOLVABLE: &str = "이 등급 조합으로는 세 옵션을 한 어빌리티에 모두 띄울 수 없어요. 다시 골라 주세요.";
+pub const UNSOLVABLE: &str =
+    "이 등급 조합은 계산하지 않아요. 1번 줄은 항상 레전드리라서 레전드리 옵션이 하나는 있어야 해요. 다시 골라 주세요.";
 
 pub fn targets_question(count: usize) -> String {
     format!("목표 옵션 {count}개를 고르세요")
