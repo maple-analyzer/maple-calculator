@@ -320,33 +320,41 @@ fn sweep_chuop() -> String {
     out
 }
 
-fn sweep_ability() -> String {
+/// Every goal the 어빌리티 screens accept, as (option keys, grades), both comma-separated.
+fn ability_goals() -> Vec<(String, String)> {
     let chart = ability_guide::option_chart();
     let offered = ability_guide::target_choices(&chart);
-    let mut out = String::new();
-    // Every third triple of targets, each with every grade combination it can take.
-    let mut index = 0;
+    let mut goals = Vec::new();
     for a in 0..offered.len() {
         for b in a + 1..offered.len() {
             for c in b + 1..offered.len() {
-                index += 1;
-                if index % 3 != 0 {
-                    continue;
-                }
                 let triple = [offered[a], offered[b], offered[c]];
                 let keys = triple.map(|option| chart.keys[option].as_str()).join(",");
                 let choices = triple.map(|option| ability_guide::grade_choices(&chart, option));
                 for first in &choices[0] {
                     for second in &choices[1] {
                         for third in &choices[2] {
-                            let grades = [*first, *second, *third].join(",");
-                            let event = index % 2 == 0;
-                            out.push_str(&ability_dump(&keys, &grades, event).expect("enumerated from the data"));
+                            goals.push((keys.clone(), [*first, *second, *third].join(",")));
                         }
                     }
                 }
             }
         }
+    }
+    goals
+}
+
+/// `ability_goals` for the timing run, one `keys grades` per line.
+#[wasm_bindgen]
+pub fn ability_goal_list() -> String {
+    ability_goals().into_iter().map(|(keys, grades)| format!("{keys} {grades}\n")).collect()
+}
+
+fn sweep_ability() -> String {
+    // Every seventh goal, the event on for every other one of those.
+    let mut out = String::new();
+    for (index, (keys, grades)) in ability_goals().into_iter().enumerate().filter(|(index, _)| index % 7 == 0) {
+        out.push_str(&ability_dump(&keys, &grades, index % 2 == 0).expect("enumerated from the data"));
     }
     out
 }

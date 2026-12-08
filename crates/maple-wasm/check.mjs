@@ -1,5 +1,5 @@
 // The wasm side of the check (`just wasm-check`): loads the module the website will load,
-// compares its sweep with the native one byte for byte, and times the 어빌리티 solve.
+// compares its sweep with the native one byte for byte, and times the slowest 어빌리티 solve.
 // usage: node check.mjs <wasm-bindgen out dir> <dir holding native-<part>.txt>
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -10,16 +10,26 @@ const [pkgDir, checkDir] = process.argv.slice(2).map((dir) => resolve(dir));
 const wasm = await import(pathToFileURL(join(pkgDir, "maple_wasm.js")).href);
 wasm.initSync({ module: readFileSync(join(pkgDir, "maple_wasm_bg.wasm")) });
 
+// The goal the native run found slowest, before anything else has run: the first call also
+// reads the game data and is not yet optimised by the engine, as on a page just opened.
+const [slowKeys, slowGrades] = readFileSync(join(checkDir, "slowest.txt"), "utf8").split(" ");
+const timed = () => {
+  const started = performance.now();
+  wasm.ability_solve(slowKeys, slowGrades, false);
+  return performance.now() - started;
+};
+const cold = timed();
+const warm = Math.min(...Array.from({ length: 5 }, timed));
+console.log(`wasm ability solve, slowest goal: first call ${cold.toFixed(1)} ms, then ${warm.toFixed(1)} ms`);
+
 let failed = false;
 for (let part = 0; part < wasm.sweep_parts(); part++) {
-  const started = performance.now();
   const text = wasm.sweep(part);
-  const elapsed = performance.now() - started;
-  writeFileSync(join(checkDir, `wasm-${part}.txt`), text);
+    writeFileSync(join(checkDir, `wasm-${part}.txt`), text);
   const same = text === readFileSync(join(checkDir, `native-${part}.txt`), "utf8");
   failed ||= !same;
   const lines = text.split("\n").length - 1;
-  console.log(`wasm part ${part}: ${lines} lines, ${elapsed.toFixed(0)} ms, ${same ? "same as native" : "DIFFERENT"}`);
+  console.log(`wasm part ${part}: ${lines} lines, ${same ? "same as native" : "DIFFERENT"}`);
 }
 
 // Arguments that come from JavaScript strings, and a bad one: an error, not a trap.
@@ -30,24 +40,6 @@ try {
   console.log("a bad argument did not throw");
 } catch (error) {
   console.log(`bad argument -> ${error}`);
-}
-
-// The same goals examples/sweep.rs times.
-const targets = "boss_damage,abnormal_status_damage,crit_rate";
-const grades = ["legendary", "unique"];
-for (const first of grades) {
-  for (const second of grades) {
-    for (const third of grades) {
-      const combo = [first, second, third].join(",");
-      let best = Infinity;
-      for (let run = 0; run < 5; run++) {
-        const started = performance.now();
-        wasm.ability_solve(targets, combo, false);
-        best = Math.min(best, performance.now() - started);
-      }
-      console.log(`wasm ability solve ${combo}: ${best.toFixed(1)} ms`);
-    }
-  }
 }
 
 process.exit(failed ? 1 : 0);

@@ -1,34 +1,28 @@
 //! The native side of the wasm check: writes each part of `maple_wasm::sweep` to
-//! `<dir>/native-<part>.txt` and prints how long the slowest 어빌리티 goal takes to solve.
-//! `check.mjs` writes the wasm side and compares.
+//! `<dir>/native-<part>.txt`, then solves every 어빌리티 goal once and writes the slowest one
+//! to `<dir>/slowest.txt`. `check.mjs` writes the wasm side, compares, and times that goal.
 
 use std::time::Instant;
-
-/// The targets timed on both sides, with every grade combination; `check.mjs` uses the same.
-const TIMED_TARGETS: &str = "boss_damage,abnormal_status_damage,crit_rate";
-const GRADES: [&str; 2] = ["legendary", "unique"];
 
 fn main() {
     let dir = std::env::args().nth(1).expect("usage: sweep <output dir>");
     for part in 0..maple_wasm::sweep_parts() {
-        let started = Instant::now();
         let text = maple_wasm::sweep(part);
-        let path = format!("{dir}/native-{part}.txt");
-        std::fs::write(&path, &text).expect("write the sweep");
-        println!("native part {part}: {} lines, {:.0} ms", text.lines().count(), started.elapsed().as_secs_f64() * 1e3);
+        std::fs::write(format!("{dir}/native-{part}.txt"), &text).expect("write the sweep");
+        println!("native part {part}: {} lines", text.lines().count());
     }
-    for first in GRADES {
-        for second in GRADES {
-            for third in GRADES {
-                let grades = [first, second, third].join(",");
-                let mut best = f64::INFINITY;
-                for _ in 0..5 {
-                    let started = Instant::now();
-                    maple_wasm::ability_solve(TIMED_TARGETS, &grades, false).expect("a valid goal");
-                    best = best.min(started.elapsed().as_secs_f64() * 1e3);
-                }
-                println!("native ability solve {grades}: {best:.1} ms");
-            }
+
+    let list = maple_wasm::ability_goal_list();
+    let mut slowest = ("", 0.0);
+    for goal in list.lines() {
+        let (keys, grades) = goal.split_once(' ').expect("keys grades");
+        let started = Instant::now();
+        maple_wasm::ability_solve(keys, grades, false).expect("a valid goal");
+        let elapsed = started.elapsed().as_secs_f64() * 1e3;
+        if elapsed > slowest.1 {
+            slowest = (goal, elapsed);
         }
     }
+    std::fs::write(format!("{dir}/slowest.txt"), slowest.0).expect("write the slowest goal");
+    println!("native ability solve, slowest of {} goals: {:.1} ms ({})", list.lines().count(), slowest.1, slowest.0);
 }
