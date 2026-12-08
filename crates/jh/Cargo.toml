@@ -3,7 +3,3 @@ name = "jh"
 version = "0.1.2"
 edition.workspace = true
 
-[dependencies]
-crossterm.workspace = true
-unicode-width.workspace = true
-

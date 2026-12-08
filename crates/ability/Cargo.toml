@@ -3,7 +3,3 @@ name = "ability"
 version = "0.1.1"
 edition.workspace = true
 
-[dependencies]
-crossterm.workspace = true
-unicode-width.workspace = true
-
