@@ -5,7 +5,7 @@
 pub const ABILITY_GRADE: &str = "legendary";
 
 /// Grades a player can ask of one target, top grade first (`TARGET_GRADES`). A target counts
-/// only at exactly its grade.
+/// at its grade or any higher one.
 pub const TARGET_GRADES: [&str; 2] = ["legendary", "unique"];
 
 /// `NORMAL_MAX_TOP_TARGETS`: see `per_target_reset_type`.

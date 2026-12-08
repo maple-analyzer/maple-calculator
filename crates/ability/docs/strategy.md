@@ -26,19 +26,25 @@ to fill it:
 
 - **Positional** (`st.positional`): a goal in `GOALS` names accepted grades per line, and
   every target is held to its line's grades. The README's 옵션 조합 table uses it.
-- **Per-target** (`st.exact_grades`): each target has one grade from `TARGET_GRADES`, the
-  same on every line, and counts **only at exactly that grade** (user decision, 2026-12-02:
-  no "unique or better"). The lock guide (TUI) uses it, e.g. 패(레)/보(유)/상(유). All
-  `legendary` under `advanced` is exactly 레/레/레. A one-legendary goal under `normal` puts
-  that target on line 1 (the only line rolling legendary) and the others on lines 2/3, so
-  it is stricter than positional 레/유/유, which lets any target take line 1. All `unique`
-  is unsolvable under `normal` (line 1 never rolls unique).
+- **Per-target** (`st.grade_or_above`): each target has one grade from `TARGET_GRADES`, the
+  same on every line, and counts **at that grade or any higher one** (user decision,
+  2026-12-08, reversing the exact-grade rule of 2026-12-02: a player asking 유니크 보공 is
+  as happy with 레전드리 보공). Grade order is the chart's column order, low to high. The
+  lock guide uses it, e.g. 패(레)/보(유)/상(유). All `legendary` under `advanced` is exactly
+  레/레/레. A one-legendary goal under `normal` puts that target on line 1 (the only line
+  rolling legendary) and the others on lines 2/3: a `unique` target showing on line 1
+  counts, but locking it there leaves the legendary target no line, so the goal costs what
+  it did under the exact-grade rule. All `unique` under `normal` is solvable, any target
+  taking line 1. A `unique` target under `advanced` also counts on a line 2/3 that rolls
+  `legendary`. A grade's values all lie above a lower grade's (the loader asserts it), so
+  "grade or above" is "value at least the grade's lowest".
 
 ### A lowest wanted value
 
 A target may also ask for a value: it then counts only when its value is at least its
 **floor** (`build(..., floors=)`; user decision, 2026-12-08: reaching the floor is the whole
-goal, a higher value is worth nothing more). The grade rule above still applies first. A
+goal, a higher value is worth nothing more). The grade rule above still applies first:
+a floor inside the asked grade's range leaves every higher grade counting whole. A
 floor adds no state: where the target shows at a grade that counts, the share
 $P(\text{value} \ge \text{floor} \mid \text{option}, \text{grade})$ of it is a hit and the rest is
 not (`counting`), and a lock holds a hit as before. The lowest value of the grade as floor is
@@ -50,7 +56,7 @@ the same goal as no floor. The lock guide does not ask for floors yet
 A per-target goal also picks its reset type, and that choice is **hardcoded**, against the
 "never branch on a reset type" rule (user decision, 2026-12-02): at most
 `NORMAL_MAX_TOP_TARGETS` (1) targets at the top grade → `normal`, otherwise `advanced`.
-A goal with one legendary target is never cheaper with `advanced`. The rule lives in
+A goal with at most one legendary target is never cheaper with `advanced`. The rule lives in
 `per_target_reset_type` (`ability/config.py`) and its mirror in `src/config.rs`, nowhere else.
 
 A grade a target cannot roll at all is not offered (e.g. `passive_skill_level` has no
@@ -198,5 +204,7 @@ from each real chart: the (lock set, board) chain of the A2 rules, built from a 
 and solved node by node, equals the values for the optimal policy and every fixed-order
 plan, and its survival-curve sum $\sum_n P(T > n)$ equals the reset count. §5b: uniform
 per-target grades equal the positional table goals exactly. §5c: the lowest value as floor
-equals no floor, and a higher floor is never cheaper. The Rust port is held to the Python numbers by
+equals no floor, and a higher floor is never cheaper. §5d: a target counts at its grade
+and every higher one and nowhere else, can be held wherever its line rolls such a grade,
+and asking a lower grade is never dearer. The Rust port is held to the Python numbers by
 `tests/parity.rs` (goldens from `tools/rust_goldens.py`).

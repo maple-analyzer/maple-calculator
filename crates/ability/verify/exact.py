@@ -2,10 +2,14 @@
 
 For every goal verified (`verify.cases.all_cases`): the guide's own estimate (fresh-board
 model), the exact value of its policy in the real game, and the real game's optimum, plus
-the Bellman residuals of both solves. Then, on toy charts, `verify.game` against the
-independent explicit chain of `verify.chain`. Exits non-zero when a check fails.
+the Bellman residuals of both solves. Exits non-zero when a check fails.
 
     uv run python -m verify.exact [goals]     # only the first `goals`, for a quick look
+    uv run python -m verify.exact toy [goals] # the solver itself, checked two other ways
+
+`toy` checks `verify.game` rather than the guide: on toy charts against the independent
+explicit chain of `verify.chain`, and on one real goal against itself without the savings
+(`merge=False`). Both are heavy next to the goals, so they run apart (`just verify-toy`).
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from ability.config import (
 from ability.pricing import price_table
 
 from verify.bellman import residual
-from verify.cases import Case, all_cases
+from verify.cases import CASES, Case, all_cases
 from verify.chain import chain_value, toy_chart
 from verify.game import Game
 
@@ -36,6 +40,7 @@ CHAIN_TOL = 1e-9  # relative, game vs chain on the toy chart
 NO_LOSS = 1e-6  # a policy within this of the optimum, relatively, loses nothing
 WORKERS = 1  # goals solved in parallel, each single-threaded: this is a shared machine
 SHOWN = 5  # goals listed with the largest loss
+TOY = "toy"  # first argument: check the solver instead of the goals
 
 # Toy charts: the real chart cut to a few options that every grade serves, so no line runs
 # out of options, each with made-up values: (keys, P(value) per key).
@@ -160,9 +165,9 @@ def real_goals(limit: int | None) -> None:
         print(f"    {r.loss:+.4%}  {r.case.chart.reset_type:8} {r.case.label}")
 
 
-def toy_goals() -> None:
-    print("\nToy chart: verify.game against the explicit chain (verify.chain)")
-    for (toy_keys, shares), keys, grades, step in TOY_GOALS:
+def toy_goals(limit: int | None) -> None:
+    print("Toy chart: verify.game against the explicit chain (verify.chain)")
+    for (toy_keys, shares), keys, grades, step in TOY_GOALS[:limit]:
         top = sum(g == TARGET_GRADES[0] for g in grades)
         chart = toy_chart(load_chart(ABILITY_GRADE, per_target_reset_type(top)), toy_keys, shares)
         prices = price_table(chart, event=True)
@@ -172,7 +177,7 @@ def toy_goals() -> None:
         if step is not None:
             ranges = (chart.value[key, grade] for key, grade in zip(keys, grades))
             floors = tuple(values[min(step, len(values) - 1)][0] for values in ranges)
-        problem = st.build(chart, st.exact_grades(chart, grades), targets, floors=floors)
+        problem = st.build(chart, st.grade_or_above(chart, grades), targets, floors=floors)
         sol = st.solve(problem, prices, MESO_VALUE)
         assert sol is not None, keys
         name = f"{len(toy_keys)} options, " + "·".join(k[:4] for k in keys) + " " + "/".join(g[0] for g in grades)
@@ -187,9 +192,26 @@ def toy_goals() -> None:
             )
 
 
+def unmerged_goal() -> None:
+    """One real goal solved with every option and every board kept apart."""
+    case = CASES[0]
+    print(f"\nReal chart, {case.name}: verify.game with and without its savings")
+    for label, fixed in (("optimum", None), ("guide policy", case.solution.policy)):
+        merged = Game(case.problem, case.price).solve(fixed=fixed)
+        apart = Game(case.problem, case.price, merge=False).solve(fixed=fixed)
+        check(label, abs(merged / apart - 1) < CHAIN_TOL, f"rel Δ {merged / apart - 1:+.1e}")
+
+
 def main() -> None:
-    real_goals(int(sys.argv[1]) if len(sys.argv) > 1 else None)
-    toy_goals()
+    args = sys.argv[1:]
+    toy = args[:1] == [TOY]
+    limit = int(args[toy]) if len(args) > toy else None
+    if toy:
+        toy_goals(limit)
+        if limit is None:
+            unmerged_goal()
+    else:
+        real_goals(limit)
     print(f"\n{'all checks passed' if not failures else f'{len(failures)} failed'}")
     sys.exit(1 if failures else 0)
 

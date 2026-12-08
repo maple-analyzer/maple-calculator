@@ -8,19 +8,24 @@ the rule on every reset and remembers the board, options and values, across lock
 
 | command | what | cost |
 | --- | --- | --- |
-| `just verify` | every verified goal (186): exact solve of the real game + Bellman check, then a second solver on toy charts | goals ~2 min at ~0.15 GB; toy charts ~2.5 min at ~2.3 GB; one process |
-| `just verify 10` | the same on the first 10 goals | goals ~5 s |
+| `just verify` | every verified goal (372): exact solve of the real game + Bellman check | ~5.5 min at ~0.15 GB, one process |
+| `just verify 10` | the same on the first 10 goals | ~10 s |
+| `just verify-toy` | the solver itself: a second solver on toy charts, then one real goal without the solver's savings | toy charts ~2.5 min at ~2.3 GB (measured before the grade rule changed), the real goal ~20 s at ~0.7 GB; one process |
+| `just verify-toy 2` | only the first 2 toy goals | ~15 s at ~0.6 GB |
 | `just verify-sim` | two goals: the guide's policy played in the real game on the GPU (JAX) | not run since values were added ([todo.md](todo.md)) |
 
-Goals come from `verify/cases.py`: three targets at exact grades, the per-target reset
+Goals come from `verify/cases.py`: three targets, each at its grade or above, the per-target reset
 type, 반값 이벤트 prices, meso-equivalent cost. `all_cases()` is narrower than what the lock
 guide offers (user decision, 2026-12-08): three of the `TARGET_OPTIONS` that are not
 `HUNTING` (drop rate, meso rate, normal-monster damage), or those three together; one
-target at the top grade (any of the three) or all three. `CASES` names the two goals the
-simulation plays. No goal asks a lowest value: floors are checked on the toy charts only.
+target at the top grade (any of the three) or all three: 186 goals. Each is verified twice
+(user decision, 2026-12-08): asking no value, and asking every target the second-lowest
+value of its grade (`FLOOR_STEP`; a target whose grade shows one value asks none), 372 in
+all. All `unique`, solvable since a grade or above counts, is not in the list. `CASES`
+names the two goals the simulation plays.
 
-Measured 2026-12-08 by `just verify`: the guide's estimate is 0.0013–0.0053% above the real
-value of its policy (median 0.0037%); the policy costs the same as the optimum in all 186
+Measured 2026-12-08 by `just verify`: the guide's estimate is 0.0012–0.0053% above the real
+value of its policy (median 0.0035%); the policy costs the same as the optimum in all 372
 goals (within $10^{-6}$); Bellman residuals stay below $10^{-15}$.
 
 `WORKERS` in `verify/exact.py` is 1 on purpose: the machine is shared, and one process
@@ -86,8 +91,11 @@ the `advanced` chart has about 51 million boards; a goal solves in about a secon
   option and value by value, no classes or kinds, costs by dense linear solves, policy
   iteration. It must match `verify/game.py` to $10^{-9}$, for the optimum and for the
   guide's policy. The toy charts cover equal and unequal values, floors, a kind on two
-  lines and on all three, and both reset types. The dense chain is what makes this the
-  heavy part of `just verify`.
+  lines and on all three, and both reset types. The dense chain is heavy, so it runs
+  apart, under `just verify-toy`.
+- **Without the savings.** `just verify-toy` also solves one real goal with
+  `merge=False`: every option its own kind, every board its entry. Both values must match
+  the merged solve to $10^{-9}$.
 - **Simulation** (`verify/sim/`). JAX plays the real game from the rules in
   [domain.md](domain.md) alone (line grade, option at that grade renormalized without the
   options already on the ability, a value, A2 by redrawing an identical tuple, board kept across

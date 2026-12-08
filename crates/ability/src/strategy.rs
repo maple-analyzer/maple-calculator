@@ -75,10 +75,16 @@ pub type Accept = BTreeMap<usize, Vec<Vec<f64>>>;
 /// Per target position: the lowest value that counts, `None` for any.
 pub type Floors = Vec<Option<i64>>;
 
-/// Per-target goals: target `t` counts only at `grades[t]`, on every line.
-pub fn exact_grades(chart: &Chart, grades: &[&str]) -> Accept {
-    let rows: Vec<Vec<f64>> =
-        grades.iter().map(|want| chart.grades.iter().map(|g| if g == want { 1.0 } else { 0.0 }).collect()).collect();
+/// Per-target goals: target `t` counts at `grades[t]` or any higher grade (`chart.grades`
+/// runs low to high), on every line.
+pub fn grade_or_above(chart: &Chart, grades: &[&str]) -> Accept {
+    let rows: Vec<Vec<f64>> = grades
+        .iter()
+        .map(|want| {
+            let from = chart.grades.iter().position(|g| g == want).expect("a grade of the chart");
+            (0..chart.grades.len()).map(|g| if g >= from { 1.0 } else { 0.0 }).collect()
+        })
+        .collect();
     chart.lines().into_iter().map(|line| (line, rows.clone())).collect()
 }
 

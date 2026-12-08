@@ -29,11 +29,17 @@ format:
     cargo fmt -p ability -p ability-tui
     cargo clippy -p ability -p ability-tui --all-targets
 
-# The lock guide in the real, board-remembering game: exact solve + Bellman check of 186
-# goals, then toy charts against a second solver (~5 min, one process, up to ~2.3 GB).
+# The lock guide in the real, board-remembering game: exact solve + Bellman check of 372
+# goals (186 goals, each with and without a lowest value per target), one process.
 # `just verify 10` solves only the first 10 goals.
 verify *args:
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m verify.exact {{args}}
+
+# The solver behind `verify`, checked two other ways: toy charts against a second solver,
+# and one real goal without the solver's savings. Heavy, so apart from `verify`.
+# `just verify-toy 2` checks only the first 2 toy goals.
+verify-toy *args:
+    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run python -m verify.exact toy {{args}}
 
 # The same goals simulated on the GPU with JAX (a few minutes); pinned to CUDA so a
 # missing GPU fails instead of silently running on CPU. JAX lives in the `sim` dependency group.

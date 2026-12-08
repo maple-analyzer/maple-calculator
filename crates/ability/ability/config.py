@@ -48,11 +48,11 @@ TARGET_OPTIONS = (
 )
 
 # Per-target goals (the lock guide, docs/strategy.md#inputs): the grades a player can ask of
-# one target, top grade first. A target counts only at exactly its grade.
+# one target, top grade first. A target counts at its grade or any higher one.
 TARGET_GRADES = ("legendary", "unique")
 # The reset type a per-target goal is rolled with. A deliberate hardcoded exception to
 # "never branch on a reset type" (user decision, 2026-12-02): with at most this many targets
-# wanting the top grade, `normal` (레/유/유 is never cheaper with `advanced`); otherwise
+# wanting the top grade, `normal` (레/유/유 and 유/유/유 are never cheaper with `advanced`); otherwise
 # `advanced`. Mirrored in src/config.rs.
 NORMAL_MAX_TOP_TARGETS = 1
 

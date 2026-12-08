@@ -207,7 +207,7 @@ TOY_COMBOS = (
     ("boss_damage", "abnormal_status_damage", "cooldown_skip"),
 )
 TIE_CHECK = 1e-9  # relative slack when comparing two policies' values
-# Per-target goals (exact grade per target position), beside the positional `GOALS`.
+# Per-target goals (a lowest grade per target position), beside the positional `GOALS`.
 PER_TARGET = (
     ("legendary", "legendary", "unique"),
     ("unique", "legendary", "unique"),
@@ -228,10 +228,10 @@ def goal_inputs(chart: Chart, goal, targets):
         masks = chart.goal_masks(goal)
         return masks, st.positional(masks, len(targets)), None
     if goal[-1] != FLOORED:
-        return None, st.exact_grades(chart, goal), None
+        return None, st.grade_or_above(chart, goal), None
     grades = goal[:-1]
     floors = tuple(middle_value(chart, o, g) for o, g in zip(targets, grades))
-    return None, st.exact_grades(chart, grades), floors
+    return None, st.grade_or_above(chart, grades), floors
 
 
 CHECKED_GOALS = (*GOALS, *PER_TARGET, *((*g, FLOORED) for g in PER_TARGET))
@@ -774,7 +774,7 @@ def main() -> None:
                 MESO_VALUE,
             )
             per = st.solve(
-                st.build(chart, st.exact_grades(chart, (grade,) * 3), targets),
+                st.build(chart, st.grade_or_above(chart, (grade,) * 3), targets),
                 prices,
                 MESO_VALUE,
             )
@@ -795,7 +795,7 @@ def main() -> None:
         chart = load_chart(ABILITY_GRADE, per_target_reset_type(sum(g == TARGET_GRADES[0] for g in grades)))
         prices = price_table(chart, event=True)
         targets = tuple(chart.index_of(keys))
-        accept = st.exact_grades(chart, grades)
+        accept = st.grade_or_above(chart, grades)
         costs = []
         for step in (None, -len(chart.keys), 0, 1):  # no floor, the lowest value, two higher
             floors = None if step is None else tuple(middle_value(chart, o, g, step) for o, g in zip(targets, grades))
@@ -811,6 +811,30 @@ def main() -> None:
         f"max rel Δ = {lowest_gap:.2e}",
     )
     check("a higher wanted value is never cheaper", dearer)
+
+    # 5d. a grade or any higher one counts: the mask is the chart's grades from the asked
+    # one up, so a target is held wherever its line rolls such a grade, and asking a lower
+    # grade of a target is never dearer on the same chart
+    masked, placed, cheaper = True, True, True
+    for chart, keys in product(real.values(), COMBOS):
+        prices = price_table(chart, event=True)
+        targets = tuple(chart.index_of(keys))
+        costs = {}
+        for grades in product(TARGET_GRADES, repeat=len(targets)):
+            accept = st.grade_or_above(chart, grades)
+            for line, t in product(chart.lines, range(len(targets))):
+                want = [float(g >= chart.grades.index(grades[t])) for g in range(len(chart.grades))]
+                masked &= accept[line][t].tolist() == want
+                rolls = sum(w * q * m for w, q, m in zip(chart.line_grade[line], chart.option[targets[t]], want))
+                placed &= st.placeable(chart, line, targets[t], accept[line][t]) == (rolls > 0)
+            sol = st.solve(st.build(chart, accept, targets), prices, MESO_VALUE)
+            costs[grades] = float("inf") if sol is None else sol.start
+        for grades, t in product(costs, range(len(targets))):
+            top = (*grades[:t], TARGET_GRADES[0], *grades[t + 1 :])
+            cheaper &= costs[grades] <= costs[top] * (1 + TIE_CHECK)
+    check("a target counts at its grade and every higher one, nowhere else", masked)
+    check("a target can be held wherever its line rolls a grade that counts", placed)
+    check("asking a lower grade of a target is never dearer", cheaper)
 
     # 6. reset types: loader integrity and the cross-type identity
     print("\nreset types")

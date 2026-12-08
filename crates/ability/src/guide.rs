@@ -96,7 +96,7 @@ impl Session {
     /// Solve the optimal policy; `None` if the targets cannot all be placed.
     pub fn new(goal: Goal) -> Option<Self> {
         let chart = Chart::load(ABILITY_GRADE, goal.reset_type());
-        let accept = strategy::exact_grades(&chart, &goal.grades);
+        let accept = strategy::grade_or_above(&chart, &goal.grades);
         let prices = chart.prices(goal.event);
         let meso = chart.meso_values(&goal.rates);
         let names = goal.targets.iter().map(|&o| chart.names[o].clone()).collect();

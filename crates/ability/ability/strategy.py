@@ -46,9 +46,9 @@ def positional(masks: dict[int, np.ndarray], n_targets: int) -> Accept:
     return {line: np.tile(m, (n_targets, 1)) for line, m in masks.items()}
 
 
-def exact_grades(chart: Chart, grades: tuple[str, ...]) -> Accept:
-    """Per-target goals: target `t` counts only at `grades[t]`, on any line."""
-    rows = np.array([chart.grade_mask((want,)) for want in grades])
+def grade_or_above(chart: Chart, grades: tuple[str, ...]) -> Accept:
+    """Per-target goals: target `t` counts at `grades[t]` or any higher grade, on any line."""
+    rows = np.array([chart.grade_mask(chart.grades[chart.grades.index(want) :]) for want in grades])
     return {line: rows.copy() for line in chart.lines}
 
 

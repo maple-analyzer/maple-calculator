@@ -23,6 +23,9 @@ from ability.pricing import Prices, price_table
 HUNTING = ("item_drop_rate", "meso_rate", "normal_damage")
 # How many targets a verified goal asks at the top grade.
 TOP_COUNTS = (1, 3)
+# A goal is verified twice: asking no value, and asking each target the value this many
+# places up its grade's range (user decision, 2026-12-08: one more goal per combination).
+FLOOR_STEP = 1
 
 
 @cache
@@ -32,17 +35,28 @@ def _chart(reset_type: str) -> Chart:
 
 @dataclass(frozen=True)
 class Case:
-    """One lock-guide goal: three options, each at an exact grade, at 반값 이벤트 prices."""
+    """One lock-guide goal: three options, each at its grade or above, at 반값 이벤트 prices."""
 
     name: str
     keys: tuple[str, ...]
     grades: tuple[str, ...]
+    floored: bool = False  # each target also asks a value: `floors`
+
+    @cached_property
+    def floors(self) -> st.Floors:
+        """Per target, the second-lowest value of its grade when `floored` (the lowest asks
+        nothing); `None` where the grade shows one value, and everywhere otherwise."""
+        rows = (self.chart.value[key, grade] for key, grade in zip(self.keys, self.grades))
+        return tuple(row[FLOOR_STEP][0] if self.floored and len(row) > FLOOR_STEP else None for row in rows)
 
     @cached_property
     def label(self) -> str:
-        """`<option>(<grade>)` per target, e.g. `크리티컬 확률 % 증가(레전드리)`."""
+        """`<option>(<grade>)` per target, e.g. `크리티컬 확률 % 증가(레전드리)`, with `≥value`
+        after the grade where the target asks one."""
         names = self.chart.names
-        return ", ".join(f"{names[o]}({GRADE_NAMES[g]})" for o, g in zip(self.chart.index_of(self.keys), self.grades))
+        asks = ("" if floor is None else f" ≥{floor}" for floor in self.floors)
+        targets = zip(self.chart.index_of(self.keys), self.grades, asks)
+        return ", ".join(f"{names[o]}({GRADE_NAMES[g]}{ask})" for o, g, ask in targets)
 
     @cached_property
     def feasible(self) -> bool:
@@ -59,7 +73,7 @@ class Case:
     def problem(self) -> st.Problem:
         chart = self.chart
         targets = tuple(chart.index_of(self.keys))
-        return st.build(chart, st.exact_grades(chart, self.grades), targets)
+        return st.build(chart, st.grade_or_above(chart, self.grades), targets, floors=self.floors)
 
     @cached_property
     def prices(self) -> Prices:
@@ -81,15 +95,17 @@ class Case:
 
 def all_cases() -> list[Case]:
     """The goals verified: three targets that are not `HUNTING`, or `HUNTING` itself, with
-    `TOP_COUNTS` of them at the top grade (any of them), each able to roll at its grade."""
+    `TOP_COUNTS` of them at the top grade (any of them), each able to roll at its grade;
+    each once asking no value and once asking `floors`, where that is a different goal."""
     combat = [key for key in TARGET_OPTIONS if key not in HUNTING]
     cases = (
-        Case("", keys, grades)
+        Case("", keys, grades, floored)
         for keys in (*combinations(combat, len(HUNTING)), HUNTING)
         for grades in product(TARGET_GRADES, repeat=len(keys))
         if grades.count(TARGET_GRADES[0]) in TOP_COUNTS
+        for floored in (False, True)
     )
-    return [c for c in cases if c.feasible]
+    return [c for c in cases if c.feasible and (not c.floored or any(f is not None for f in c.floors))]
 
 
 # a few named goals, for the simulation (verify.simulate)

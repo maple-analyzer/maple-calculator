@@ -16,9 +16,9 @@ pub const DOT: &str = " · ";
 pub const COST_JOIN: &str = " / ";
 pub const TARGETS: &str = "목표 옵션";
 pub const GRADE: &str = "등급";
-/// Under the goal's options: a target counts only at exactly its grade.
+/// Under the goal's options: a target counts at its grade or any higher one.
 pub const GOAL_NOTE: &str =
-    "목표 옵션은 고른 등급으로 나와야만 달성으로 쳐요. 유니크를 골랐다면 레전드리로 나와도 달성이 아니에요.";
+    "목표 옵션은 고른 등급 이상으로 나오면 달성으로 쳐요. 유니크를 골랐다면 레전드리로 나와도 달성이에요.";
 pub const RESET_TYPE: &str = "재설정 종류";
 pub const EVENT: &str = "반값 이벤트";
 pub const RATES: &str = "추천 기준 환산";
