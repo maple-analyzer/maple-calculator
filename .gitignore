@@ -9,7 +9,7 @@
 __pycache__/
 .ruff_cache/
 
-# Project-local command-line tools (cargo install --root .tools)
+# Project-local command-line tools (cargo-binstall --root .tools)
 /.tools
 node_modules/
 /web/dist

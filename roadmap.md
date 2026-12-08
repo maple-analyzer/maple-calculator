@@ -97,7 +97,7 @@
 - GitHub에 [maple-analyzer/maple-calculator](https://github.com/maple-analyzer/maple-calculator)를 만들고 올렸어요.
 - `main`에 올리면 `.github/workflows/pages.yml`이 `just web`으로 빌드해서 Pages에 배포해요.
 - 사이트 주소는 <https://maple-analyzer.github.io/maple-calculator/>예요.
-- wasm 타깃과 `wasm-bindgen`은 GitHub 빌드 서버에만 설치해요. 버전은 `Cargo.lock`에서 읽어요.
+- wasm 타깃과 `wasm-bindgen`은 GitHub 빌드 서버에만 설치해요. 버전은 `Cargo.lock`에서 읽어요. `just`와 `wasm-bindgen`은 `cargo-binstall`로 공식 실행 파일을 받아요.
 - 릴리스 workflow를 태그로 확인했어요. `jh-v0.1.3`, `chuop-v0.2.0`, `ability-v0.1.2`를 냈어요.
 - 기존 저장소 세 개는 README에 옮긴 곳을 적고 보관(archive)했어요. 예전 다운로드 링크는 그대로 살아 있어요.
 

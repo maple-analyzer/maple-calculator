@@ -1,7 +1,8 @@
 # Push to main -> build the website with `just web` -> GitHub Pages
 # (https://maple-analyzer.github.io/maple-calculator/). The build is the justfile's own recipe;
 # this file only installs what the recipe needs: the wasm target, `just`, and a wasm-bindgen
-# with the version Cargo.lock pins for the wasm-bindgen crate.
+# with the version Cargo.lock pins for the wasm-bindgen crate. Both tools come as the binaries
+# their own projects release, fetched by cargo-binstall; it compiles one only if none is found.
 name: pages
 
 on:
@@ -28,21 +29,19 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Read the wasm-bindgen version from Cargo.lock
+      - name: Install just and wasm-bindgen into .tools
+        env:
+          BINSTALL: v1.29.0
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           version="$(awk '$0 == "name = \"wasm-bindgen\"" { getline; gsub(/[^0-9.]/, ""); print }' Cargo.lock)"
           test -n "$version"
-          echo "wasm_bindgen=$version" >> "$GITHUB_ENV"
-      - uses: actions/cache@v6
-        id: tools
-        with:
-          path: .tools
-          key: tools-${{ runner.os }}-wasm-bindgen-${{ env.wasm_bindgen }}
-      - name: Install just and wasm-bindgen into .tools
-        if: steps.tools.outputs.cache-hit != 'true'
-        run: |
-          cargo install --locked --root .tools just
-          cargo install --locked --root .tools wasm-bindgen-cli --version "$wasm_bindgen"
+          mkdir -p .tools/bin
+          curl --fail --silent --show-error --location \
+            "https://github.com/cargo-bins/cargo-binstall/releases/download/$BINSTALL/cargo-binstall-x86_64-unknown-linux-musl.tgz" \
+            | tar -xz -C .tools/bin
+          .tools/bin/cargo-binstall --no-confirm --disable-telemetry --strategies crate-meta-data,compile \
+            --root .tools just "wasm-bindgen-cli@$version"
       - run: rustup target add wasm32-unknown-unknown
       - run: npm ci
         working-directory: web
