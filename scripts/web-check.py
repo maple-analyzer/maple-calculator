@@ -21,8 +21,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "target" / "web-check"
-SITE = "http://127.0.0.1:5173/maple-calculator/"  # web/vite.config.ts
-MARIONETTE_PORT = 2828  # Firefox's default; it binds loopback only
+SITE_PORT = 41573  # web/vite.config.ts
+SITE = f"http://127.0.0.1:{SITE_PORT}/maple-calculator/"
+MARIONETTE_PORT = 41828  # set in the profile below; Firefox binds it to loopback only
 PAGES = ["jh", "chuop", "ability"]
 WIDTHS = {"wide": 1280, "narrow": 420}
 
@@ -80,13 +81,14 @@ def main() -> None:
     profile = OUT / "profile"
     shutil.rmtree(profile, ignore_errors=True)  # a kept profile could show a cached, older build
     profile.mkdir()
+    (profile / "user.js").write_text(f'user_pref("marionette.port", {MARIONETTE_PORT});\n', encoding="utf-8")
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "start_new_session": True}
     server = subprocess.Popen(["npx", "--no-install", "vite", "preview"], cwd=ROOT / "web", **quiet)
     browser = subprocess.Popen(
         ["firefox", "--headless", "--no-remote", "--marionette", "--profile", str(profile)], **quiet
     )
     try:
-        wait_for_port(5173)
+        wait_for_port(SITE_PORT)
         wait_for_port(MARIONETTE_PORT)
         client = Marionette()
         for page in [only] if only else PAGES:

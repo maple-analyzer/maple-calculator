@@ -42,3 +42,9 @@ web: wasm
 # target/web-check. Serves on 127.0.0.1 only and stops everything when done.
 web-check *args: web
     /usr/bin/python3 scripts/web-check.py {{args}}
+
+# Serve the built website on 127.0.0.1:41573 until Ctrl-C, to look at it yourself through an
+# SSH tunnel: ssh -N -L 41573:127.0.0.1:41573 <server>, then open
+# http://localhost:41573/maple-calculator/
+web-preview: web
+    cd web && npx --no-install vite preview
