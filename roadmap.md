@@ -62,7 +62,7 @@
 - 웹은 결과 아래에 그대로 보여주고, TUI는 `그래프 저장` 메뉴로 `out/curve.svg`, `out/uses.svg`를 저장해요.
 - 그림은 계산 결과에서 바로 그려요. 사용자용 CSV 저장 메뉴와 `plot/`은 지웠어요.
 - CSV 내보내기(`export`)는 검증(`verify/`)용으로만 남겼어요.
-- 남은 일: `pyproject.toml`에서 matplotlib 빼기. `uv remove matplotlib`을 직접 실행해야 해요.
+- matplotlib은 `pyproject.toml`에서 뺐어요.
 - 예전 Python 그림에 나오던 숫자를 테스트에 적어 두고, 새 그림이 같은 숫자를 내는지 확인해요.
 - `just wasm-check`가 그림 글자까지 native와 wasm에서 같은지 비교해요.
 
