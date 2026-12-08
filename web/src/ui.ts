@@ -70,6 +70,13 @@ export function panel(title: string, children: Child[]): HTMLElement {
   return el("section", "panel", [...(title ? [el("h2", "", [title])] : []), ...children]);
 }
 
+/** A titled figure. `svg` is a whole SVG document written by wasm, shown as it is. */
+export function figure(title: string, svg: string): HTMLElement {
+  const frame = el("div", "figure");
+  frame.innerHTML = svg;
+  return panel(title, [frame]);
+}
+
 /** (label, value) rows; a row's class is that of its value. */
 export function pairs(rows: { label: string; value: string; className?: string }[]): HTMLElement {
   return el(

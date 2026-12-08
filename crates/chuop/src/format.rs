@@ -50,3 +50,20 @@ pub fn meso(amount: u128) -> String {
 pub fn meso_eok(amount: u128) -> String {
     one_decimal(amount, EOK, "억")
 }
+
+/// A chance on a figure's axis: a whole percent as it is ("90%"), the rest with one decimal
+/// ("84.4%").
+pub fn chance(chance: f64) -> String {
+    let text = format!("{:.1}", chance * 100.0);
+    format!("{}%", text.strip_suffix(".0").unwrap_or(&text))
+}
+
+/// A tick on a figure's axis whose ticks are `step` apart: whole numbers with thousands
+/// separators, and as many decimals as the step needs below 1.
+pub fn tick(value: f64, step: f64) -> String {
+    if step >= 1.0 {
+        return num(value.round() as u128);
+    }
+    let decimals = (-step.log10().floor()) as usize;
+    format!("{value:.decimals$}")
+}

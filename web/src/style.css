@@ -514,3 +514,17 @@ tr.emphasis > td {
 .dim {
   color: var(--note);
 }
+
+/* A figure is drawn at a fixed size; on a narrow screen it scrolls sideways instead of
+   shrinking until its text cannot be read. */
+.figure {
+  overflow-x: auto;
+  border-radius: 6px;
+}
+
+.figure svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+}

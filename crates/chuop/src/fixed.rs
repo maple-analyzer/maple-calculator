@@ -40,6 +40,11 @@ impl Milli {
     pub fn is_zero(self) -> bool {
         self.0 == 0
     }
+
+    /// For drawing only: a score is never compared as a float.
+    pub fn as_f64(self) -> f64 {
+        self.0 as f64 / SCALE as f64
+    }
 }
 
 /// Shortest decimal text: `Milli(12000)` is "12", `Milli(30)` is "0.03".

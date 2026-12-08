@@ -1,11 +1,11 @@
 //! What the screens say, as plain text: every label, title and formatted number, once.
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
-use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL};
+use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, Goal, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL};
 use crate::data;
-use crate::fixed::MAX_WHOLE;
+use crate::fixed::{MAX_WHOLE, Milli};
 use crate::format::{meso, meso_eok, num, percent};
-use crate::report::Report;
+use crate::report::{Line, Report};
 
 // The questions.
 pub const KIND: &str = "장비 종류";
@@ -152,4 +152,54 @@ pub fn nearby(report: &Report) -> Option<Table> {
 /// The footnote under `nearby`.
 pub fn nearby_note() -> String {
     format!("-: 평균 {}회를 넘는 목표", num(MAX_EXPECTED_USES as u128))
+}
+
+// The figures (`chart`).
+pub const CURVE_TITLE: &str = "목표 환산치에 따른 평균 사용 횟수";
+pub const CURVE_X: &str = "목표 환산치 (이상)";
+pub const CURVE_Y: &str = "평균 사용 횟수";
+pub const USES_TITLE: &str = "사용 횟수에 따른 목표 달성 확률";
+pub const USES_X: &str = "사용 횟수";
+pub const USES_Y: &str = "그 안에 목표를 달성할 확률";
+pub const USES_LEGEND: &str = "평균 사용 횟수";
+
+/// The goal without its target on one line, written above a figure.
+pub fn goal_line(goal: &Goal) -> String {
+    goal.summary().into_iter().map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
+}
+
+/// The goal on one line, with its target when one is set.
+pub fn goal_line_with_target(goal: &Goal) -> String {
+    let target = if goal.target.is_zero() { String::new() } else { format!(" | {TARGET} {} 이상", goal.target) };
+    format!("{}{target}", goal_line(goal))
+}
+
+/// The name of a line: every source that shares it.
+pub fn line_name(line: &Line) -> String {
+    line.names.join(" / ")
+}
+
+/// A line in a figure's legend, with its expected uses for the entered target when it has any.
+pub fn legend_label(line: &Line, uses: Option<u64>) -> String {
+    match uses {
+        Some(uses) => format!("{}: {}", line_name(line), num(uses as u128)),
+        None => line_name(line),
+    }
+}
+
+pub fn curve_legend_title(target: Milli) -> String {
+    format!("목표 {target} 이상의 평균 사용 횟수")
+}
+
+// Saving the figures (TUI).
+pub const SAVE_CHARTS: &str = "그래프 저장";
+pub const NO_CHARTS: &str = "이 목표는 그릴 그래프가 없어요.";
+
+/// `paths` are the files written.
+pub fn charts_saved(paths: &[String]) -> String {
+    format!("{}에 저장했어요. 브라우저로 열면 볼 수 있어요.", paths.join(", "))
+}
+
+pub fn charts_not_saved(path: &str, error: &str) -> String {
+    format!("{path}에 저장하지 못했어요: {error}")
 }

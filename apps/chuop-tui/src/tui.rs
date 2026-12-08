@@ -1,17 +1,16 @@
-//! Interactive front end: the goal once, then the result, then edit / export / restart.
+//! Interactive front end: the goal once, then the result, then edit / save the figures / restart.
 //!
 //! The form flow is `maple_tui::form`, shared with jh. Decimal questions (weights, target)
 //! are typed. Lists the player usually picks from the top end (level, tier) are shown
 //! highest first.
 
 use std::io;
-use std::path::Path;
 
 use crate::display::print_report;
-use crate::save::write_curve;
+use crate::save::write_chart;
+use chuop::chart::charts;
 use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
 use chuop::data;
-use chuop::export::DEFAULT_PATH;
 use chuop::fixed::Milli;
 use chuop::report::{Report, build_report};
 use chuop::view;
@@ -151,7 +150,7 @@ fn goal(answers: &Answers) -> Goal {
     Goal::new(kind, level(answers), demon_avenger, attack_tier, hp_tier, weights(answers), decimal(answers, "target"))
 }
 
-/// The result screen; it keeps the report last shown for the CSV menu item.
+/// The result screen; it keeps the report last shown for the menu item that saves its figures.
 struct ResultScreen {
     report: Option<Report>,
 }
@@ -164,15 +163,19 @@ impl Screen<Value> for ResultScreen {
     }
 
     fn actions(&self) -> Vec<String> {
-        vec!["그래프용 CSV 저장".to_string()]
+        vec![view::SAVE_CHARTS.to_string()]
     }
 
     fn act(&mut self, _index: usize) -> String {
         let report = self.report.as_ref().expect("the menu opens after a result is shown");
+        let charts = charts(report);
+        if charts.is_empty() {
+            return view::NO_CHARTS.to_string();
+        }
         // A failed save is not worth losing the answers over: say so and stay.
-        match write_curve(report, Path::new(DEFAULT_PATH)) {
-            Ok(()) => format!("{DEFAULT_PATH}에 저장했어요. 그림 그리는 방법은 README에 있어요."),
-            Err(err) => format!("{DEFAULT_PATH}에 저장하지 못했어요: {err}"),
+        match charts.iter().map(write_chart).collect::<Result<Vec<_>, _>>() {
+            Ok(paths) => view::charts_saved(&paths),
+            Err((path, error)) => view::charts_not_saved(&path, &error.to_string()),
         }
     }
 }

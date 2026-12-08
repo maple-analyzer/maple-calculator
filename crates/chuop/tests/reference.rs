@@ -118,3 +118,48 @@ fn sources_with_the_same_tier_row_share_one_curve() {
     assert_eq!(curve("black"), curve("reset"));
     assert_ne!(curve("black"), curve("abyss"));
 }
+
+/// The text a figure holds, in order.
+fn chart_texts(report: &Report, name: &str) -> Vec<String> {
+    let charts = chuop::chart::charts(report);
+    let chart = charts.iter().find(|chart| chart.name == name).expect("the figure");
+    let texts = chart.svg.split("</text>").filter_map(|piece| piece.rsplit_once('>')).map(|(_, text)| text.to_string());
+    texts.collect()
+}
+
+#[test]
+fn figures_hold_the_numbers_the_matplotlib_ones_showed() {
+    // Recorded from plot/curve.py and plot/uses.py before they were replaced (2026-12-08).
+    let report = report("kind=armor level=160 str=1 attack=3 target=120");
+    let legend = ["타오르는 환생의 불꽃: 293", "검은 환생의 불꽃 / 추가옵션 재설정: 119", "심연의 환생의 불꽃: 63"];
+    for name in ["curve", "uses"] {
+        let texts = chart_texts(&report, name);
+        assert!(legend.iter().all(|label| texts.iter().any(|text| text == label)), "{name}: {texts:?}");
+    }
+    let uses = chart_texts(&report, "uses");
+    // Uses for 90% and 99%: 검은 272 and 544, 심연의 143 and 286. 타오르는 gets to 84.4% by 544.
+    for text in ["272", "544", "143", "286", "84.4%"] {
+        assert!(uses.iter().any(|shown| shown == text), "{text} missing: {uses:?}");
+    }
+    assert!(!uses.iter().any(|shown| shown == "674"), "타오르는 reaches 90% past the axis");
+}
+
+#[test]
+fn figures_are_drawn_only_when_there_is_something_to_draw() {
+    let names = |args: &str| chuop::chart::charts(&report(args)).iter().map(|chart| chart.name).collect::<Vec<_>>();
+    assert_eq!(names("kind=armor level=160 str=1 attack=3 target=120"), ["curve", "uses"]);
+    // Without weights every target is the same goal.
+    assert_eq!(names("kind=weapon level=200 all_stat=0"), ["uses"]);
+    // No source reaches this target within the cutoff.
+    assert_eq!(names("kind=armor level=160 str=1 target=400"), ["curve"]);
+}
+
+#[test]
+fn uses_needed_to_be_sure_follow_the_geometric_distribution() {
+    use chuop::report::Chance;
+    let half = Chance { numerator: 1, denominator: 2 };
+    assert_eq!(half.uses_to_be(0.9), 4); // 1 - 0.5^4 = 0.9375
+    assert_eq!(half.uses_to_be(0.99), 7); // 1 - 0.5^7 = 0.992
+    assert_eq!(Chance { numerator: 1, denominator: 1 }.uses_to_be(0.99), 1);
+    assert!((half.done_within(3) - 0.875).abs() < 1e-12);
+}

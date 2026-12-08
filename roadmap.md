@@ -56,12 +56,14 @@
 - `just web-check`가 서버의 Firefox로 페이지 글자와 화면을 뽑아요. `127.0.0.1`에서만 열고, 끝나면 꺼요.
 - 데모 입력으로 세 페이지의 값이 TUI 화면과 같은 걸 확인했어요.
 
-### 5. 추옵 그래프 옮기기
+### 5. 추옵 그래프 옮기기 — 끝났어요
 
-- matplotlib 그림 두 장을 Rust에서 SVG로 그려요.
-- 웹은 그대로 보여주고, TUI는 `.svg` 파일로 저장해요.
-- 그림은 계산 결과에서 바로 그려요. 사용자용 CSV 저장 메뉴와 `plot/`, matplotlib은 지워요.
-- CSV 내보내기는 검증(`verify/`)용 명령으로만 남겨요.
+- matplotlib 그림 두 장을 Rust(`crates/chuop/src/chart.rs`)가 SVG로 그려요. 외부 라이브러리는 쓰지 않아요.
+- 웹은 결과 아래에 그대로 보여주고, TUI는 `그래프 저장` 메뉴로 `out/curve.svg`, `out/uses.svg`를 저장해요.
+- 그림은 계산 결과에서 바로 그려요. 사용자용 CSV 저장 메뉴와 `plot/`은 지웠어요.
+- CSV 내보내기(`export`)는 검증(`verify/`)용으로만 남겼어요.
+- 예전 Python 그림에 나오던 숫자를 테스트에 적어 두고, 새 그림이 같은 숫자를 내는지 확인해요.
+- `just wasm-check`가 그림 글자까지 native와 wasm에서 같은지 비교해요.
 
 ### 6. 배포
 

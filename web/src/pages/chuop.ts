@@ -9,6 +9,7 @@ import {
   ask,
   calculator,
   el,
+  figure,
   keepFocus,
   pairs,
   panel,
@@ -34,6 +35,7 @@ export function chuopPage(host: HTMLElement): void {
           ...(nearby ? [textTable(nearby, 0)] : []),
         );
         if (nearby) result.lastElementChild!.append(el("p", "note", [report.nearby_note]));
+        result.append(...report.charts.map((chart) => figure(hold(chart).title, chart.svg)));
       });
     });
 

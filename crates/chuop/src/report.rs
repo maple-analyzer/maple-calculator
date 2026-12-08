@@ -27,6 +27,22 @@ impl Chance {
     pub fn shown(self) -> bool {
         self.numerator as u128 * MAX_EXPECTED_USES as u128 >= self.denominator as u128
     }
+
+    /// The chance of having succeeded within `uses` uses: the count of uses until the first
+    /// success is geometric.
+    pub fn done_within(self, uses: u64) -> f64 {
+        1.0 - (1.0 - self.probability()).powf(uses as f64)
+    }
+
+    /// Fewest uses that succeed with a chance of at least `sure`: smallest n with
+    /// 1 - (1 - p)^n >= sure.
+    pub fn uses_to_be(self, sure: f64) -> u64 {
+        let p = self.probability();
+        if p >= 1.0 {
+            return 1;
+        }
+        (((1.0 - sure).ln() / (1.0 - p).ln()).ceil() as u64).max(1)
+    }
 }
 
 pub struct SourceReport {
@@ -50,6 +66,41 @@ pub struct Report {
     pub sources: Vec<SourceReport>,
     /// Targets around the goal's, ascending, for the comparison table. Empty without weights.
     pub nearby: Vec<Milli>,
+}
+
+impl Report {
+    /// The distinct curves: sources with equal tier rows share one, so they are exported and
+    /// drawn once, under the first one's key and with all their names.
+    pub fn lines(&self) -> Vec<Line<'_>> {
+        let mut lines: Vec<Line> = Vec::new();
+        for entry in &self.sources {
+            match lines.iter_mut().find(|line| line.entry.source.tiers == entry.source.tiers) {
+                Some(line) => line.names.push(entry.source.name),
+                None => lines.push(Line { entry, names: vec![entry.source.name] }),
+            }
+        }
+        lines
+    }
+}
+
+/// One distinct curve and the sources that share it.
+pub struct Line<'a> {
+    /// The first source with this curve.
+    pub entry: &'a SourceReport,
+    pub names: Vec<&'static str>,
+}
+
+impl Line<'_> {
+    /// The attainable scores within the cutoff, ascending, each with its chance.
+    pub fn points(&self) -> impl Iterator<Item = (Milli, Chance)> + '_ {
+        let denominator = self.entry.curve.denominator;
+        self.entry
+            .curve
+            .points
+            .iter()
+            .map(move |&(score, numerator)| (score, Chance { numerator, denominator }))
+            .filter(|(_, chance)| chance.shown())
+    }
 }
 
 /// Largest of 1, 2, 5, 10, 20, 50, ... (in whole score units) not above a twentieth of

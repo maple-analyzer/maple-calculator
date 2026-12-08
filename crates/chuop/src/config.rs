@@ -156,7 +156,7 @@ impl Goal {
     }
 
     /// The goal without its target, in words, as (label, value) rows: the result header and
-    /// the plot title.
+    /// the line above a figure.
     pub fn summary(&self) -> Vec<(String, String)> {
         let job = if self.demon_avenger { " · 데몬 어벤져" } else { "" };
         let mut rows = vec![("아이템".to_string(), format!("{}레벨 {}{job}", self.level, self.kind.label()))];

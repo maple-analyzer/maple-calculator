@@ -1,4 +1,5 @@
-//! Entry point. No arguments: the TUI. `export key=value ...`: write the curve CSV.
+//! Entry point. No arguments: the TUI. `export key=value ...`: write the curve CSV
+//! that `verify/` checks.
 //!
 //! On Windows the exe is usually started by double-click, so its console window closes the
 //! moment the process exits. On a crash, wait for Enter so the message can be read.

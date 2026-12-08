@@ -122,7 +122,7 @@ pub fn jh_dump(
 
 // --- 추가옵션 --------------------------------------------------------------------------------
 
-/// Everything the 추가옵션 result screen shows, then the curve file. `args` is the
+/// Everything the 추가옵션 result screen shows, then the curve file and the figures. `args` is the
 /// space-separated `key=value` list `chuop::export` reads, e.g.
 /// `kind=armor level=160 str=1 attack=3 target=120`.
 #[wasm_bindgen]
@@ -167,6 +167,10 @@ pub fn chuop_dump(args: &str) -> Result<String, String> {
         out.push('\n');
     }
     out.push_str(&chuop::export::curve_csv(&report));
+    for chart in chuop::chart::charts(&report) {
+        let _ = writeln!(out, "chart {} {}", chart.name, chart.title);
+        out.push_str(&chart.svg);
+    }
     Ok(out)
 }
 

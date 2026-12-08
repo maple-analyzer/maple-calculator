@@ -107,4 +107,4 @@ Equality is read from `tiers.csv`, never assumed from the names.
 
 Targets needing more than `MAX_EXPECTED_USES` expected uses (10,000, i.e. probability below 0.01%;
 user decision 2026-12-07) are dropped from tables, the exported curve and
-the plot. One constant in `src/config.rs`.
+the figures. One constant in `src/config.rs`.

@@ -1,5 +1,5 @@
 //! Non-interactive use: `key=value` arguments -> a goal -> the curve as CSV
-//! (docs/tui.md § Export). The plot and `verify/` both read that file. This module only builds
+//! (docs/tui.md § Export), which `verify/` reads. This module only builds
 //! the text; the app writes it to disk.
 
 use std::collections::BTreeMap;
@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use crate::config::{DEFAULT_ATTACK_TIER, Goal, Kind, default_weight, weight_components};
 use crate::data;
 use crate::fixed::{MAX_WHOLE, Milli};
-use crate::report::{Chance, Report, SourceReport};
+use crate::report::Report;
+use crate::view;
 
 pub const DEFAULT_PATH: &str = "out/curve.csv";
 
@@ -104,31 +105,17 @@ pub fn goal_args(goal: &Goal) -> Vec<(String, String)> {
     args
 }
 
-/// One line for the plot title.
-fn title(goal: &Goal) -> String {
-    goal.summary().into_iter().map(|(_, value)| value).collect::<Vec<_>>().join(" | ")
-}
-
 /// The curve file's whole text: the `# key=value` settings, then one row per attainable score.
 pub fn curve_csv(report: &Report) -> String {
     let mut text = String::new();
     for (key, value) in goal_args(&report.goal) {
         text.push_str(&format!("# {key}={value}\n"));
     }
-    text.push_str(&format!("# title={}\n", title(&report.goal)));
     text.push_str("source_key,source_ko,score,numerator,denominator\n");
-    for (index, entry) in report.sources.iter().enumerate() {
-        // Sources with equal tier rows share a curve: write it once, named after all of them.
-        let same = |other: &&SourceReport| other.source.tiers == entry.source.tiers;
-        if report.sources[..index].iter().any(|earlier| same(&earlier)) {
-            continue;
-        }
-        let names: Vec<&str> = report.sources.iter().filter(same).map(|twin| twin.source.name).collect();
-        let (key, name, denominator) = (entry.source.key, names.join(" / "), entry.curve.denominator);
-        for &(score, numerator) in &entry.curve.points {
-            if (Chance { numerator, denominator }).shown() {
-                text.push_str(&format!("{key},{name},{score},{numerator},{denominator}\n"));
-            }
+    for line in report.lines() {
+        let (key, name) = (line.entry.source.key, view::line_name(&line));
+        for (score, chance) in line.points() {
+            text.push_str(&format!("{key},{name},{score},{},{}\n", chance.numerator, chance.denominator));
         }
     }
     text

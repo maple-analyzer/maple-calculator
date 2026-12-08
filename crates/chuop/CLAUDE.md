@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Expected number of uses of a 환생의 불꽃 / 추가옵션 재설정 to reach a bonus-stat (추가옵션)
-goal in MapleStory. Rust computes and runs the TUI; Python only plots and verifies.
+goal in MapleStory. Rust computes, draws the figures and runs the TUI; Python only verifies.
 
 Read [docs/model.md](docs/model.md) before touching the computation. Other specs:
 [docs/data.md](docs/data.md), [docs/tui.md](docs/tui.md), [docs/verify.md](docs/verify.md).
@@ -12,8 +12,6 @@ The user's original notes are in `docs/notes/`.
 ```sh
 just tui      # the calculator
 just check    # cargo test: reference values, model properties
-just plot kind=armor level=160 str=1 attack=3 target=120   # export + out/curve.png, out/uses.png
-just plot     # redraw the out/curve.csv last saved from the TUI
 just verify   # brute force + Monte Carlo -> verify/results.md (~40 s)
 just format   # ruff, rustfmt, clippy
 ```
@@ -34,7 +32,8 @@ User-facing Korean (README, TUI, release notes) is written in 해요체.
 - Key on `option_key`, never on `option_ko`.
 - This crate only computes. The TUI is `apps/chuop-tui`, on the shared `crates/maple-tui`
   (keys, colours, prompts, tables); change shared behaviour there, once.
-- Figure colours come only from `plot/mocha.py`.
+- Figures are SVG text built in `src/chart.rs`; their colours come only from its `mocha`
+  module.
 
 ## Glossary
 
