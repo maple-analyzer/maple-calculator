@@ -60,8 +60,7 @@ for the rest). A key given twice is an error. When every weight is 0 the target 
 0, as in the TUI. The same subcommand feeds `verify/`.
 
 Lines starting with `#` carry the settings (one `# key=value` per line, used for the plot
-title; plus `# title=...` and `# max_expected_uses=...`, the cutoff, so the plots do not
-restate it); given back as arguments they reproduce the goal, so a weight is listed whenever it
+title; plus `# title=...`); given back as arguments they reproduce the goal, so a weight is listed whenever it
 differs from its default. Then `source_key,source_ko,score,numerator,denominator`: one row per attainable
 score per distinct tier row: sources with equal tier rows are written once, under the first
 one's `source_key` and with their names joined by ` / ` in `source_ko`
@@ -87,6 +86,11 @@ first, so a figure needs no TUI.
 - Colours come only from `plot/mocha.py`, the Catppuccin Mocha palette stored once
   (palette dict + a function that applies it to matplotlib's rcParams). No colour literal
   anywhere else.
+- Each source has a fixed colour (`SOURCE_COLOURS` in `plot/mocha.py`, user decision
+  2026-12-08): 타오르는 = red, 검은 = blue, 심연의 = green. Colours matched to the item icons
+  were tried and rejected. A source without an
+  entry takes the next colour of the cycle. Both figures use it, so a source keeps its
+  colour when another one is not drawn.
 
 ### Uses for the entered target (`plot/uses.py`, user decision 2026-12-08)
 
@@ -100,9 +104,17 @@ be 90% sure".
 - x: uses `n`. y: chance of having reached the target within `n` uses, in percent, linear.
 - A step line per exported curve, `p` taken at the entered target. A source whose target is
   past the cutoff has no row there and is left out.
-- Dotted guides at 50%, 90% and 99%; each source's `n` for those three in the legend
-  (smallest `n` with `1 - (1 - p)^n >= q`).
-- The x axis ends where the slowest drawn source has less than `1 / max_expected_uses`
-  (0.01%) chance left of still not being done: the same number as the cutoff, here applied
-  to the tail.
+- The legend holds only each source's expected uses (user decision 2026-12-08: anything
+  more made it crowded).
+- Dotted guides at 90% and 99%. Where a line crosses one there is a dot with the number of
+  uses written beside it in the line's colour (smallest `n` with `1 - (1 - p)^n >= q`).
+  No vertical guides and no extra x ticks: the numbers of different sources fall too close
+  together on the axis.
+- The x axis ends at the uses 검은 환생의 불꽃 (`REFERENCE_SOURCE = "black"`, the flame players
+  actually plan around) needs for 99% (user decision 2026-12-08; cutting at a 0.01% tail left
+  the right half of the figure flat). If it is not drawn, the slowest drawn source's 99% is
+  used instead.
+- A source that has not reached 99% by then (타오르는 환생의 불꽃) gets a dot at the right
+  edge, a dotted guide at that height and a y tick with the chance (`84.4%`), all in its colour.
+  The tick is left out when it would sit on another tick.
 - Works for a target of 0 too (a weapon aimed at by tier only), where the other figure is flat.

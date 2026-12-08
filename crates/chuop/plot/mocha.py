@@ -47,6 +47,17 @@ SERIES: tuple[str, ...] = (
     "pink",
 )
 
+# Line colour per source key (user decision 2026-12-08), so a source keeps its colour when
+# another one is not drawn.
+SOURCE_COLOURS: dict[str, str] = {"burning": "red", "black": "blue", "abyss": "green"}
+
+
+def source_colour(key: str) -> str | None:
+    """The colour a source is drawn in; None leaves it to the cycle."""
+    name = SOURCE_COLOURS.get(key)
+    return PALETTE[name] if name else None
+
+
 # Fonts tried in order; the first one installed is used (Hangul needs a CJK font).
 FONTS: tuple[str, ...] = (
     "Noto Sans CJK KR",

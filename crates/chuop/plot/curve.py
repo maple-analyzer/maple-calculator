@@ -27,8 +27,9 @@ MIN_USES_DRAWN = 100
 Curves = dict[str, list[tuple[float, Fraction]]]
 
 
-def read_curve(path: Path) -> tuple[dict[str, str], Curves]:
-    """Settings from the `# key=value` lines, and per source name the (score, expected uses) points."""
+def read_curve(path: Path) -> tuple[dict[str, str], Curves, dict[str, str | None]]:
+    """Settings from the `# key=value` lines; per source name the (score, expected uses) points and
+    the colour it is drawn in (None: the next one of the cycle)."""
     settings: dict[str, str] = {}
     rows: list[str] = []
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -38,10 +39,12 @@ def read_curve(path: Path) -> tuple[dict[str, str], Curves]:
         elif line.strip():
             rows.append(line)
     curves: Curves = {}
+    colours: dict[str, str | None] = {}
     for row in csv.DictReader(rows):
         uses = Fraction(int(row["denominator"]), int(row["numerator"]))
         curves.setdefault(row["source_ko"], []).append((float(row["score"]), uses))
-    return settings, curves
+        colours[row["source_ko"]] = mocha.source_colour(row["source_key"])
+    return settings, curves, colours
 
 
 def uses_at(points: list[tuple[float, Fraction]], target: float) -> Fraction | None:
@@ -49,7 +52,7 @@ def uses_at(points: list[tuple[float, Fraction]], target: float) -> Fraction | N
     return next((uses for score, uses in points if score >= target), None)
 
 
-def draw(settings: dict[str, str], curves: Curves, png: Path) -> None:
+def draw(settings: dict[str, str], curves: Curves, colours: dict[str, str | None], png: Path) -> None:
     mocha.apply()
     fig, ax = plt.subplots(figsize=(10, 6), dpi=150)
     target = float(settings.get("target", "0"))
@@ -57,7 +60,7 @@ def draw(settings: dict[str, str], curves: Curves, png: Path) -> None:
         at_target = uses_at(points, target)
         label = name if target <= 0 or at_target is None else f"{name}: {math.ceil(at_target):,}"
         # P[score >= x] is constant between attainable scores, so the curve is a staircase.
-        (line,) = ax.step(*zip(*points), where="pre", linewidth=1.8, label=label)
+        (line,) = ax.step(*zip(*points), where="pre", linewidth=1.8, label=label, color=colours[name])
         if target > 0 and at_target is not None:
             ax.plot(target, at_target, "o", color=line.get_color(), markersize=5)
     if target > 0:
@@ -80,8 +83,8 @@ def draw(settings: dict[str, str], curves: Curves, png: Path) -> None:
 def main() -> None:
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_CSV
     png = Path(sys.argv[2]) if len(sys.argv) > 2 else source.with_suffix(".png")
-    settings, curves = read_curve(source)
-    draw(settings, curves, png)
+    settings, curves, colours = read_curve(source)
+    draw(settings, curves, colours, png)
     print(png)
 
 
