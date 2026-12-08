@@ -1,25 +1,28 @@
-//! Catppuccin Mocha palette, foreground colours only, and the one helper that paints text.
+//! The Catppuccin Mocha colours the terminal uses, foreground only, and the one helper that
+//! paints text. The palette itself is `theme/mocha.css`.
 //!
 //! Nothing sets a background or reverse video.
 
 use crossterm::style::{Color, Stylize};
 
-const fn rgb(hex: u32) -> Color {
-    Color::Rgb { r: (hex >> 16) as u8, g: (hex >> 8) as u8, b: hex as u8 }
+/// A palette colour (`theme/mocha.css`, through `maple-theme`) as the terminal takes it.
+const fn rgb(colour: maple_theme::Colour) -> Color {
+    let (r, g, b) = colour.rgb();
+    Color::Rgb { r, g, b }
 }
 
-pub const ROSEWATER: Color = rgb(0xf5e0dc);
-pub const MAUVE: Color = rgb(0xcba6f7);
-pub const RED: Color = rgb(0xf38ba8);
-pub const PEACH: Color = rgb(0xfab387);
-pub const YELLOW: Color = rgb(0xf9e2af);
-pub const GREEN: Color = rgb(0xa6e3a1);
-pub const SKY: Color = rgb(0x89dceb);
-pub const LAVENDER: Color = rgb(0xb4befe);
-pub const TEXT: Color = rgb(0xcdd6f4);
-pub const SUBTEXT0: Color = rgb(0xa6adc8);
-pub const OVERLAY1: Color = rgb(0x7f849c);
-pub const OVERLAY0: Color = rgb(0x6c7086);
+pub const ROSEWATER: Color = rgb(maple_theme::ROSEWATER);
+pub const MAUVE: Color = rgb(maple_theme::MAUVE);
+pub const RED: Color = rgb(maple_theme::RED);
+pub const PEACH: Color = rgb(maple_theme::PEACH);
+pub const YELLOW: Color = rgb(maple_theme::YELLOW);
+pub const GREEN: Color = rgb(maple_theme::GREEN);
+pub const SKY: Color = rgb(maple_theme::SKY);
+pub const LAVENDER: Color = rgb(maple_theme::LAVENDER);
+pub const TEXT: Color = rgb(maple_theme::TEXT);
+pub const SUBTEXT0: Color = rgb(maple_theme::SUBTEXT0);
+pub const OVERLAY1: Color = rgb(maple_theme::OVERLAY1);
+pub const OVERLAY0: Color = rgb(maple_theme::OVERLAY0);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {

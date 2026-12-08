@@ -1,6 +1,6 @@
-/* Catppuccin Mocha (theme/mocha.css), accent Blue. Colour roles match
-   crates/maple-tui/src/theme.rs, so the same thing looks the same in the terminal and on the
-   page. */
+/* Catppuccin Mocha (theme/mocha.css, which the terminal and the figures read as well), accent
+   Blue. The colour roles below match crates/maple-tui/src/theme.rs, so the same thing looks
+   the same in the terminal and on the page. */
 @import "../../theme/mocha.css";
 
 :root {

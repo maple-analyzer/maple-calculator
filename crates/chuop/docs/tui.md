@@ -61,8 +61,8 @@ TUI saves it. Both therefore show the same figure. They replace the matplotlib f
 `plot/` (removed 2026-12-08); `tests/reference.rs` holds numbers recorded from those.
 
 - Words come from `view`, number text from `format`; `chart.rs` places and colours them.
-- Colours come only from the `mocha` module in `chart.rs` (Catppuccin Mocha; to be read
-  from `theme/mocha.css` like the rest of the project). Each source
+- Colours come only from the `mocha` module in `chart.rs`, which takes them from
+  `theme/mocha.css` through `crates/maple-theme`, like the rest of the project. Each source
   has a fixed colour (`SOURCE_COLOURS`, user decision 2026-12-08): 타오르는 = red, 검은 = blue,
   심연의 = green. Colours matched to the item icons were tried and rejected. A source without
   an entry takes one of `OTHER_COLOURS` by its position. Both figures use it, so a source

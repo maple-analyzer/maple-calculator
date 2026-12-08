@@ -10,23 +10,24 @@ use crate::format;
 use crate::report::{Chance, Line, Report};
 use crate::view;
 
-/// Catppuccin Mocha. Every colour in a figure comes from here.
+/// Catppuccin Mocha as SVG writes it. Every colour in a figure comes from here, and so from
+/// `theme/mocha.css`.
 mod mocha {
-    pub const RED: &str = "#f38ba8";
-    pub const PEACH: &str = "#fab387";
-    pub const YELLOW: &str = "#f9e2af";
-    pub const GREEN: &str = "#a6e3a1";
-    pub const TEAL: &str = "#94e2d5";
-    pub const BLUE: &str = "#89b4fa";
-    pub const MAUVE: &str = "#cba6f7";
-    pub const PINK: &str = "#f5c2e7";
-    pub const TEXT: &str = "#cdd6f4";
-    pub const SUBTEXT1: &str = "#bac2de";
-    pub const SUBTEXT0: &str = "#a6adc8";
-    pub const OVERLAY0: &str = "#6c7086";
-    pub const SURFACE2: &str = "#585b70";
-    pub const SURFACE0: &str = "#313244";
-    pub const BASE: &str = "#1e1e2e";
+    pub const RED: &str = maple_theme::RED.hex;
+    pub const PEACH: &str = maple_theme::PEACH.hex;
+    pub const YELLOW: &str = maple_theme::YELLOW.hex;
+    pub const GREEN: &str = maple_theme::GREEN.hex;
+    pub const TEAL: &str = maple_theme::TEAL.hex;
+    pub const BLUE: &str = maple_theme::BLUE.hex;
+    pub const MAUVE: &str = maple_theme::MAUVE.hex;
+    pub const PINK: &str = maple_theme::PINK.hex;
+    pub const TEXT: &str = maple_theme::TEXT.hex;
+    pub const SUBTEXT1: &str = maple_theme::SUBTEXT1.hex;
+    pub const SUBTEXT0: &str = maple_theme::SUBTEXT0.hex;
+    pub const OVERLAY0: &str = maple_theme::OVERLAY0.hex;
+    pub const SURFACE2: &str = maple_theme::SURFACE2.hex;
+    pub const SURFACE0: &str = maple_theme::SURFACE0.hex;
+    pub const BASE: &str = maple_theme::BASE.hex;
 }
 
 /// Line colour per source key (user decision 2026-12-08), so a source keeps its colour when

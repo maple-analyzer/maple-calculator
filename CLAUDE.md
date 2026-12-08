@@ -3,6 +3,7 @@
 MapleStory calculators in one Cargo workspace: `crates/chuop` (추가옵션), `crates/jh`
 (주문의 흔적), `crates/ability` (어빌리티). Those crates only compute. `apps/<name>-tui` is each
 one's terminal program, built on the shared `crates/maple-tui` (colours, tables, prompts).
+The palette is written once, in `theme/mocha.css`; Rust reads it through `crates/maple-theme`.
 `web/` is the website (Vite + TypeScript, no framework), which calls the same crates through
 `crates/maple-wasm`.
 The plan towards a website is [roadmap.md](roadmap.md). Each crate's own `CLAUDE.md` and `docs/`

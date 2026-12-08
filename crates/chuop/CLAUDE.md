@@ -33,7 +33,7 @@ User-facing Korean (README, TUI, release notes) is written in 해요체.
 - This crate only computes. The TUI is `apps/chuop-tui`, on the shared `crates/maple-tui`
   (keys, colours, prompts, tables); change shared behaviour there, once.
 - Figures are SVG text built in `src/chart.rs`; their colours come only from its `mocha`
-  module.
+  module, which takes them from `theme/mocha.css` through `crates/maple-theme`.
 
 ## Glossary
 

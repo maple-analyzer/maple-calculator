@@ -5,4 +5,5 @@ edition.workspace = true
 
 [dependencies]
 crossterm.workspace = true
+maple-theme = { version = "0.1.0", path = "../maple-theme" }
 unicode-width.workspace = true
