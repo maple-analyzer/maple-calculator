@@ -24,6 +24,24 @@ fn chart() -> &'static Chart {
     CHART.get_or_init(guide::option_chart)
 }
 
+/// The currencies whose rate a goal rolled with `reset_type` asks (`guide::rate_currencies`),
+/// read from the data tables once per reset type.
+fn rate_currencies(reset_type: &'static str) -> &'static [(&'static str, f64)] {
+    type Rates = Vec<(&'static str, f64)>;
+    static RATES: OnceLock<Vec<(&'static str, Rates)>> = OnceLock::new();
+    let rates = RATES.get_or_init(|| {
+        let mut rates: Vec<(&'static str, Rates)> = Vec::new();
+        for reset_type in (0..=chart().line_grade.len()).map(per_target_reset_type) {
+            if !rates.iter().any(|(known, _)| *known == reset_type) {
+                rates.push((reset_type, guide::rate_currencies(reset_type)));
+            }
+        }
+        rates
+    });
+    let (_, found) = rates.iter().find(|(known, _)| *known == reset_type).expect("a per-target reset type");
+    found
+}
+
 /// One target slot of the goal, as far as the answers go.
 #[derive(Clone, Copy, Default)]
 struct Slot {
@@ -107,7 +125,6 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
                 values.iter().map(|&value| Choice::new(view::floor_text(value), value.to_string()).toned(wanted)),
             )
             .narrow()
-            .spaced_when(index > 0)
             .asked_when(values.len() > 1),
         );
         fields.push(Field::pick(
@@ -131,10 +148,10 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
     // reset type follows from the grades. Every rate some reset type needs is shown, so the
     // form keeps its shape; those the goal's reset type does not need are not asked.
     let top = slots.iter().filter(|slot| slot.grade == Some(TARGET_GRADES[0])).count();
-    let needed = guide::rate_currencies(per_target_reset_type(top));
+    let needed = rate_currencies(per_target_reset_type(top));
     let mut rates: Vec<(&'static str, f64)> = Vec::new();
     for reset_type in (0..=slots.len()).map(per_target_reset_type) {
-        for rate in guide::rate_currencies(reset_type) {
+        for &rate in rate_currencies(reset_type) {
             if !rates.iter().any(|(currency, _)| *currency == rate.0) {
                 rates.push(rate);
             }
@@ -157,8 +174,6 @@ pub struct AbilityTarget {
     pub name: String,
     /// The grade's key ("legendary"), which the page colours by.
     pub grade: String,
-    /// The name with the grade's name: what the line questions show.
-    pub label: String,
     /// What the goal box shows, cell by cell (`view::target_cells`), so the targets line up.
     pub cells: Vec<String>,
 }
@@ -310,7 +325,7 @@ impl AbilityGuide {
         let event = get("event") == Some("true");
         let goal = Goal { floors, targets, grades, event, rates: Vec::new() }.ordered(chart);
         let mut rates = Vec::new();
-        for (currency, default) in guide::rate_currencies(goal.reset_type()) {
+        for &(currency, default) in rate_currencies(goal.reset_type()) {
             let rate = match get(&format!("rate_{currency}")) {
                 Some(text) => text
                     .parse::<usize>()
@@ -331,7 +346,6 @@ impl AbilityGuide {
             .map(|target| AbilityTarget {
                 name: self.session.names[target].clone(),
                 grade: goal.grades[target].to_string(),
-                label: self.target_label(target),
                 cells: view::target_cells(chart(), goal.targets[target], goal.grades[target], goal.floors[target])
                     .to_vec(),
             })

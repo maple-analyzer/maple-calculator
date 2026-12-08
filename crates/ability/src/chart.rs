@@ -54,13 +54,13 @@ fn option_values(keys: &[String], grades: &[String], option: &[Vec<f64>]) -> Vec
                 .zip(weights)
                 .map(|(grade, weight)| {
                     let mut merged: BTreeMap<i64, f64> = BTreeMap::new();
-                    for row in tiers.iter().filter(|r| !field(r, grade).trim().is_empty()) {
+                    let filled: Vec<_> = tiers.iter().filter(|r| !field(r, grade).trim().is_empty()).collect();
+                    for row in &filled {
                         let value = field(row, grade).trim().parse().expect("an integer value");
                         *merged.entry(value).or_default() += number(row, "probability");
                     }
-                    let filled = tiers.iter().filter(|r| !field(r, grade).trim().is_empty()).count();
                     assert!(
-                        (filled > 0) == (*weight > 0.0) && (filled == 0 || filled == tiers.len()),
+                        filled.is_empty() == (*weight == 0.0) && (filled.is_empty() || filled.len() == tiers.len()),
                         "option_value.csv: {key} at {grade} does not match the option chart"
                     );
                     if let (Some(low), Some(under)) = (merged.keys().next(), below) {
@@ -152,6 +152,11 @@ impl Chart {
 
     pub fn lines(&self) -> Vec<usize> {
         self.line_grade.keys().copied().collect()
+    }
+
+    /// Per grade, the option mass left once the `excluded` options cannot be drawn.
+    pub fn remaining(&self, excluded: &[usize]) -> Vec<f64> {
+        (0..self.grades.len()).map(|g| 1.0 - excluded.iter().map(|&e| self.option[e][g]).sum::<f64>()).collect()
     }
 
     pub fn grade_index(&self, grade: &str) -> usize {

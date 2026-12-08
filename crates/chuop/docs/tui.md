@@ -153,7 +153,7 @@ by default (`out=` names another path), written by
 (`key=value` arguments, parsed by hand; a weight left out takes its `DEFAULT_WEIGHTS`
 value, so `all_stat` is 10 unless given and `all_stat=0` turns it off, and likewise `str`, `attack`, `damage`; `demon_avenger=1`, `attack_tier=6`, `hp_tier=5`
 for the rest). A key given twice is an error. When every weight is 0 the target is taken as
-0, as in the TUI. The website hands its answers to the same parser.
+0, as in the TUI. The website builds the same goal from its form's answers.
 
 Lines starting with `#` carry the settings (one `# key=value` per line); given back as
 arguments they reproduce the goal, so a weight is listed whenever it

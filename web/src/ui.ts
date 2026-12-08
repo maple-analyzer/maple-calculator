@@ -286,13 +286,13 @@ const forms = new WeakMap<HTMLElement, Form>();
 
 function row(field: Question, set: (value: string) => void): Row {
   if (!isQuestion(field)) {
-    const node = field.kind === "note" ? el("p", "note", [field.label]) : el("h2", "", [field.label]);
+    const node = field.kind === "note" ? note(field.label) : el("h2", "", [field.label]);
     return { node, controls: [], show: () => {} };
   }
 
   const id = `field-${field.key}`;
-  const marks = { half: field.half, narrow: field.narrow, spaced: field.spaced };
-  const className = ["field", ...Object.keys(marks).filter((mark) => marks[mark as keyof typeof marks])].join(" ");
+  const marks = ["field", field.half && "half", field.narrow && "narrow", field.spaced && "spaced"];
+  const className = marks.filter(Boolean).join(" ");
   const framed = (tag: "span" | "label", control: HTMLElement) =>
     el("div", className, [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
 

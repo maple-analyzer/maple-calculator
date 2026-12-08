@@ -81,7 +81,7 @@ pub fn grade_or_above(chart: &Chart, grades: &[&str]) -> Accept {
     let rows: Vec<Vec<f64>> = grades
         .iter()
         .map(|want| {
-            let from = chart.grades.iter().position(|g| g == want).expect("a grade of the chart");
+            let from = chart.grade_index(want);
             (0..chart.grades.len()).map(|g| if g >= from { 1.0 } else { 0.0 }).collect()
         })
         .collect();
@@ -139,7 +139,7 @@ pub fn roll_repeats(
     let [line] = free[..] else { panic!("one free line, got {free:?}") };
     let n_grade = chart.grades.len();
     let grade = &chart.line_grade[&line];
-    let den: Vec<f64> = (0..n_grade).map(|g| 1.0 - excluded.iter().map(|&e| chart.option[e][g]).sum::<f64>()).collect();
+    let den = chart.remaining(&excluded);
     // P(the line shows option `o` at grade `g`), squared
     let cell = |o: usize, g: usize| if den[g] > 0.0 { (grade[g] * chart.option[o][g] / den[g]).powi(2) } else { 0.0 };
     let mut none = 0.0;
@@ -176,9 +176,7 @@ impl Walk<'_> {
         };
         let n_grade = chart.grades.len();
         let grade = &chart.line_grade[&line];
-        // what is left to draw from at each grade once the excluded options are gone
-        let den: Vec<f64> =
-            (0..n_grade).map(|g| 1.0 - excluded.iter().map(|&e| chart.option[e][g]).sum::<f64>()).collect();
+        let den = chart.remaining(excluded);
         for (o, weights) in chart.option.iter().enumerate() {
             if excluded.contains(&o) {
                 continue;

@@ -793,7 +793,7 @@ def main() -> None:
     # one never makes the goal cheaper
     lowest_gap, dearer = 0.0, True
     for grades, keys in product(PER_TARGET, COMBOS):
-        chart = load_chart(ABILITY_GRADE, per_target_reset_type(sum(g == TARGET_GRADES[0] for g in grades)))
+        chart = real[per_target_reset_type(sum(g == TARGET_GRADES[0] for g in grades))]
         prices = price_table(chart, event=True)
         targets = tuple(chart.index_of(keys))
         accept = st.grade_or_above(chart, grades)

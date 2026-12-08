@@ -165,7 +165,7 @@ class Problem:
     # non-terminal state -> (locks ∪ hits, P)
     shown: dict[State, list[tuple[State, float]]]
     # A2: state rerolling `REROLL_FREE_LINES` lines -> per entry of `shown[s]`,
-    # P(two resets show that outcome on the same board); empty with `reroll=False`
+    # P(two resets show that outcome on the same board)
     repeat: dict[State, np.ndarray]
 
     def terminal(self, s: State) -> bool:
@@ -202,11 +202,9 @@ def build(
     accept: Accept,
     targets: tuple[int, ...],
     lockable_lines: tuple[int, ...] | None = None,
-    reroll: bool = True,
     floors: Floors | None = None,
 ) -> Problem:
-    """Every state and its one-reset outcomes; `reroll=False` leaves A2 out, `floors`
-    asks each target for a lowest value."""
+    """Every state and its one-reset outcomes; `floors` asks each target for a lowest value."""
     if len(set(targets)) != len(targets):
         raise ValueError(f"duplicate targets: {targets}")
     if len(targets) > len(chart.lines):
@@ -229,7 +227,7 @@ def build(
         if len(s) < len(targets):
             hits = roll_outcomes(chart, counts, targets, s)
             shown[s] = [(s | h, p) for h, p in hits.items()]
-            if reroll and len(chart.lines) - len(s) == REROLL_FREE_LINES:
+            if len(chart.lines) - len(s) == REROLL_FREE_LINES:
                 again = roll_repeats(chart, accept, targets, floors, s)
                 repeat[s] = np.array([again.get(h, 0.0) for h in hits])
     return Problem(

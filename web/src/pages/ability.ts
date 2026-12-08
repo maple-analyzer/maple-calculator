@@ -2,7 +2,7 @@
 // what to do when a target shows, and the lock choices for an outcome typed in. Every word and
 // number comes from wasm (crates/maple-wasm/src/ability_page.rs).
 
-import { AbilityGuide, ability_fields, type AbilityTarget } from "../wasm/maple_wasm.js";
+import { AbilityGuide, ability_fields } from "../wasm/maple_wasm.js";
 import {
   type Answers,
   type Hold,
@@ -20,6 +20,9 @@ import {
   questions,
   showResult,
 } from "../ui.ts";
+
+/** One target of the goal, as the page keeps it. */
+type Target = { name: string; grade: string; cells: string[] };
 
 /** Locks or shown targets by line: line -> target position. */
 type Board = Map<number, number>;
@@ -86,7 +89,7 @@ export function abilityPage(host: HTMLElement, answers: Answers): () => void {
     drawBoard();
   };
 
-  const targetCell = (targets: AbilityTarget[], target: number) =>
+  const targetCell = (targets: Target[], target: number) =>
     el("td", `${targets[target].grade} wrap`, [targets[target].name]);
 
   const drawBoard = (): void => {
@@ -97,7 +100,12 @@ export function abilityPage(host: HTMLElement, answers: Answers): () => void {
   };
 
   const drawSession = (session: AbilityGuide, hold: Hold) => {
-    const targets = session.targets();
+    // Copied out once: each read of a wasm field copies it again.
+    const targets: Target[] = session.targets().map((target) => {
+      const { name, grade, cells } = target;
+      target.free();
+      return { name, grade, cells };
+    });
     const lines = [...session.lines()];
     const state = boardText(locks);
 
