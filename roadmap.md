@@ -85,13 +85,13 @@
 - 최대 HP는 단계 대신 수치(예: 4,900 이상)로 보여줘요. 레벨별 수치는 `values.csv`에 넣었어요.
 - 글꼴은 Pretendard예요. 파일을 싣지 않고 jsDelivr의 웹 폰트 링크로 불러와요.
 
-### 6. 배포
+### 6. 배포 — 진행 중이에요
 
-- GitHub에 `maple-calculator`를 만들고 올려요.
-- Pages 배포 workflow를 추가해요.
-  - GitHub 쪽 빌드 서버에 wasm 타깃과 `wasm-bindgen`을 설치해야 해요. 연구실 서버에는 아무것도 설치하지 않아요.
-- 기존 저장소 세 개는 지우지 않고 보관(archive)해요. 예전 다운로드 링크가 계속 살아 있어요.
-
-## 손이 많이 갈 것 같은 부분
-
-- 릴리스 workflow: GitHub에 올린 뒤 태그를 실제로 밀어 봐야 확인할 수 있어요.
+- 끝난 것
+  - GitHub에 [maple-analyzer/maple-calculator](https://github.com/maple-analyzer/maple-calculator)를 만들고 올렸어요.
+  - `main`에 올리면 `.github/workflows/pages.yml`이 `just web`으로 빌드해서 Pages에 배포해요.
+  - 사이트 주소는 <https://maple-analyzer.github.io/maple-calculator/>예요.
+  - wasm 타깃과 `wasm-bindgen`은 GitHub 빌드 서버에만 설치해요. 버전은 `Cargo.lock`에서 읽어요.
+- 남은 것
+  - 릴리스 workflow: 태그를 실제로 밀어서 확인해요.
+  - 기존 저장소 세 개: README에 옮긴 곳을 적고 보관(archive)해요. 지우지 않아서 예전 다운로드 링크는 계속 살아 있어요.
