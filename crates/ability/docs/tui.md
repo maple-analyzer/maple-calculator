@@ -81,7 +81,7 @@ Regenerate it after changing the strategy, the CSVs or the mirrored config. Valu
 A2 the way the Python strategy does: every lock state entered on an empty board
 ([strategy.md](strategy.md#the-identical-result-reroll-a2)).
 
-Release, as in jh: pushing a `v*` tag runs `.github/workflows/release.yml`, which tests and
+Release, as in jh: pushing an `ability-v*` tag runs the root `.github/workflows/release.yml`, which tests and
 builds on Windows and macOS (Apple Silicon) and attaches
 `ability-guide-windows.exe` and `ability-guide-macos` to a draft GitHub
 release; notes are written and published by hand.

@@ -19,7 +19,7 @@ from verify.game import MAX_EXPECTED_USES, SCALE, Case, Source, parse_case, sour
 from verify.monte_carlo import simulate
 
 ROOT = Path(__file__).resolve().parent.parent
-BINARY = ROOT / "target" / "release" / "chuop"
+BINARY = ROOT.parent.parent / "target" / "release" / "chuop"  # the workspace builds into one target/
 RESULTS = ROOT / "verify" / "results.md"
 N_USES = 4_000_000
 SEED = 20261207

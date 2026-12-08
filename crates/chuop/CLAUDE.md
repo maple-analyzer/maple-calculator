@@ -18,7 +18,7 @@ just verify   # brute force + Monte Carlo -> verify/results.md (~40 s)
 just format   # ruff, rustfmt, clippy
 ```
 
-Release: push a `v*` tag; `.github/workflows/release.yml` builds `chuop-windows.exe` and
+Release: push a `chuop-v*` tag; the root `.github/workflows/release.yml` builds `chuop-windows.exe` and
 `chuop-macos` into a draft release, and the notes are written and published by hand.
 User-facing Korean (README, TUI, release notes) is written in 해요체.
 
@@ -32,7 +32,7 @@ User-facing Korean (README, TUI, release notes) is written in 해요체.
 - **Never hardcode game numbers.** They come from `data/*.csv`.
 - **Integers until the last division** ([model.md](docs/model.md#exact-integer-arithmetic)).
 - Key on `option_key`, never on `option_ko`.
-- The TUI follows `../jh` and `../maple-ability-expectation` (keys, colours, file layout);
+- The TUI follows `../jh` and `../ability` (keys, colours, file layout);
   `theme.rs`, `table.rs` and most of `prompt.rs` are copies of jh's.
 - Figure colours come only from `plot/mocha.py`.
 

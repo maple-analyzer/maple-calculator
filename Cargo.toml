@@ -4,6 +4,15 @@
 resolver = "3"
 members = ["crates/*"]
 
+# Shared by every member (`edition.workspace = true`, `crossterm.workspace = true`), so a
+# version is bumped in one place.
+[workspace.package]
+edition = "2024"
+
+[workspace.dependencies]
+crossterm = "0.29.0"
+unicode-width = "0.2.3"
+
 # Small single-file binaries: each program is a few hundred KB of logic.
 [profile.release]
 lto = true

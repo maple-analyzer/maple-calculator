@@ -1,8 +1,8 @@
 [package]
 name = "chuop"
 version = "0.1.0"
-edition = "2024"
+edition.workspace = true
 
 [dependencies]
-crossterm = "0.29"
-unicode-width = "0.2"
+crossterm.workspace = true
+unicode-width.workspace = true

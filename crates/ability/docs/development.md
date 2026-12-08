@@ -19,8 +19,8 @@ just verify-sim  # the same, simulated on the GPU with JAX (minutes)
 
 Python always runs through `uv run python`; the environment is managed with `uv`. The lock
 guide builds with `cargo`; its only dependencies are `crossterm` and `unicode-width`.
-Pushing a tag `v*` builds the Windows and macOS (Apple Silicon) binaries into a draft
-release (`.github/workflows/release.yml`).
+Pushing a tag `ability-v*` builds the Windows and macOS (Apple Silicon) binaries into a draft
+release (the root `.github/workflows/release.yml`).
 
 To add a row to the README's 옵션 조합 table, add a line to
 [option-selection.md § Combinations](option-selection.md#combinations) and run `just main`.

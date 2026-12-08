@@ -10,11 +10,10 @@
 - 릴리스는 프로그램별로 따로 내요. 태그는 `jh-v0.1.3`처럼 이름을 앞에 붙여요.
 - 웹사이트는 GitHub Pages에 올리고, 테마는 Catppuccin Mocha, 강조색은 Blue예요.
 - 설치와 의존성 추가는 Claude가 명령을 제안하고, 직접 실행해요.
-
-## 아직 정해야 하는 것
-
-- 웹 화면: Vite + TypeScript (프레임워크 없이, 추천) vs node 없이 순수 JS
-- Python 설정: 루트 `pyproject.toml` 하나로 합치기 (추천) vs 프로그램별로 두기
+- 웹 화면은 Vite + TypeScript로 만들어요. React 같은 프레임워크는 쓰지 않아요.
+- 개발 서버는 `127.0.0.1`에서 검증할 때만 잠깐 켜요.
+- Python 설정은 루트 `pyproject.toml` 하나로 합쳐요. JAX(CUDA)는 필요할 때만 설치되는 그룹으로 빼요.
+- 새 `Cargo.toml`은 손으로 쓰지 않고 `cargo new`, `cargo add` 명령으로 만들어요.
 
 ## 단계
 
@@ -24,12 +23,15 @@
 - Cargo workspace로 묶었어요. `Cargo.lock`, `rustfmt.toml`, 릴리스 설정은 루트에 하나만 있어요.
 - 데모 GIF는 `docs/demo/`에 모았고, `just demo-gif <이름>`으로 다시 찍어요.
 
-### 1. 공용 파일 정리
+### 1. 공용 파일 정리 — Python만 남았어요
 
-- `Cargo.toml`: 버전, 의존성 버전을 루트에 모아요. 프로그램별 파일은 몇 줄만 남아요.
-- `pyproject.toml`, `uv.lock`, `.venv`, `ruff.toml`: 루트에 하나만 둬요.
-- `justfile`, `CLAUDE.md`, `README.md`: 루트에서 전체를 안내해요.
-- 릴리스 workflow: 루트에 하나만 두고, 태그 이름을 보고 해당 프로그램만 빌드해요.
+- 끝난 것
+  - `Cargo.toml`: edition과 의존성 버전을 루트에 모았어요.
+  - `ruff.toml`, 릴리스 workflow, `README.md`, `CLAUDE.md`: 루트에 하나씩 있어요.
+  - `justfile`: 루트에서 `just jh tui`처럼 계산기별 명령을 부를 수 있어요.
+- 남은 것
+  - `pyproject.toml`, `uv.lock`, `.venv`를 루트에 하나로 합쳐요. `uv` 명령을 실행해 주셔야 해요.
+  - 어빌리티 Python 코드를 루트 `ruff.toml`에 맞춰 다시 정리해요. (20건, 18개 파일)
 
 ### 2. 계산과 화면 나누기
 
@@ -62,6 +64,5 @@
 
 ## 손이 많이 갈 것 같은 부분
 
-- 어빌리티 `prompt.rs`: 다른 둘과 함수 모양이 달라서, 합칠 때 맞춰야 해요.
-- 어빌리티 계산 시간: 브라우저에서 화면이 멈추지 않게 따로 돌려야 할 수 있어요. 3단계에서 재 봐요.
-- Python 합치기: 어빌리티 검증용 JAX(CUDA)가 4GB라서, 필요할 때만 설치되는 그룹으로 빼야 해요.
+- 어빌리티 계산 시간: 브라우저에서는 조금 느려질 수 있어요. 3단계에서 재 보고, 느릴 때만 따로 돌려요.
+- 릴리스 workflow: GitHub에 올린 뒤 태그를 실제로 밀어 봐야 확인할 수 있어요.

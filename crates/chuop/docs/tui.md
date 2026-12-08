@@ -1,6 +1,6 @@
 # TUI, export and plot
 
-## Follow `../jh` and `../maple-ability-expectation`
+## Follow `../jh` and `../ability`
 
 - crossterm only, drawn by hand: `prompt.rs`, `theme.rs` (Catppuccin Mocha), `table.rs`
   (`unicode-width`), `main.rs` (panic hook restores the terminal). No ratatui.
