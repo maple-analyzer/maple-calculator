@@ -30,6 +30,8 @@ Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tu
 - Compute crates never touch the terminal; apps may read them, never the reverse.
 - A TUI behaviour shared by the calculators is changed in `crates/maple-tui`, never copied
   into an app.
+- How a number is written (rounding, 억/만, percent) lives in each crate's `format` module, so
+  the TUI and the website show the same text. Apps add colour and layout only.
 - Shared settings live once at the root (`Cargo.toml` versions, `Cargo.lock`,
   `rustfmt.toml`, `ruff.toml`, release workflow). Do not add per-crate copies.
 

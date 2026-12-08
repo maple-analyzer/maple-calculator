@@ -10,8 +10,8 @@ The terminal code is not in this crate: the screens are `apps/chuop-tui` (`main.
 - Same keys (j/k/arrows move, Enter/l answer, h/Left/Esc back, Ctrl+C quits), same colour
   roles (`LABEL`, `VALUE`, `EMPHASIS`, `NOTE`), same form flow as `jh/src/tui.rs`: ask the
   steps once, show the result, then 입력값 수정 / 처음부터 다시 입력 / 종료.
-- The form flow itself (`run_form`, `edit_form`) is still a copy of jh's in each app; sharing
-  it is the next step of [roadmap.md](../../../roadmap.md).
+- The form flow is `maple_tui::form`, shared with jh: the app gives its steps and its result
+  screen (plus the CSV menu item).
 - Compute side (`data`, `config`, `model`, `report`) never touches the terminal; the
   display side may read it, never the reverse.
 

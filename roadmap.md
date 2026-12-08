@@ -23,25 +23,21 @@
 - Cargo workspace로 묶었어요. `Cargo.lock`, `rustfmt.toml`, 릴리스 설정은 루트에 하나만 있어요.
 - 데모 GIF는 `docs/demo/`에 모았고, `just demo-gif <이름>`으로 다시 찍어요.
 
-### 1. 공용 파일 정리 — 거의 끝났어요
+### 1. 공용 파일 정리 — 끝났어요
 
-- 끝난 것
-  - `Cargo.toml`: edition과 의존성 버전을 루트에 모았어요.
-  - `ruff.toml`, 릴리스 workflow, `README.md`, `CLAUDE.md`: 루트에 하나씩 있어요.
-  - `justfile`: 루트에서 `just jh tui`처럼 계산기별 명령을 부를 수 있어요.
-  - `pyproject.toml`, `uv.lock`, `.venv`: 루트에 하나로 합쳤어요. JAX는 `sim` 그룹이에요.
-- 남은 것
-  - 어빌리티 Python 코드를 루트 `ruff.toml`에 맞춰 다시 정리해요. (20건, 18개 파일)
+- `Cargo.toml`: edition과 의존성 버전을 루트에 모았어요.
+- `pyproject.toml`, `uv.lock`, `.venv`: 루트에 하나예요. JAX는 `sim` 그룹이에요.
+- `ruff.toml`, 릴리스 workflow, `README.md`, `CLAUDE.md`: 루트에 하나씩 있어요.
+- `justfile`: 루트에서 `just jh tui`처럼 계산기별 명령을 불러요.
 
-### 2. 계산과 화면 나누기 — 절반 왔어요
+### 2. 계산과 화면 나누기 — 끝났어요
 
-- 끝난 것
-  - 계산은 `crates/<이름>`, 화면은 `apps/<이름>-tui`로 나눴어요.
-  - `theme`, `table`, `prompt`를 `crates/maple-tui` 하나로 합쳤어요. 세 프로그램이 같이 써요.
-- 남은 것
-  - 주흔작과 추옵이 같이 쓰는 입력 흐름(질문 → 결과 → 수정)을 공용으로 올려요.
-  - 숫자 표기(억/만, 올림)를 계산 쪽으로 옮겨요. 웹과 TUI가 같은 글자를 보여주게 돼요.
-  - 추옵의 CSV 만들기와 파일 저장을 나눠요. 웹에서는 파일 대신 다운로드로 줘요.
+- 계산은 `crates/<이름>`, 화면은 `apps/<이름>-tui`로 나눴어요.
+- `crates/maple-tui`에 공용 TUI 코드가 한 벌만 있어요.
+  - `theme`, `table`, `prompt`: 세 프로그램이 같이 써요.
+  - `form`: 주흔작과 추옵의 입력 흐름(질문 → 결과 → 수정)이에요.
+- 숫자 표기(억/만, 올림)는 계산 쪽 `format`에 있어요. 웹과 TUI가 같은 글자를 보여줘요.
+- 계산 쪽은 파일도 터미널도 건드리지 않아요. 그대로 wasm으로 빌드할 수 있어요.
 
 ### 3. 웹 준비
 
@@ -58,6 +54,8 @@
 
 - matplotlib 그림 두 장을 Rust에서 SVG로 그려요.
 - 웹은 그대로 보여주고, TUI는 `.svg` 파일로 저장해요.
+- 그림은 계산 결과에서 바로 그려요. 사용자용 CSV 저장 메뉴와 `plot/`, matplotlib은 지워요.
+- CSV 내보내기는 검증(`verify/`)용 명령으로만 남겨요.
 
 ### 6. 배포
 
