@@ -25,6 +25,7 @@ from ability.config import (
     per_target_reset_type,
 )
 from ability.pricing import price_table
+
 from verify.bellman import residual
 from verify.cases import Case, all_cases
 from verify.chain import chain_value, toy_chart
@@ -108,9 +109,7 @@ def check(label: str, ok: bool, detail: str) -> None:
 def real_goals() -> None:
     start = time.monotonic()
     with ProcessPoolExecutor(WORKERS) as pool:
-        rows = [
-            r for r in pool.map(solve_goal, all_cases(), chunksize=4) if r is not None
-        ]
+        rows = [r for r in pool.map(solve_goal, all_cases(), chunksize=4) if r is not None]
     by_type: dict[str, int] = {}
     for r in rows:
         by_type[r.case.chart.reset_type] = by_type.get(r.case.chart.reset_type, 0) + 1
@@ -157,9 +156,7 @@ def toy_goals() -> None:
     chart = toy_chart(load_chart(ABILITY_GRADE, per_target_reset_type(3)), TOY_KEYS)
     price = st.scalar_prices(price_table(chart, event=True), MESO_VALUE)
     for keys, grades in TOY_GOALS:
-        problem = st.build(
-            chart, st.exact_grades(chart, grades), tuple(chart.index_of(keys))
-        )
+        problem = st.build(chart, st.exact_grades(chart, grades), tuple(chart.index_of(keys)))
         sol = st.solve(problem, price_table(chart, event=True), MESO_VALUE)
         assert sol is not None, keys
         name = "·".join(k[:6] for k in keys) + " " + "/".join(g[0] for g in grades)

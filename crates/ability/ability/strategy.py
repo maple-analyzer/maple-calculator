@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from itertools import chain, combinations, permutations
 
 import numpy as np
-
 from ability.chart import Chart, safe_div
 from ability.pricing import Prices, to_meso
 
@@ -66,9 +65,7 @@ class Boards:
     mass: np.ndarray  # (entries,)
 
 
-def roll_boards(
-    chart: Chart, accept: Accept, targets: tuple[int, ...], state: State
-) -> Boards:
+def roll_boards(chart: Chart, accept: Accept, targets: tuple[int, ...], state: State) -> Boards:
     """The joint of one reset from `state` over (board, hit set).
 
     A hit is (line, target position): a free line showing a not-yet-locked target at a grade
@@ -98,9 +95,7 @@ def roll_boards(
         for j in range(i):  # the new line cannot repeat an earlier free line's option
             shape = [1] * (i + 1)
             shape[j] = shape[i] = n_opt
-            cond = np.where(
-                np.eye(n_opt, dtype=bool).reshape(shape)[..., None], 0.0, cond
-            )
+            cond = np.where(np.eye(n_opt, dtype=bool).reshape(shape)[..., None], 0.0, cond)
         # line cond's earlier-o axes up with joint's (o, accepted) pairs
         for j in range(i):
             cond = np.expand_dims(cond, 2 * j + 1)
@@ -130,15 +125,11 @@ def roll_boards(
     hits = []
     for c in keys % n_codes:
         digits = [(c // (none + 1) ** i) % (none + 1) for i in range(len(free))]
-        hits.append(
-            frozenset((line, int(t)) for line, t in zip(free, digits) if t != none)
-        )
+        hits.append(frozenset((line, int(t)) for line, t in zip(free, digits) if t != none))
     return Boards(board.astype(int), hits, mass)
 
 
-def roll_outcomes(
-    chart: Chart, accept: Accept, targets: tuple[int, ...], state: State
-) -> dict[State, float]:
+def roll_outcomes(chart: Chart, accept: Accept, targets: tuple[int, ...], state: State) -> dict[State, float]:
     """P(the free lines show exactly these target hits) for one reset from `state`."""
     boards = roll_boards(chart, accept, targets, state)
     out: dict[State, float] = {}
@@ -191,10 +182,7 @@ class Problem:
         """The remaining targets can still be matched to distinct free lines."""
         left = [t for t in range(len(self.targets)) if t not in {t for _, t in s}]
         free = [line for line in self.chart.lines if line not in {ln for ln, _ in s}]
-        return any(
-            all(self.fits(ln, t) for ln, t in zip(lines, left))
-            for lines in permutations(free, len(left))
-        )
+        return any(all(self.fits(ln, t) for ln, t in zip(lines, left)) for lines in permutations(free, len(left)))
 
 
 def _subsets(items):
@@ -304,18 +292,12 @@ def _solve_linear(
         rhs.append(rolls * np.asarray(costs[s], dtype=float))
     solved = np.linalg.solve(step, np.array(rhs))
     width = solved.shape[1]
-    out = {
-        s: np.zeros(width)
-        for s in problem.states
-        if s in states and problem.terminal(s)
-    }
+    out = {s: np.zeros(width) for s in problem.states if s in states and problem.terminal(s)}
     out.update(zip(live, solved))
     return out
 
 
-def _lock_chain(
-    problem: Problem, policy: Policy, s: State
-) -> tuple[float, dict[State, float]]:
+def _lock_chain(problem: Problem, policy: Policy, s: State) -> tuple[float, dict[State, float]]:
     """Resets spent in `s` before the lock set changes, and P(each next lock set).
 
     docs/strategy.md#the-identical-result-reroll-a2: `s` is entered on an empty board. With
@@ -356,21 +338,13 @@ def _lock_chain(
     return float(rolls), moves
 
 
-def _costs(
-    problem: Problem, prices: Prices, meso_value: dict[str, float]
-) -> dict[State, list[float]]:
+def _costs(problem: Problem, prices: Prices, meso_value: dict[str, float]) -> dict[State, list[float]]:
     """Per state: meso-equivalent price of one reset, then the price in each currency."""
     scalar = scalar_prices(prices, meso_value)
-    return {
-        s: [scalar[len(s)], *prices[len(s)].values()]
-        for s in problem.states
-        if not problem.terminal(s)
-    }
+    return {s: [scalar[len(s)], *prices[len(s)].values()] for s in problem.states if not problem.terminal(s)}
 
 
-def evaluate(
-    problem: Problem, policy: Policy, prices: Prices, meso_value: dict[str, float]
-) -> Solution:
+def evaluate(problem: Problem, policy: Policy, prices: Prices, meso_value: dict[str, float]) -> Solution:
     """Exact expected cost of a policy over the states it reaches from `EMPTY`."""
     solved = _solve_linear(
         problem,
@@ -408,18 +382,14 @@ def evaluate_everywhere(
     problem: Problem, policy: Policy, prices: Prices, meso_value: dict[str, float]
 ) -> dict[State, float]:
     """Scalar value of every state under a policy proper everywhere, not only from `EMPTY`."""
-    solved = _solve_linear(
-        problem, policy, set(problem.states), _costs(problem, prices, meso_value)
-    )
+    solved = _solve_linear(problem, policy, set(problem.states), _costs(problem, prices, meso_value))
     return {s: float(v[0]) for s, v in solved.items()}
 
 
 RESETS = "resets"  # the reset-count column of `remaining`, beside the currencies
 
 
-def remaining(
-    problem: Problem, policy: Policy, prices: Prices
-) -> dict[State, dict[str, float]]:
+def remaining(problem: Problem, policy: Policy, prices: Prices) -> dict[State, dict[str, float]]:
     """Expected remaining spend from every state, per currency, plus `RESETS` resets.
 
     With `c` one reset's price in a state (1 for the reset count), each column solves the
@@ -427,18 +397,12 @@ def remaining(
     proper everywhere, as `solve`'s is.
     """
     columns = [*next(iter(prices.values())), RESETS]
-    step = {
-        s: np.array([*prices[len(s)].values(), 1.0])
-        for s in problem.states
-        if not problem.terminal(s)
-    }
+    step = {s: np.array([*prices[len(s)].values(), 1.0]) for s in problem.states if not problem.terminal(s)}
     mean = _solve_linear(problem, policy, set(problem.states), step)
     return {s: dict(zip(columns, map(float, v))) for s, v in mean.items()}
 
 
-def solve(
-    problem: Problem, prices: Prices, meso_value: dict[str, float]
-) -> Solution | None:
+def solve(problem: Problem, prices: Prices, meso_value: dict[str, float]) -> Solution | None:
     """The cheapest policy by policy iteration; `None` if the targets cannot all be placed."""
     if not problem.completable(EMPTY):
         return None
@@ -461,9 +425,7 @@ def solve(
 # --- Fixed-order plans (the stage tables, chained) ---------------------------------------
 
 
-def plan_policy(
-    problem: Problem, order: tuple[int, ...], first_line: int
-) -> Policy | None:
+def plan_policy(problem: Problem, order: tuple[int, ...], first_line: int) -> Policy | None:
     """The stage tables' way of playing, as a policy.
 
     `order` lists target positions: all but the last go on non-first lines, in that order,
@@ -475,10 +437,7 @@ def plan_policy(
     *others, last = order
     if not problem.fits(first_line, last):
         return None
-    if any(
-        not any(problem.fits(ln, t) for ln in problem.chart.lines if ln != first_line)
-        for t in others
-    ):
+    if any(not any(problem.fits(ln, t) for ln in problem.chart.lines if ln != first_line) for t in others):
         return None
     policy: Policy = {}
     for s, outcomes in problem.shown.items():

@@ -28,9 +28,7 @@ EPISODES_PER_LANE = 4  # per batch; each lane plays them to completion
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Monte Carlo check of the lock guide in the real game"
-    )
+    parser = argparse.ArgumentParser(description="Monte Carlo check of the lock guide in the real game")
     parser.add_argument(
         "--episodes",
         type=float,
@@ -51,9 +49,7 @@ def main() -> None:
         batches = max(1, math.ceil(args.episodes / (LANES * EPISODES_PER_LANE)))
         start = time.monotonic()
         for b in range(batches):
-            part = run(
-                tables, jax.random.fold_in(key, b), LANES, EPISODES_PER_LANE, play
-            )
+            part = run(tables, jax.random.fold_in(key, b), LANES, EPISODES_PER_LANE, play)
             total = part if total is None else total.merge(part)
         assert total is not None
         n = total.episodes
@@ -65,12 +61,8 @@ def main() -> None:
         failed |= not ok
         resets = total.resets.sum() / n
         print(f"\n{case.name} ({case.chart.reset_type}, 반값 이벤트, 메소 환산)")
-        print(
-            f"  episodes                      {n:>18,}   ({time.monotonic() - start:.0f}s)"
-        )
-        print(
-            f"  simulated mean                {mean:>18,.0f} ± {1.96 * se:,.0f} (95%)"
-        )
+        print(f"  episodes                      {n:>18,}   ({time.monotonic() - start:.0f}s)")
+        print(f"  simulated mean                {mean:>18,.0f} ± {1.96 * se:,.0f} (95%)")
         print(f"  exact, guide policy           {exact:>18,.0f}")
         print(f"  guide's estimate              {case.solution.start:>18,.0f}")
         print(f"  mean resets                   {resets:>18,.1f}")

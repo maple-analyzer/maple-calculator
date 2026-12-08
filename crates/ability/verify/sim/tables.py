@@ -10,8 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-
 from ability import strategy as st
+
 from verify.cases import Case
 
 
@@ -21,9 +21,7 @@ class Tables:
     line_grade: np.ndarray  # (lines, grades): P(grade) per line, lines in order
     targets: np.ndarray  # (targets,): option index per target position
     accept: np.ndarray  # (lines, targets, grades): 1 where the target counts
-    next_lock: (
-        np.ndarray
-    )  # (codes, codes): lock set x shown set -> next lock set, -1 unused
+    next_lock: np.ndarray  # (codes, codes): lock set x shown set -> next lock set, -1 unused
     price: np.ndarray  # (lines + 1,): meso-equivalent price by locked line count
     empty: int  # code of the empty lock set
 
@@ -40,16 +38,12 @@ def build_tables(case: Case) -> Tables:
     next_lock = np.full((codes, codes), -1, dtype=np.int32)
     for s, choices in policy.items():
         for shown, nxt in choices.items():
-            next_lock[encode(s, lines, none), encode(shown, lines, none)] = encode(
-                nxt, lines, none
-            )
+            next_lock[encode(s, lines, none), encode(shown, lines, none)] = encode(nxt, lines, none)
     return Tables(
         option=chart.option.astype(np.float32),
         line_grade=np.stack([chart.line_grade[ln] for ln in lines]).astype(np.float32),
         targets=np.array(problem.targets, dtype=np.int32),
-        accept=np.stack(
-            [np.asarray(problem.accept[ln], dtype=np.float32) for ln in lines]
-        ),
+        accept=np.stack([np.asarray(problem.accept[ln], dtype=np.float32) for ln in lines]),
         next_lock=next_lock,
         # a full lock set is never rolled; its slot only keeps the arrays one size
         price=np.array([case.price.get(k, 0.0) for k in range(len(lines) + 1)]),

@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from decimal import ROUND_CEILING, Decimal
 
 import numpy as np
-
 from ability.chart import Chart
 from ability.config import (
     ABILITY_GRADE,
@@ -32,11 +31,7 @@ def round_up(value: float, decimals: int) -> Decimal:
     value within float noise of a shown step stays on it (5.0000000001 -> 5)."""
     steps = Decimal(value).scaleb(decimals)
     nearest = steps.to_integral_value()
-    shown = (
-        nearest
-        if abs(steps - nearest) < Decimal("1e-6")
-        else steps.to_integral_value(ROUND_CEILING)
-    )
+    shown = nearest if abs(steps - nearest) < Decimal("1e-6") else steps.to_integral_value(ROUND_CEILING)
     return shown.scaleb(-decimals).quantize(Decimal(1).scaleb(-decimals))
 
 
@@ -63,9 +58,7 @@ def expected(prices: dict[str, float], rolls: float, compact: bool) -> str:
 
 def goal_name(goal: str) -> str:
     """A goal spelled out line by line, e.g. `레전드리 / 유니크 / 유니크`."""
-    return " / ".join(
-        "·".join(GRADE_NAMES[g] for g in grades) for grades in GOALS[goal]
-    )
+    return " / ".join("·".join(GRADE_NAMES[g] for g in grades) for grades in GOALS[goal])
 
 
 def section_title(goal: str, reset_type: str) -> str:
@@ -126,9 +119,7 @@ def stage_table(section: Section, event: bool, compact: bool) -> list[str]:
     for label, i in section.rows:
         cells = [label]
         for s in stages:
-            best, worst = (
-                expected(prices[s.locks], p[i], compact) for p in (s.best, s.worst)
-            )
+            best, worst = (expected(prices[s.locks], p[i], compact) for p in (s.best, s.worst))
             if compact:
                 cells.append(worst)
             else:
@@ -158,8 +149,7 @@ def render_table_md(sections: list[Section]) -> str:
         chart = section.chart
         accepted = chart.grade_mask(chart.stage_grades(section.goal))
         lockable = ", ".join(
-            f"{ln}번 줄 {len(lock_pool(chart, ln, accepted, target_candidates(chart)))}개"
-            for ln in chart.other_lines
+            f"{ln}번 줄 {len(lock_pool(chart, ln, accepted, target_candidates(chart)))}개" for ln in chart.other_lines
         )
         out += [
             f"## {section_title(section.goal, chart.reset_type)}",
@@ -185,13 +175,9 @@ def combination_table(rows: list[ComboRow]) -> list[str]:
         "| --- | --- | ---: | ---: |",
     ]
     for row in rows:
-        cells = [
-            "—" if spend is None else format_spend(spend)
-            for spend in (row.optimal, row.fixed_order)
-        ]
+        cells = ["—" if spend is None else format_spend(spend) for spend in (row.optimal, row.fixed_order)]
         lines.append(
-            f"| {goal_name(row.goal).replace(' / ', '<br>')} | {'<br>'.join(row.names)} "
-            f"| {cells[0]} | {cells[1]} |"
+            f"| {goal_name(row.goal).replace(' / ', '<br>')} | {'<br>'.join(row.names)} | {cells[0]} | {cells[1]} |"
         )
     return lines
 
@@ -209,7 +195,5 @@ def replace_block(text: str, block: str) -> str:
     start, end = "<!-- results:start -->", "<!-- results:end -->"
     i, j = text.find(start), text.find(end)
     if i < 0 or j < i:
-        raise ValueError(
-            "README.md needs <!-- results:start --> before <!-- results:end -->"
-        )
+        raise ValueError("README.md needs <!-- results:start --> before <!-- results:end -->")
     return text[: i + len(start)] + "\n\n" + block + "\n" + text[j:]

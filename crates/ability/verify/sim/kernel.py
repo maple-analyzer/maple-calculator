@@ -94,13 +94,9 @@ def make_play(t: Tables, lanes: int, episodes: int):
         locked_option = jnp.where(locked, targets[jnp.minimum(digits, none - 1)], -1)
         key, options, grades = roll(key, locked, locked_option, board)
 
-        counts = accept[
-            jnp.arange(n_lines)[:, None], jnp.arange(n_targets), grades[:, None]
-        ]
+        counts = accept[jnp.arange(n_lines)[:, None], jnp.arange(n_targets), grades[:, None]]
         hit = (options[:, None] == targets[None, :]) & counts & ~locked[:, None]
-        shown_digits = jnp.where(
-            locked, digits, jnp.where(hit.any(axis=1), jnp.argmax(hit, axis=1), none)
-        )
+        shown_digits = jnp.where(locked, digits, jnp.where(hit.any(axis=1), jnp.argmax(hit, axis=1), none))
         shown = jnp.sum(shown_digits * powers)
         current = current.at[jnp.sum(locked)].add(active)
 
@@ -143,6 +139,4 @@ def make_play(t: Tables, lanes: int, episodes: int):
 def run(t: Tables, key, lanes: int, episodes: int, play=None) -> Totals:
     play = play or make_play(t, lanes, episodes)
     done, cost_sum, cost_sq, resets, off = jax.device_get(play(key))
-    return Totals(
-        int(done), float(cost_sum), float(cost_sq), np.asarray(resets), int(off)
-    )
+    return Totals(int(done), float(cost_sum), float(cost_sq), np.asarray(resets), int(off))

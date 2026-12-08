@@ -74,8 +74,7 @@ def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | N
     left = st.remaining(problem, sol.policy, prices)
     columns = [*chart.cost, st.RESETS]
     rows = "\n".join(
-        f'            ("{state_text(s)}", {value[s]!r}, '
-        f"&{floats(left[s][c] for c in columns)}),"
+        f'            ("{state_text(s)}", {value[s]!r}, &{floats(left[s][c] for c in columns)}),'
         for s in sorted(problem.states, key=lambda s: (len(s), sorted(s)))
     )
     return f"""    Golden {{
@@ -91,9 +90,7 @@ def case(keys: tuple[str, ...], grades: tuple[str, ...], event: bool) -> str | N
 
 def main() -> None:
     cases = []
-    for keys, grades, event in product(
-        COMBOS, product(TARGET_GRADES, repeat=3), (True, False)
-    ):
+    for keys, grades, event in product(COMBOS, product(TARGET_GRADES, repeat=3), (True, False)):
         text = case(keys, grades, event)
         if text is not None:
             cases.append(text)

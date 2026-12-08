@@ -12,7 +12,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
 from ability.config import ABILITY_GRADE, DATA, FIRST_LINE, GOALS, TABLES
 
 ID_COLUMNS = ("option_key", "option_ko")
@@ -22,9 +21,7 @@ PUBLISHED_HALF_WIDTH = 5e-5  # option_probability.csv is percent rounded to 4 de
 
 def safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
     """`num / den`, yielding 0 wherever the denominator leaves no probability mass."""
-    return np.divide(
-        num, den, out=np.zeros(np.broadcast_shapes(num.shape, den.shape)), where=den > 0
-    )
+    return np.divide(num, den, out=np.zeros(np.broadcast_shapes(num.shape, den.shape)), where=den > 0)
 
 
 @dataclass(frozen=True)
@@ -58,9 +55,7 @@ class Chart:
         """Accepted-grade mask per line for a goal in `GOALS`."""
         grades = GOALS[goal]
         if len(grades) != len(self.lines):
-            raise ValueError(
-                f"goal {goal!r} names {len(grades)} lines, chart has {self.lines}"
-            )
+            raise ValueError(f"goal {goal!r} names {len(grades)} lines, chart has {self.lines}")
         return {line: self.grade_mask(g) for line, g in zip(self.lines, grades)}
 
     def stage_grades(self, goal: str) -> tuple[str, ...]:
@@ -104,9 +99,7 @@ def reset_types(data: Path = DATA) -> tuple[str, ...]:
 def _require_unique(frame: pd.DataFrame, key: list[str], name: str) -> None:
     dup = frame.duplicated(key, keep=False)
     if dup.any():
-        raise ValueError(
-            f"{name}: duplicate {key} rows {frame.loc[dup, key].values.tolist()}"
-        )
+        raise ValueError(f"{name}: duplicate {key} rows {frame.loc[dup, key].values.tolist()}")
 
 
 def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
@@ -118,20 +111,12 @@ def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
     lines = pd.read_csv(data / "line_grade_probability.csv")
     _require_unique(lines, line_key, "line_grade_probability.csv")
     if tuple(c for c in lines.columns if c not in line_key) != grades:
-        raise ValueError(
-            "grade columns differ between the option and line-grade charts"
-        )
-    lines = lines[
-        (lines["reset_type"] == reset_type) & (lines["ability_grade"] == ability_grade)
-    ]
+        raise ValueError("grade columns differ between the option and line-grade charts")
+    lines = lines[(lines["reset_type"] == reset_type) & (lines["ability_grade"] == ability_grade)]
     if lines.empty:
-        raise ValueError(
-            f"no line_grade_probability rows for {reset_type!r}, {ability_grade!r}"
-        )
+        raise ValueError(f"no line_grade_probability rows for {reset_type!r}, {ability_grade!r}")
     line_grade = {
-        int(row.line): np.array([_blank_as_zero(getattr(row, g)) for g in grades])
-        / 100.0
-        for row in lines.itertuples()
+        int(row.line): np.array([_blank_as_zero(getattr(row, g)) for g in grades]) / 100.0 for row in lines.itertuples()
     }
     for line, w in line_grade.items():
         if abs(w.sum() - 1.0) > 1e-9:
@@ -143,9 +128,7 @@ def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
     currencies = [c for c in costs.columns if c.endswith(COST_SUFFIX)]
     if [c for c in costs.columns if c not in currencies] != cost_key:
         raise ValueError(f"unexpected reset_cost.csv columns: {list(costs.columns)}")
-    costs = costs[
-        (costs["reset_type"] == reset_type) & (costs["ability_grade"] == ability_grade)
-    ]
+    costs = costs[(costs["reset_type"] == reset_type) & (costs["ability_grade"] == ability_grade)]
     if costs.empty:
         raise ValueError(f"no reset_cost rows for {reset_type!r}, {ability_grade!r}")
     cost = {}
@@ -154,12 +137,8 @@ def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
         if values.isna().all():
             continue  # blank = this reset type does not charge this currency
         if values.isna().any():
-            raise ValueError(
-                f"{column} is priced for only some lock counts of {reset_type!r}"
-            )
-        cost[column.removesuffix(COST_SUFFIX)] = dict(
-            zip(costs["locked_count"].astype(int), values.astype(int))
-        )
+            raise ValueError(f"{column} is priced for only some lock counts of {reset_type!r}")
+        cost[column.removesuffix(COST_SUFFIX)] = dict(zip(costs["locked_count"].astype(int), values.astype(int)))
 
     return Chart(
         reset_type=reset_type,
@@ -172,9 +151,7 @@ def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
     )
 
 
-def _exact_option_probabilities(
-    options: pd.DataFrame, grades: tuple[str, ...], data: Path = DATA
-) -> np.ndarray:
+def _exact_option_probabilities(options: pd.DataFrame, grades: tuple[str, ...], data: Path = DATA) -> np.ndarray:
     """Integer weights over their column total — exact, so no renormalization is needed.
 
     `option_weight.csv` is the recovered ground truth (see docs/rationalization.md);
@@ -183,9 +160,7 @@ def _exact_option_probabilities(
     """
     weights = pd.read_csv(data / "option_weight.csv")
     if list(weights["option_key"]) != list(options["option_key"]):
-        raise ValueError(
-            "option_weight.csv and option_probability.csv disagree on rows"
-        )
+        raise ValueError("option_weight.csv and option_probability.csv disagree on rows")
 
     w = weights[list(grades)].fillna(0).to_numpy(dtype=float)
     published = options[list(grades)].to_numpy(dtype=float)

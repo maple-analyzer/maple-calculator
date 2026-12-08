@@ -21,7 +21,6 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
-
 from ability import strategy as st
 from ability.chart import safe_div
 
@@ -40,9 +39,7 @@ class Cells:
     hits: dict[int, st.State]  # hit code -> hit set
 
 
-def roll_cells(
-    chart, accept: st.Accept, targets: tuple[int, ...], state: st.State
-) -> Cells:
+def roll_cells(chart, accept: st.Accept, targets: tuple[int, ...], state: st.State) -> Cells:
     """The joint of one reset from `state` over (free-line tuple, hit set), vectorized.
 
     Free lines draw in line order: a grade from the line's grade row, then an option
@@ -57,9 +54,7 @@ def roll_cells(
     joint = np.ones(())
     removed = np.zeros(n_grade)
     for i, line in enumerate(free):
-        counts = np.zeros_like(
-            q
-        )  # option x grade: 1 where the option counts as a target
+        counts = np.zeros_like(q)  # option x grade: 1 where the option counts as a target
         for t, o in enumerate(targets):
             counts[o] = accept[line][t]
         draw = safe_div(chart.line_grade[line], base - removed)
@@ -98,9 +93,7 @@ def roll_cells(
     hits = {}
     for c in np.unique(codes):
         digits = [(c // (none + 1) ** i) % (none + 1) for i in range(len(free))]
-        hits[int(c)] = frozenset(
-            (line, int(t)) for line, t in zip(free, digits) if t != none
-        )
+        hits[int(c)] = frozenset((line, int(t)) for line, t in zip(free, digits) if t != none)
     return Cells(free, keys // n_codes, codes, mass, hits)
 
 
@@ -135,10 +128,7 @@ class Game:
         chart, targets = problem.chart, problem.targets
         n = len(chart.keys)
         self.live = [s for s in problem.states if not problem.terminal(s)]
-        free_of = {
-            s: [line for line in chart.lines if line not in {ln for ln, _ in s}]
-            for s in problem.states
-        }
+        free_of = {s: [line for line in chart.lines if line not in {ln for ln, _ in s}] for s in problem.states}
         self.nodes: dict[st.State, Node] = {}
         for s in self.live:
             cells = roll_cells(chart, problem.accept, targets, s)
@@ -167,10 +157,7 @@ class Game:
     def values(self, group: Group) -> np.ndarray:
         """Per option and entry: the remaining cost after keeping that option."""
         return np.stack(
-            [
-                np.zeros(len(group.entries)) if proj is None else self.W[o][proj]
-                for o, proj in group.options
-            ]
+            [np.zeros(len(group.entries)) if proj is None else self.W[o][proj] for o, proj in group.options]
         )
 
     def sweep(self, fixed: st.Policy | None) -> tuple[float, int]:
@@ -185,9 +172,7 @@ class Game:
                 cols = np.arange(len(group.entries))
                 if fixed is not None:
                     keys = [o for o, _ in group.options]
-                    pick = np.full(
-                        len(group.entries), keys.index(fixed[s][group.shown])
-                    )
+                    pick = np.full(len(group.entries), keys.index(fixed[s][group.shown]))
                 else:
                     pick = np.argmin(vals, axis=0)
                     if group.pick is not None:  # keep the old choice unless beaten

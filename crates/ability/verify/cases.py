@@ -31,19 +31,13 @@ class Case:
     def label(self) -> str:
         """`<option>(<grade>)` per target, e.g. `크리티컬 확률 % 증가(레전드리)`."""
         names = self.chart.names
-        return ", ".join(
-            f"{names[o]}({GRADE_NAMES[g]})"
-            for o, g in zip(self.chart.index_of(self.keys), self.grades)
-        )
+        return ", ".join(f"{names[o]}({GRADE_NAMES[g]})" for o, g in zip(self.chart.index_of(self.keys), self.grades))
 
     @cached_property
     def feasible(self) -> bool:
         """Every target can roll at its grade (the lock guide offers no other)."""
         chart = self.chart
-        return all(
-            chart.option[o, chart.grades.index(g)] > 0
-            for o, g in zip(chart.index_of(self.keys), self.grades)
-        )
+        return all(chart.option[o, chart.grades.index(g)] > 0 for o, g in zip(chart.index_of(self.keys), self.grades))
 
     @cached_property
     def chart(self) -> Chart:

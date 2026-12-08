@@ -16,7 +16,6 @@ import math
 
 import numpy as np
 import pandas as pd
-
 from ability.chart import ID_COLUMNS
 from ability.config import DATA, ROOT
 
@@ -24,9 +23,7 @@ HALF_WIDTH = 5e-7  # published to 4 decimals of percent => +-0.00005pp
 MAX_DENOMINATOR = 4_000_000
 
 
-def smallest_denominator(
-    p: np.ndarray, limit: int = MAX_DENOMINATOR, chunk: int = 20_000
-) -> int:
+def smallest_denominator(p: np.ndarray, limit: int = MAX_DENOMINATOR, chunk: int = 20_000) -> int:
     """Smallest `N` with integer numerators inside the rounding window summing to `N`."""
     for start in range(1, limit + 1, chunk):
         n = np.arange(start, min(start + chunk, limit + 1), dtype=np.int64)

@@ -25,7 +25,6 @@ from itertools import combinations, permutations, product
 from pathlib import Path
 
 import numpy as np
-
 from ability import strategy as st
 from ability.chart import Chart, load_chart, reset_types, table_chart
 from ability.config import (
@@ -108,10 +107,7 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
                 head = w[FIRST_LINE][g1] * d(o1, g1, locked)
                 if head == 0:
                     continue
-                total += head * sum(
-                    accepted[gf] * w[free_line][gf] * d(target, gf, locked + [o1])
-                    for gf in grades
-                )
+                total += head * sum(accepted[gf] * w[free_line][gf] * d(target, gf, locked + [o1]) for gf in grades)
         return total
 
     def p_b():
@@ -126,9 +122,7 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
                 head = d(o1, g1, [])
                 if head == 0:
                     continue
-                b2 = sum(
-                    accepted[g] * w[second][g] * d(target, g, [o1]) for g in grades
-                )
+                b2 = sum(accepted[g] * w[second][g] * d(target, g, [o1]) for g in grades)
                 b3 = 0.0
                 for g2 in grades:
                     if w[second][g2] == 0:
@@ -142,10 +136,7 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
                         b3 += (
                             w[second][g2]
                             * mid
-                            * sum(
-                                accepted[g] * w[third][g] * d(target, g, [o1, o2])
-                                for g in grades
-                            )
+                            * sum(accepted[g] * w[third][g] * d(target, g, [o1, o2]) for g in grades)
                         )
                 total += w[first][g1] * head * (b2 + b3)
         return total
@@ -156,9 +147,7 @@ def brute(chart: Chart, target: int, accepted: np.ndarray):
 # --- The identical-result reroll, from its definition (docs/model.md#expected-cost) -------
 
 
-def brute_boards(
-    chart: Chart, locked: list[int], counts: dict[int, np.ndarray], target
-):
+def brute_boards(chart: Chart, locked: list[int], counts: dict[int, np.ndarray], target):
     """Walk the free lines (the keys of `counts`, in line order) cell by cell: per board (the
     free lines' option tuple), P(board) and the part where `target` shows on a line at a
     grade `counts[line]` accepts."""
@@ -266,11 +255,7 @@ def brute_cells(chart: Chart, accept, targets, state) -> dict:
                 p = brute_draw(q, o, g, excluded)
                 if p == 0:
                     continue
-                hit = (
-                    [(line, targets.index(o))]
-                    if o in targets and accept[line][targets.index(o)][g]
-                    else []
-                )
+                hit = [(line, targets.index(o))] if o in targets and accept[line][targets.index(o)][g] else []
                 step = prob * w[line][g] * p
                 walk(i + 1, excluded + [o], step, board + (o,), hits + hit)
 
@@ -308,11 +293,7 @@ def lock_residual(problem: st.Problem, policy, price: dict[int, float], value) -
                 leave[b] = leave.get(b, 0.0) + m
                 leave_value[b] = leave_value.get(b, 0.0) + m * after[j]
         S = value[s] - c
-        W = {
-            b: (c * (1 - mass[b]) + S - leave_value.get(b, 0.0))
-            / (1 - leave.get(b, 0.0))
-            for b in mass
-        }
+        W = {b: (c * (1 - mass[b]) + S - leave_value.get(b, 0.0)) / (1 - leave.get(b, 0.0)) for b in mass}
         total = 0.0
         for b, j, m in zip(board.tolist(), outcome.tolist(), cell.tolist()):
             total += m * (W[b] if nxt[j] == s else after[j])
@@ -334,11 +315,7 @@ def greedy_gap(problem: st.Problem, policy, value) -> float:
                 best = 0.0
             else:
                 keep = [h for h in shown if h[0] in problem.lockable_lines]
-                best = min(
-                    worth[frozenset(sub)]
-                    for r in range(len(keep) + 1)
-                    for sub in combinations(keep, r)
-                )
+                best = min(worth[frozenset(sub)] for r in range(len(keep) + 1) for sub in combinations(keep, r))
             worst = max(worst, (pick - best) / max(pick, 1.0))
     return worst
 
@@ -367,11 +344,7 @@ def board_chain(problem: st.Problem, policy, price: dict[int, float], states) ->
     out of them.
     """
     chart, accept, targets = problem.chart, problem.accept, problem.targets
-    cells = {
-        s: brute_cells(chart, accept, targets, s)
-        for s in states
-        if not problem.terminal(s)
-    }
+    cells = {s: brute_cells(chart, accept, targets, s) for s in states if not problem.terminal(s)}
     nodes = []
     for s, dist in cells.items():
         nodes.append((s, None))
@@ -421,9 +394,7 @@ def variant(base: Chart, **rows: list[float]) -> Chart:
     """A chart with some line-grade rows replaced, given as published percent."""
     line_grade = dict(base.line_grade)
     for name, percents in rows.items():
-        line_grade[int(name.removeprefix("line"))] = (
-            np.array(percents, dtype=float) / 100
-        )
+        line_grade[int(name.removeprefix("line"))] = np.array(percents, dtype=float) / 100
     return replace(base, line_grade=line_grade)
 
 
@@ -462,12 +433,8 @@ def main() -> None:
     #                  rare  epic  uni   leg
     charts = {
         **{f"real, {rt}": chart for rt, chart in real.items()},
-        "patched, lines 2 and 3 alike": variant(
-            base, line2=[0, 70, 25, 5], line3=[0, 70, 25, 5]
-        ),
-        "patched, lines 2 and 3 differ": variant(
-            base, line2=[0, 80, 18, 2], line3=[0, 60, 30, 10]
-        ),
+        "patched, lines 2 and 3 alike": variant(base, line2=[0, 70, 25, 5], line3=[0, 70, 25, 5]),
+        "patched, lines 2 and 3 differ": variant(base, line2=[0, 80, 18, 2], line3=[0, 60, 30, 10]),
         "patched, line 1 no longer certain": variant(
             base, line1=[0, 0, 20, 80], line2=[0, 70, 25, 5], line3=[0, 70, 25, 5]
         ),
@@ -476,9 +443,7 @@ def main() -> None:
     for (label, chart), (goal, grades) in product(charts.items(), ACCEPTED.items()):
         print(f"\n{label} — {goal}")
         accepted = chart.grade_mask(grades)
-        every = np.arange(
-            len(chart.keys)
-        )  # structural checks: every option a lock choice
+        every = np.arange(len(chart.keys))  # structural checks: every option a lock choice
 
         # 0. a goal no lock choice can serve is out of reach in stages 2 and 3
         pools = [chart.lockable(line, accepted) for line in chart.other_lines]
@@ -497,10 +462,7 @@ def main() -> None:
             continue
 
         # 1. the vectorized stages agree with the transcribed model
-        locked = [
-            chart.lockable(line, accepted)[i].item()
-            for i, line in enumerate(chart.other_lines)
-        ]
+        locked = [chart.lockable(line, accepted)[i].item() for i, line in enumerate(chart.other_lines)]
         va = stage_three(chart, locked)
         vb = stage_one(chart, accepted)
         worst = 0.0
@@ -542,10 +504,7 @@ def main() -> None:
         if goal == next(iter(ACCEPTED)):  # 41³ boards: one goal per chart is enough
             one = rolls_one(chart, accepted)
             counts = {FIRST_LINE: nothing, lock_line: accepted, free: accepted}
-            gap = max(
-                rel(board_rolls(*brute_boards(chart, [], counts, t)), one[t])
-                for t in probes[1:3]
-            )
+            gap = max(rel(board_rolls(*brute_boards(chart, [], counts, t)), one[t]) for t in probes[1:3])
             check(
                 "A2: stage 1 equals the board-by-board sum",
                 gap < 1e-9,
@@ -553,15 +512,11 @@ def main() -> None:
             )
 
         # 2. the lockable set is derived, not listed
-        counts = {
-            line: len(chart.lockable(line, accepted)) for line in chart.other_lines
-        }
+        counts = {line: len(chart.lockable(line, accepted)) for line in chart.other_lines}
         expect = {
             line: sum(
                 any(
-                    chart.option[o, g] > 0
-                    and chart.line_grade[line][g] > 0
-                    and accepted[g] > 0
+                    chart.option[o, g] > 0 and chart.line_grade[line][g] > 0 and accepted[g] > 0
                     for g in range(len(chart.grades))
                 )
                 for o in range(len(chart.keys))
@@ -593,19 +548,13 @@ def main() -> None:
         r_lo, r_hi = stage_three_range(chart, accepted, listed)
         s_lo, s_hi = stage_two_range(chart, accepted, listed)
         inside = all(
-            np.all(
-                np.isinf(hi)
-                | ((lo >= f_lo * (1 - TOLERANCE)) & (hi <= f_hi * (1 + TOLERANCE)))
-            )
+            np.all(np.isinf(hi) | ((lo >= f_lo * (1 - TOLERANCE)) & (hi <= f_hi * (1 + TOLERANCE))))
             for lo, hi, f_lo, f_hi in (
                 (r_lo, r_hi, a_lo, a_hi),
                 (s_lo, s_hi, c_lo, c_hi),
             )
         )
-        pools = [
-            [o for o in chart.lockable(line, accepted).tolist() if o in listed]
-            for line in chart.other_lines
-        ]
+        pools = [[o for o in chart.lockable(line, accepted).tolist() if o in listed] for line in chart.other_lines]
         ends = 0.0
         for t in probes:
             vals = [
@@ -624,24 +573,15 @@ def main() -> None:
         # 4. both lock/roll assignments are enumerated — load-bearing when lines differ
         spans = {}
         for lk, free in permutations(chart.other_lines, 2):
-            v = np.array(
-                [
-                    stage_two(chart, [int(k)], free, accepted=accepted)
-                    for k in chart.lockable(lk, accepted)
-                ]
-            )
+            v = np.array([stage_two(chart, [int(k)], free, accepted=accepted) for k in chart.lockable(lk, accepted)])
             spans[(lk, free)] = np.nanmax(np.where(v > 0, v, np.nan)[:, probes[1]])
         # nan: unreachable goal
-        alike = np.allclose(
-            list(spans.values()), next(iter(spans.values())), equal_nan=True
-        )
+        alike = np.allclose(list(spans.values()), next(iter(spans.values())), equal_nan=True)
         symmetric = np.allclose(*[chart.line_grade[i] for i in chart.other_lines])
         check(
             "stage two covers both lock/roll directions",
             alike == symmetric,
-            "identical rows -> identical"
-            if symmetric
-            else f"rows differ -> {len(set(spans.values()))} distinct spans",
+            "identical rows -> identical" if symmetric else f"rows differ -> {len(set(spans.values()))} distinct spans",
         )
 
     # 5. the strategy: roll distribution, plan = stage sum, optimality
@@ -660,38 +600,26 @@ def main() -> None:
             else:
                 masks, accept = None, st.exact_grades(chart, goal)
             problem = st.build(chart, accept, targets)
-            mass = max(
-                [mass] + [abs(sum(p for _, p in o) - 1) for o in problem.shown.values()]
-            )
+            mass = max([mass] + [abs(sum(p for _, p in o) - 1) for o in problem.shown.values()])
             for s in problem.shown:
                 if len(s) == 1 or (len(s) == 0 and label.startswith("real")):
                     if len(s) == 0 and goal not in (next(iter(GOALS)), PER_TARGET[0]):
                         continue  # two start states per chart keep the brute force fast
                     want = brute_roll(chart, accept, targets, s)
                     got = st.roll_outcomes(chart, accept, targets, s)
-                    roll_gap = max(
-                        [roll_gap]
-                        + [
-                            abs(want.get(k, 0) - got.get(k, 0))
-                            for k in set(want) | set(got)
-                        ]
-                    )
+                    roll_gap = max([roll_gap] + [abs(want.get(k, 0) - got.get(k, 0)) for k in set(want) | set(got)])
             sol = st.solve(problem, prices, MESO_VALUE)
             if sol is None:
                 continue
             value = st.evaluate_everywhere(problem, sol.policy, prices, MESO_VALUE)
             scalar_price = st.scalar_prices(prices, MESO_VALUE)
-            bellman = max(
-                bellman, lock_residual(problem, sol.policy, scalar_price, value)
-            )
+            bellman = max(bellman, lock_residual(problem, sol.policy, scalar_price, value))
             greedy = max(greedy, greedy_gap(problem, sol.policy, value))
             left = st.remaining(problem, sol.policy, prices)
             for col in [*chart.cost, st.RESETS]:
                 price = {k: row.get(col, 1.0) for k, row in prices.items()}
                 column = {s: v[col] for s, v in left.items()}
-                recursion = max(
-                    recursion, lock_residual(problem, sol.policy, price, column)
-                )
+                recursion = max(recursion, lock_residual(problem, sol.policy, price, column))
             plain = st.solve(replace(problem, boards=None), prices, MESO_VALUE)
             again = st.evaluate(problem, plain.policy, prices, MESO_VALUE).start
             beats_plain &= sol.start <= again * (1 + TIE_CHECK)
@@ -827,12 +755,7 @@ def main() -> None:
     first_rows = [c.line_grade[FIRST_LINE] for c in real.values()]
     if all(np.array_equal(r, first_rows[0]) for r in first_rows):
         common = sorted(
-            set.intersection(
-                *(
-                    set(c.lockable(FIRST_LINE + 1, np.ones(len(c.grades))).tolist())
-                    for c in real.values()
-                )
-            )
+            set.intersection(*(set(c.lockable(FIRST_LINE + 1, np.ones(len(c.grades))).tolist()) for c in real.values()))
         )
         # the same lock choice everywhere; the lockable pools themselves differ
         locked = common[:2]
@@ -843,10 +766,7 @@ def main() -> None:
         )
     check(
         "a blank price means the currency is not charged, not free",
-        all(
-            all(v > 0 for prices in c.cost.values() for v in prices.values())
-            for c in real.values()
-        ),
+        all(all(v > 0 for prices in c.cost.values() for v in prices.values()) for c in real.values()),
         str({rt: sorted(c.cost) for rt, c in real.items()}),
     )
     check(
@@ -910,9 +830,7 @@ def main() -> None:
         for i, line in enumerate(p.read_text().splitlines(), 1)
         if banned.search(line) and "line2=" not in line and "line3=" not in line
     ]
-    check(
-        "no hardcoded grade distribution or grade test", not offenders, str(offenders)
-    )
+    check("no hardcoded grade distribution or grade test", not offenders, str(offenders))
 
     print(f"\n{passed} passed, {failed} failed")
     raise SystemExit(1 if failed else 0)

@@ -11,7 +11,6 @@ from __future__ import annotations
 from dataclasses import replace
 
 import numpy as np
-
 from ability import strategy as st
 from ability.chart import Chart
 
@@ -38,9 +37,7 @@ def walk_cells(chart: Chart, accept: st.Accept, targets, state: st.State) -> dic
     free = [line for line in chart.lines if line not in locked]
     out: dict = {}
 
-    def walk(
-        i: int, excluded: list[int], prob: float, board: tuple, hits: list
-    ) -> None:
+    def walk(i: int, excluded: list[int], prob: float, board: tuple, hits: list) -> None:
         if i == len(free):
             key = (board, frozenset(hits))
             out[key] = out.get(key, 0.0) + prob
@@ -63,19 +60,12 @@ def walk_cells(chart: Chart, accept: st.Accept, targets, state: st.State) -> dic
     return out
 
 
-def chain_value(
-    problem: st.Problem, price: dict[int, float], fixed: st.Policy | None = None
-) -> float:
+def chain_value(problem: st.Problem, price: dict[int, float], fixed: st.Policy | None = None) -> float:
     """Expected total cost from a fresh ability: the optimum, or `fixed`'s value."""
     chart, targets = problem.chart, problem.targets
     live = [s for s in problem.states if not problem.terminal(s)]
-    cells = {
-        s: list(walk_cells(chart, problem.accept, targets, s).items()) for s in live
-    }
-    free = {
-        s: [line for line in chart.lines if line not in {ln for ln, _ in s}]
-        for s in problem.states
-    }
+    cells = {s: list(walk_cells(chart, problem.accept, targets, s).items()) for s in live}
+    free = {s: [line for line in chart.lines if line not in {ln for ln, _ in s}] for s in problem.states}
     index: dict = {}
     order: list = []
 
@@ -102,10 +92,7 @@ def chain_value(
             if y == x:
                 continue  # A2: the same tuple cannot show again
             options = problem.options(s | h) if fixed is None else [fixed[s][s | h]]
-            targets_of = [
-                (o, -1 if problem.terminal(o) else node(carry(s, y, o)))
-                for o in options
-            ]
+            targets_of = [(o, -1 if problem.terminal(o) else node(carry(s, y, o))) for o in options]
             row.append((p / (1 - repeat), targets_of))
         rows.append(row)
         i += 1

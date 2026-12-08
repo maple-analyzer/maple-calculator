@@ -15,8 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-
 from ability import strategy as st
+
 from verify.game import Game
 
 
@@ -56,9 +56,7 @@ def residual(game: Game, fixed: st.Policy | None = None) -> Residual:
             worst_gain = max(worst_gain, float(gain.max(initial=0.0)))
             q[group.entries] = taken
         total = (node.mass * q).sum()
-        on_tuple = np.bincount(
-            node.tuple_id, weights=node.mass * q, minlength=node.size
-        )
+        on_tuple = np.bincount(node.tuple_id, weights=node.mass * q, minlength=node.size)
         rhs = c + (total - on_tuple) / (1 - node.P)
         gap = np.abs(game.W[s] - rhs) / game.W[s]
         worst_equation = max(worst_equation, float(gap[showable[s]].max(initial=0.0)))

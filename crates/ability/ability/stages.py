@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from itertools import permutations, product
 
 import numpy as np
-
 from ability.chart import Chart, safe_div
 from ability.config import FIRST_LINE, TARGET_OPTIONS
 
@@ -61,9 +60,7 @@ def expected_rolls(
     return np.where(p > 0, rolls, np.inf)
 
 
-def lock_pool(
-    chart: Chart, line: int, accepted: np.ndarray, candidates: np.ndarray
-) -> np.ndarray:
+def lock_pool(chart: Chart, line: int, accepted: np.ndarray, candidates: np.ndarray) -> np.ndarray:
     """Lock choices on `line`: `candidates` the line shows at an accepted grade."""
     return np.intersect1d(chart.lockable(line, accepted), candidates)
 
@@ -106,9 +103,7 @@ def stage_one(chart: Chart, accepted: np.ndarray) -> np.ndarray:
     return total.T @ first
 
 
-def stage_two(
-    chart: Chart, locked: list[int], free_line: int, accepted: np.ndarray
-) -> np.ndarray:
+def stage_two(chart: Chart, locked: list[int], free_line: int, accepted: np.ndarray) -> np.ndarray:
     """p₂ per option: the first line draws anything but the target, then `free_line` hits."""
     q = chart.option
     first = stage_three(chart, locked)  # (|O|,) over o1: what the first line draws
@@ -124,9 +119,7 @@ def stage_two(
     return hit.T @ first
 
 
-def stage_two_range(
-    chart: Chart, accepted: np.ndarray, candidates: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
+def stage_two_range(chart: Chart, accepted: np.ndarray, candidates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Stage two's expected rolls (min, max) over every choice of which line to lock, what
     to lock there (among `candidates`), in both directions.
 
@@ -151,9 +144,7 @@ def stage_three(chart: Chart, locked: list[int]) -> np.ndarray:
     return draw_matrix(chart, locked) @ chart.line_grade[FIRST_LINE]
 
 
-def stage_three_range(
-    chart: Chart, accepted: np.ndarray, candidates: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
+def stage_three_range(chart: Chart, accepted: np.ndarray, candidates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Stage three's expected rolls (min, max) over every admissible set of locked options
     from `candidates`, one per non-first line.
 
@@ -161,10 +152,7 @@ def stage_three_range(
     honest answer is the range it can take. Lock sets are enumerated per line, so lines
     with different grade distributions get different candidate pools.
     """
-    pools = [
-        lock_pool(chart, line, accepted, candidates).tolist()
-        for line in chart.other_lines
-    ]
+    pools = [lock_pool(chart, line, accepted, candidates).tolist() for line in chart.other_lines]
     locks = np.array([c for c in product(*pools) if len(set(c)) == len(c)], dtype=int)
     if locks.size == 0:  # some locked line can never hold a hit: out of reach
         unreachable = np.full(len(chart.keys), np.inf)
@@ -207,18 +195,12 @@ def rolls_one(chart: Chart, accepted: np.ndarray) -> np.ndarray:
     # target T on line 3: axes (o1, o2, T)
     on_three = first[:, None, None] * second[:, :, None] * third_hit
     # line them up as (target, o_a, o_b)
-    success = np.concatenate(
-        [on_two.transpose(1, 0, 2), on_three.transpose(2, 0, 1)], axis=1
-    )
-    boards = np.concatenate(
-        [board.transpose(1, 0, 2), board.transpose(2, 0, 1)], axis=1
-    )
+    success = np.concatenate([on_two.transpose(1, 0, 2), on_three.transpose(2, 0, 1)], axis=1)
+    boards = np.concatenate([board.transpose(1, 0, 2), board.transpose(2, 0, 1)], axis=1)
     return expected_rolls(repeat, success, boards, axes=(1, 2))
 
 
-def rolls_two(
-    chart: Chart, locked: list[int], free_line: int, accepted: np.ndarray
-) -> np.ndarray:
+def rolls_two(chart: Chart, locked: list[int], free_line: int, accepted: np.ndarray) -> np.ndarray:
     """Expected rolls per target for stage two; boards are (o1, o_free)."""
     q = chart.option
     first = stage_three(chart, locked)  # P1[o1]

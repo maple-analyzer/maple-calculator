@@ -41,9 +41,7 @@ def combo_rows(selection) -> list[ComboRow]:
     for goal, keys in load_combinations():
         chart = table_chart(goal)
         targets = tuple(chart.index_of(keys))
-        problem = st.build(
-            chart, st.positional(chart.goal_masks(goal), len(targets)), targets
-        )
+        problem = st.build(chart, st.positional(chart.goal_masks(goal), len(targets)), targets)
         prices = price_table(chart, event=True)
         sol = st.solve(problem, prices, MESO_VALUE)
         plan = st.best_plan(problem, prices, MESO_VALUE, FIRST_LINE)
@@ -64,9 +62,7 @@ def main() -> None:
     sections = stage_sections(selection)
     OUT.write_text(render_table_md(sections), encoding="utf-8")
     block = render_readme_block(sections, combo_rows(selection))
-    README.write_text(
-        replace_block(README.read_text(encoding="utf-8"), block), encoding="utf-8"
-    )
+    README.write_text(replace_block(README.read_text(encoding="utf-8"), block), encoding="utf-8")
     print(f"wrote {OUT.name}, {README.name}")
 
 

@@ -30,8 +30,6 @@ def price_table(chart: Chart, event: bool) -> Prices:
     return {k: reset_price(chart, k, factor) for k in counts}
 
 
-def to_meso(
-    spend: dict[str, float], meso_value: dict[str, float] = MESO_VALUE
-) -> float:
+def to_meso(spend: dict[str, float], meso_value: dict[str, float] = MESO_VALUE) -> float:
     """Meso-equivalent of a per-currency amount, the scalar strategies are ranked by."""
     return sum(meso_value[c] * v for c, v in spend.items())
