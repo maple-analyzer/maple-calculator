@@ -24,9 +24,17 @@ just web-check            # page text and screenshots from headless Firefox, int
 
 Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tui/Cargo.toml`);
 `.github/workflows/release.yml` builds only that program into a draft release.
+Each README links its own program's releases (`releases?q=<name>`), because GitHub's single
+"Latest" badge lands on whichever program was released last.
 
 Website: every push to `main` runs `.github/workflows/pages.yml`, which builds with `just web`
 and deploys to <https://maple-analyzer.github.io/maple-calculator/>.
+
+## Direction
+
+The website comes first (user decision, 2026-12-08): new features and screens are designed
+and judged there. The TUIs stay and follow through the shared `view` text, but get no polish
+of their own, and a TUI release is cut only when it is worth one.
 
 ## Hard rules
 
