@@ -430,6 +430,19 @@ def append_row(name: str, row: str | None = None):
     return edit
 
 
+def swap_text(name: str, old: str, new: str):
+    """Replace one exact piece of a CSV; the piece must be there."""
+
+    def edit(data: Path) -> None:
+        path = data / name
+        text = path.read_text()
+        if old not in text:
+            raise AssertionError(f"{name} has no {old!r}")
+        path.write_text(text.replace(old, new))
+
+    return edit
+
+
 def main() -> None:
     real = {rt: load_chart(ABILITY_GRADE, rt) for rt in reset_types()}
     base = next(iter(real.values()))
@@ -785,6 +798,24 @@ def main() -> None:
     check(
         "a reset type in only one CSV is rejected",
         loader_rejects(append_row("reset_cost.csv", "phantom,legendary,0,1,")),
+    )
+    check(
+        "duplicate option-value key rows are rejected",
+        loader_rejects(append_row("option_value.csv")),
+    )
+    check(
+        "an option's values overlapping across grades are rejected",
+        loader_rejects(swap_text("option_value.csv", "boss_damage,6,10,,,10,20", "boss_damage,6,10,,,15,20")),
+    )
+    check(
+        "every (option, grade) with a weight has values summing to 1",
+        all(
+            (c.option[o, g] > 0) == ((o, g) in c.value)
+            and abs(sum(p for _, p in c.value.get((o, g), [(0, 1.0)])) - 1) < 1e-12
+            for c in real.values()
+            for o in range(len(c.keys))
+            for g in range(len(c.grades))
+        ),
     )
 
     rust = (ROOT / "src" / "config.rs").read_text()

@@ -34,6 +34,8 @@ class Chart:
     names: tuple[str, ...]
     option: np.ndarray  # (|O|, |G|), each column sums to exactly 1
     line_grade: dict[int, np.ndarray]  # line -> (|G|,)
+    # (option, grade) -> ((value, probability), ...), low value first; absent = unavailable
+    value: dict[tuple[int, int], tuple[tuple[int, float], ...]]
     cost: dict[str, dict[int, int]]  # currency -> locked line count -> price
 
     @property
@@ -147,8 +149,46 @@ def load_chart(ability_grade: str, reset_type: str, data: Path = DATA) -> Chart:
         names=tuple(options["option_ko"]),
         option=q,
         line_grade=line_grade,
+        value=_option_values(tuple(options["option_key"]), grades, q, data),
         cost=cost,
     )
+
+
+def _option_values(
+    keys: tuple[str, ...], grades: tuple[str, ...], q: np.ndarray, data: Path = DATA
+) -> dict[tuple[int, int], tuple[tuple[int, float], ...]]:
+    """`option_value.csv` as P(value | option, grade), equal values merged.
+
+    Checked on load: one row per (option, tier), the same tiers for every option, tier
+    probabilities summing to 100, a value exactly where the option chart has a weight, and
+    an option's values at a higher grade all above its values at a lower one, so a value
+    names its grade (docs/data.md).
+    """
+    key = ["option_key", "tier"]
+    frame = pd.read_csv(data / "option_value.csv")
+    _require_unique(frame, key, "option_value.csv")
+    if list(frame.columns) != [*key, "probability", *grades]:
+        raise ValueError(f"unexpected option_value.csv columns: {list(frame.columns)}")
+    if set(frame["option_key"]) != set(keys):
+        raise ValueError("option_value.csv and option_weight.csv disagree on options")
+    values = {}
+    for o, name in enumerate(keys):
+        rows = frame[frame["option_key"] == name]
+        if abs(rows["probability"].sum() - 100.0) > 1e-9:
+            raise ValueError(f"option_value.csv: {name} tiers sum to {rows['probability'].sum()}, not 100")
+        below = None
+        for g, grade in enumerate(grades):
+            cells = rows[["probability", grade]].dropna()
+            if (len(cells) > 0) != (q[o, g] > 0) or len(cells) not in (0, len(rows)):
+                raise ValueError(f"option_value.csv: {name} at {grade} does not match the option chart")
+            if cells.empty:
+                continue
+            merged = cells.groupby(grade)["probability"].sum() / 100.0
+            if below is not None and merged.index.min() <= below:
+                raise ValueError(f"option_value.csv: {name} at {grade} overlaps a lower grade's values")
+            below = merged.index.max()
+            values[o, g] = tuple((int(v), float(p)) for v, p in merged.items())
+    return values
 
 
 def _exact_option_probabilities(options: pd.DataFrame, grades: tuple[str, ...], data: Path = DATA) -> np.ndarray:

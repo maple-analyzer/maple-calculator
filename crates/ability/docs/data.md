@@ -53,6 +53,29 @@ what the calculation actually uses. Derivation and evidence: [rationalization.md
 A grade's probability is `weight / column sum`. Regenerate with `just weights` if the disclosure is revised;
 never hand-edit.
 
+## `data/option_value.csv`
+
+P(value | option type, option grade): the disclosure's 옵션 수치 설정 확률 table, one row per
+(option, tier), transcribed 2026-12-08.
+
+| column | type | notes |
+| --- | --- | --- |
+| `option_key` | str | the options of `option_weight.csv` |
+| `tier` | int | the row's place in the published table, 1 first; `(option_key, tier)` is the key |
+| `probability` | float | percent; an option's tiers sum to 100 |
+| `rare`, `epic`, `unique`, `legendary` | int \| blank | the value this tier shows at that grade; blank = unavailable |
+
+Two tiers may show the same value (their probabilities add up), and an option may have one
+value only. The loader rejects a duplicate key, tiers that do not sum to 100, a value where
+the option chart has no weight (or the reverse), and an option whose values at a higher
+grade are not all above those at a lower one: a value then names its grade (confirmed by
+the user, 2026-12-08). A higher value is not always the better one (`level_attack` counts
+levels per point), so nothing may assume a direction.
+
+Options that pair a second stat (`str_dex`, …) publish a second value in parentheses; it
+moves with the first and is not stored. The four options only circulators roll (점프력,
+이동속도, 방어력 %, 방어력) are not in the option chart and not here.
+
 ## Reset types
 
 Tables that depend on the reset type ([domain.md §1](domain.md#1-structure-of-an-ability))
