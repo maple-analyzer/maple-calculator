@@ -24,8 +24,8 @@ goldens:
 
 # ruff + rustfmt + clippy
 format:
-    uv run ruff check --fix .
-    uv run ruff format .
+    ruff check --fix .
+    ruff format .
     cargo fmt -p ability -p ability-tui
     cargo clippy -p ability -p ability-tui --all-targets
 

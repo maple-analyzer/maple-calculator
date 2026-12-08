@@ -178,11 +178,12 @@ def brute_boards(chart: Chart, locked: list[int], counts: dict[int, np.ndarray],
 def chain_rolls(mass: dict, success: dict) -> float:
     """Expected rolls from an empty board, by solving the chain's own equations
     `n(x) = 1 + Σ_{y≠x} f(y) n(y) / (1 − P(x))` over every board as one linear system — no
-    closed form — then `1 + Σ f(y) n(y)` for the first roll, which nothing blocks."""
+    closed form — then `1 + Σ f(y) n(y)` for the first roll, which nothing blocks. `P` is
+    `show_prob` below."""
     boards = list(mass)
-    P = np.array([mass[b] for b in boards])
-    f = P - np.array([success[b] for b in boards])
-    step = f[None, :] / (1 - P)[:, None]
+    show_prob = np.array([mass[b] for b in boards])
+    f = show_prob - np.array([success[b] for b in boards])
+    step = f[None, :] / (1 - show_prob)[:, None]
     np.fill_diagonal(step, 0.0)
     n = np.linalg.solve(np.eye(len(boards)) - step, np.ones(len(boards)))
     return float(1.0 + (f * n).sum())
@@ -190,13 +191,14 @@ def chain_rolls(mass: dict, success: dict) -> float:
 
 def board_rolls(mass: dict, success: dict) -> float:
     """The same, through the derivation's first form (one unknown `S`), for boards too many
-    to solve as a system: `n(x)(1 − s(x)) = 1 − P(x) + S`, `S = Σ f(x) n(x)`."""
-    P = np.array(list(mass.values()))
+    to solve as a system: `n(x)(1 − s(x)) = 1 − P(x) + S`, `S = Σ f(x) n(x)`. `P` is
+    `show_prob` and `S` is `later_rolls` below."""
+    show_prob = np.array(list(mass.values()))
     s = np.array([success[b] for b in mass])
-    f = P - s
+    f = show_prob - s
     total = f / (1 - s)
-    S = (total * (1 - P)).sum() / (1 - total.sum())
-    return float(1.0 + S)
+    later_rolls = (total * (1 - show_prob)).sum() / (1 - total.sum())
+    return float(1.0 + later_rolls)
 
 
 def rel(a: float, b: float) -> float:
@@ -277,6 +279,7 @@ def lock_residual(problem: st.Problem, policy, price: dict[int, float], value) -
     With `S = V(L) - c` and, per board `x`, `P(x)`, `leave(x)` and `Σ_leave P(x, g) V(next)`:
     `W(L, x) = [c (1 - P(x)) + S - Σ_leave P(x, g) V(next)] / (1 - leave(x))`, and `S` must
     equal `Σ_stay P(y, g) W(L, y) + Σ_leave P(y, g) V(next)`. A complete board costs 0.
+    `S` is `after_reset` and `W` is `board_value` below.
     """
     worst = 0.0
     for s in problem.states:
@@ -292,12 +295,14 @@ def lock_residual(problem: st.Problem, policy, price: dict[int, float], value) -
             if nxt[j] != s:
                 leave[b] = leave.get(b, 0.0) + m
                 leave_value[b] = leave_value.get(b, 0.0) + m * after[j]
-        S = value[s] - c
-        W = {b: (c * (1 - mass[b]) + S - leave_value.get(b, 0.0)) / (1 - leave.get(b, 0.0)) for b in mass}
+        after_reset = value[s] - c
+        board_value = {
+            b: (c * (1 - mass[b]) + after_reset - leave_value.get(b, 0.0)) / (1 - leave.get(b, 0.0)) for b in mass
+        }
         total = 0.0
         for b, j, m in zip(board.tolist(), outcome.tolist(), cell.tolist()):
-            total += m * (W[b] if nxt[j] == s else after[j])
-        worst = max(worst, abs(S - total) / value[s])
+            total += m * (board_value[b] if nxt[j] == s else after[j])
+        worst = max(worst, abs(after_reset - total) / value[s])
     return worst
 
 

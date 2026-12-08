@@ -12,8 +12,8 @@ test:
 format:
     cargo fmt --all
     cargo clippy --workspace --all-targets
-    uv run ruff check --fix .
-    uv run ruff format .
+    ruff check --fix .
+    ruff format .
 
 # Re-record docs/demo/<app>.gif (app: jh, ability or chuop). Needs agg and
 # assets/fonts/D2Coding*.ttf, both local only.

@@ -149,8 +149,8 @@ class Game:
                     options.append((o, proj))
                 groups.append(Group(entries, s | h, options))
             size = n ** len(cells.free)
-            P = np.bincount(ids, weights=cells.mass, minlength=size)
-            self.nodes[s] = Node(ids, cells.mass, size, P, groups)
+            show_prob = np.bincount(ids, weights=cells.mass, minlength=size)
+            self.nodes[s] = Node(ids, cells.mass, size, show_prob, groups)
         self.T = dict.fromkeys(self.live, 0.0)
         self.W = {s: np.full(self.nodes[s].size, price[len(s)]) for s in self.live}
 
@@ -182,19 +182,19 @@ class Game:
                 group.pick = pick
                 stay[group.entries] = np.array([o == s for o, _ in group.options])[pick]
                 q[group.entries] = vals[pick, cols]
-            ids, m, P = node.tuple_id, node.mass, node.P
+            ids, m, show_prob = node.tuple_id, node.mass, node.P
             stayed = np.bincount(ids, weights=m * stay, minlength=node.size)
             leaving = np.bincount(ids, weights=m * ~stay * q, minlength=node.size)
-            leave = P - stayed
+            leave = show_prob - stayed
             kept = 1 - leave
-            rate = safe_div(leave * (1 - P), kept).sum()
-            held = safe_div(stayed * (1 - P), kept).sum()
+            rate = safe_div(leave * (1 - show_prob), kept).sum()
+            held = safe_div(stayed * (1 - show_prob), kept).sum()
             # an early sweep can stay on every board (rate 0): T is inf until picks move
             with np.errstate(divide="ignore", invalid="ignore"):
-                T = (c * held + safe_div((1 - P) * leaving, kept).sum()) / rate
-                change = max(change, abs(T - self.T[s]) / max(T, 1e-300))
-            self.T[s] = T
-            self.W[s] = (c * (1 - P) + T - leaving) / kept
+                state_cost = (c * held + safe_div((1 - show_prob) * leaving, kept).sum()) / rate
+                change = max(change, abs(state_cost - self.T[s]) / max(state_cost, 1e-300))
+            self.T[s] = state_cost
+            self.W[s] = (c * (1 - show_prob) + state_cost - leaving) / kept
         return change, flips
 
     def solve(self, fixed: st.Policy | None = None, rounds: int = 100_000) -> float:

@@ -20,7 +20,7 @@ verify:
 
 # ruff + rustfmt + clippy
 format:
-    uv run ruff check --fix .
-    uv run ruff format .
+    ruff check --fix .
+    ruff format .
     cargo fmt -p chuop -p chuop-tui
     cargo clippy -p chuop -p chuop-tui --all-targets
