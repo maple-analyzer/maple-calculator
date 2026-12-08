@@ -41,11 +41,11 @@ pub fn fail_label(fail: usize, left: usize) -> String {
 pub const SUMMARY_TITLE: &str = "기대 소모량 (주문의 흔적, 최적 전략)";
 pub const OPTION_HEADERS: [&str; 3] = ["선택", "선택 후 기대 소모량", "최선 대비"];
 pub const BEST: &str = "최선";
-pub const COMPLETE: &str = "이미 완성된 상태.";
+pub const COMPLETE: &str = "이미 완성된 상태예요.";
 pub const POLICY_CORNER: &str = "실패";
 pub const CURRENT_MARK: &str = "▶";
 pub const CURRENT_MEANING: &str = "현재 상태";
-pub const FREE_ITEMS_NOTE: &str = "무료 아이템이 남아 있을 때의 표. 다 쓰고 나면 유료 기준 표로 바뀜.";
+pub const FREE_ITEMS_NOTE: &str = "무료 아이템이 남아 있을 때의 표예요. 다 쓰고 나면 유료 기준 표로 바뀌어요.";
 
 /// The actions the policy table explains, in legend order.
 pub const LEGEND: [(Action, &str); 3] = [
@@ -53,6 +53,11 @@ pub const LEGEND: [(Action, &str); 3] = [
     (Action::White, "남은 강화 횟수가 0일 때 순백 1장 쓰고 강화"),
     (Action::Innocent, "이노로 초기화"),
 ];
+
+/// A policy table cell read aloud: its place in the table and what to do there.
+pub fn policy_cell_label(succ: usize, fail: usize, action: Action) -> String {
+    format!("{} {fail}실패: {}", succ_label(succ), action_short(action))
+}
 
 /// The word in a policy table cell.
 pub fn action_short(action: Action) -> &'static str {

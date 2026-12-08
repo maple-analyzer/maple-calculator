@@ -29,7 +29,7 @@ use jh::report::SolvedItem;
 /// The `&'static str` in `known` equal to `text`: a string from JavaScript cannot be stored
 /// in a config, the crate's own copy can.
 fn known_text(known: &[&'static str], text: &str, what: &str) -> Result<&'static str, String> {
-    known.iter().copied().find(|item| *item == text).ok_or(format!("{what} {text:?}: {known:?} 중 하나"))
+    known.iter().copied().find(|item| *item == text).ok_or(format!("{what} {text:?}: {known:?} 중 하나여야 해요."))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -47,15 +47,15 @@ fn jh_config(
     let part = known_text(&jh::data::part_names(), part, "부위")?;
     let levels = jh::data::levels(&jh::data::load_part(part));
     if !levels.contains(&level) {
-        return Err(format!("레벨 {level}: {levels:?} 중 하나"));
+        return Err(format!("레벨 {level}: {levels:?} 중 하나여야 해요."));
     }
     let kind = known_text(&kind_labels(), kind, "주문서")?;
     let cap = jh::data::bonus_cap_total();
     if bonus > cap {
-        return Err(format!("추가 확률 {bonus}%p: 0~{cap}"));
+        return Err(format!("추가 확률 {bonus}%p: 0~{cap} 사이여야 해요."));
     }
     if free_whites > MAX_FREE_ITEMS || free_innocents > MAX_FREE_ITEMS {
-        return Err(format!("무료 아이템은 {MAX_FREE_ITEMS}장까지"));
+        return Err(format!("무료 아이템은 {MAX_FREE_ITEMS}장까지 넣을 수 있어요."));
     }
     Ok(ItemConfig { part, level, kind, fever, half, ark, bonus, free_whites, free_innocents })
 }

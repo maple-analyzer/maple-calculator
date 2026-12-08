@@ -96,6 +96,8 @@ pub struct JhOptionRow {
 pub struct JhPolicyCell {
     pub action: String,
     pub text: String,
+    /// What a screen reader says for the cell.
+    pub label: String,
 }
 
 #[wasm_bindgen(getter_with_clone)]
@@ -162,17 +164,19 @@ impl JhItem {
     pub fn report(&self, succ: usize, fail: usize) -> Result<JhReport, String> {
         let n_slots = self.solved.solution.params.n_slots;
         if succ + fail > n_slots {
-            return Err(format!("{succ}성공 {fail}실패: 강화 횟수 {n_slots}회를 넘음"));
+            return Err(format!("{succ}성공 {fail}실패: 강화 횟수 {n_slots}회를 넘어요."));
         }
         let report = build_report(&self.solved, (succ, fail));
         let size = n_slots + 1;
         let policy = (0..size)
             .flat_map(|fail| (0..size).map(move |succ| (succ, fail)))
-            .map(|state| match report.policy.get(&state) {
-                Some(&action) => {
-                    JhPolicyCell { action: action_key(action).into(), text: view::action_short(action).into() }
-                }
-                None => JhPolicyCell { action: String::new(), text: String::new() },
+            .map(|(succ, fail)| match report.policy.get(&(succ, fail)) {
+                Some(&action) => JhPolicyCell {
+                    action: action_key(action).into(),
+                    text: view::action_short(action).into(),
+                    label: view::policy_cell_label(succ, fail, action),
+                },
+                None => JhPolicyCell { action: String::new(), text: String::new(), label: String::new() },
             })
             .collect();
         Ok(JhReport {

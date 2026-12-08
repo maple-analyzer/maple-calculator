@@ -3,7 +3,7 @@
 // number comes from wasm (crates/maple-wasm/src/ability_page.rs).
 
 import { AbilityGuide, ability_fields, type AbilityTarget } from "../wasm/maple_wasm.js";
-import { type Answers, answerLines, drawForm, el, pairs, panel, settle } from "../ui.ts";
+import { type Answers, answerLines, drawForm, el, keepFocus, pairs, panel, settle } from "../ui.ts";
 
 /** Locks or shown targets by line: line -> target position. */
 type Board = Map<number, number>;
@@ -32,7 +32,8 @@ export function abilityPage(host: HTMLElement): void {
   /** Said once above the locks, after a board was completed. */
   let message = "";
 
-  // These stay in the page across redraws so a control keeps its focus.
+  // These are kept across redraws, and `drawBoard` gives a control in them its focus back
+  // after they are put into the new result.
   const locksForm = el("div", "form");
   const shownForm = el("div", "form");
 
@@ -77,14 +78,23 @@ export function abilityPage(host: HTMLElement): void {
 
   const drawBoard = () => {
     if (!guide) return;
+    const session = guide;
+    // What wasm hands over for this drawing is given back once it is drawn, also if that fails.
+    const held: { free(): void }[] = [];
+    const hold = <T extends { free(): void }>(value: T): T => {
+      held.push(value);
+      return value;
+    };
     try {
-      drawSession(guide);
+      keepFocus(() => drawSession(session, hold));
     } catch (error) {
       result.replaceChildren(el("p", "error", [String(error)]));
+    } finally {
+      for (const value of held) value.free();
     }
   };
 
-  const drawSession = (session: AbilityGuide) => {
+  const drawSession = (session: AbilityGuide, hold: <T extends { free(): void }>(value: T) => T) => {
     const targets = session.targets();
     const lines = [...session.lines()];
     const state = boardText(locks);
@@ -122,7 +132,7 @@ export function abilityPage(host: HTMLElement): void {
       },
     );
 
-    const board = session.board(state);
+    const board = hold(session.board(state));
     const said = message ? [el("p", "done", [message])] : [];
     if (board.complete) {
       result.replaceChildren(
@@ -178,7 +188,8 @@ export function abilityPage(host: HTMLElement): void {
         drawBoard();
       },
     );
-    const outcome = session.outcome(state, shownText);
+    const outcome = hold(session.outcome(state, shownText));
+    const emptyLine = session.empty_line();
     const choices =
       outcome.kind === "choose"
         ? [
@@ -191,7 +202,7 @@ export function abilityPage(host: HTMLElement): void {
                   const target = choice.targets[index];
                   return [
                     el("span", "", [String(line)]),
-                    target < 0 ? el("span", "dim", ["·"]) : el("span", targets[target].grade, [targets[target].name]),
+                    target < 0 ? el("span", "dim", [emptyLine]) : el("span", targets[target].grade, [targets[target].name]),
                   ];
                 });
                 const card = el("button", choice.badge ? "choice best" : "choice", [
@@ -219,8 +230,6 @@ export function abilityPage(host: HTMLElement): void {
       panel(board.hits_title, [hits, ...(board.note ? [el("p", "note", [board.note])] : [])]),
       panel(session.outcome_title(), [el("div", "stack", [shownForm, ...choices])]),
     );
-    board.free();
-    outcome.free();
   };
 
   drawGoal();

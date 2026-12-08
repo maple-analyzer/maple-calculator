@@ -5,7 +5,10 @@ web/dist with `vite preview` and drives Firefox over Marionette. Both listen on 
 on fixed ports, and both are stopped before the script returns.
 
     web-check.py                 # every page: text to target/web-check/<page>.txt, a screenshot
-    web-check.py jh action.js    # run a script file on one page first (e.g. click something)
+    web-check.py jh              # one page
+    web-check.py jh action.js    # run a script file on that page first (e.g. click something)
+
+A preview server already on the port (`just web-preview`) is used and left running.
 """
 
 import base64
@@ -26,6 +29,7 @@ SITE = f"http://127.0.0.1:{SITE_PORT}/maple-calculator/"
 MARIONETTE_PORT = 41828  # set in the profile below; Firefox binds it to loopback only
 PAGES = ["jh", "chuop", "ability"]
 WIDTHS = {"wide": 1280, "narrow": 420}
+READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
 
 
 class Marionette:
@@ -37,14 +41,20 @@ class Marionette:
         self._read()  # the server's hello
         self.send("WebDriver:NewSession", {})
 
+    def _take(self, size: int) -> bytes:
+        data = self.sock.recv(size)
+        if not data:  # recv gives b"" for ever once Firefox has gone
+            raise ConnectionError("Firefox closed the Marionette connection")
+        return data
+
     def _read(self) -> object:
         size = b""
         while not size.endswith(b":"):
-            size += self.sock.recv(1)
+            size += self._take(1)
         left = int(size[:-1])
         data = b""
         while len(data) < left:
-            data += self.sock.recv(left - len(data))
+            data += self._take(left - len(data))
         return json.loads(data)
 
     def send(self, command: str, params: dict) -> object:
@@ -60,59 +70,86 @@ class Marionette:
         return self.send("WebDriver:ExecuteScript", {"script": source, "args": []})
 
 
+def listening(port: int) -> bool:
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+        return True
+    except OSError:
+        return False
+
+
 def wait_for_port(port: int) -> None:
     for _ in range(100):
-        try:
-            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+        if listening(port):
             return
-        except OSError:
-            time.sleep(0.2)
+        time.sleep(0.2)
     sys.exit(f"nothing listening on 127.0.0.1:{port}")
 
 
 def stop(process: subprocess.Popen) -> None:
-    os.killpg(process.pid, signal.SIGTERM)
-    process.wait(timeout=20)
+    """End the process and everything it started; never raises, so the next one is stopped too."""
+    for sign in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sign)
+            process.wait(timeout=20)
+            return
+        except ProcessLookupError:
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def look(client: Marionette, pages: list[str], action: str | None) -> None:
+    for page in pages:
+        for name, width in WIDTHS.items():
+            client.send("WebDriver:SetWindowRect", {"width": width, "height": 1000})
+            client.send("WebDriver:Navigate", {"url": "about:blank"})
+            client.send("WebDriver:Navigate", {"url": f"{SITE}#/{page}"})
+            for _ in range(50):  # the page draws after the wasm module has loaded
+                if client.script(READY):
+                    break
+                time.sleep(0.1)
+            else:
+                sys.exit(f"{page}: the page did not draw")
+            if action:
+                client.script(action)
+            if name == "wide":
+                text = client.script("return document.body.innerText")
+                (OUT / f"{page}.txt").write_text(str(text) + "\n", encoding="utf-8")
+            shot = client.send("WebDriver:TakeScreenshot", {"full": True})
+            (OUT / f"{page}-{name}.png").write_bytes(base64.b64decode(str(shot)))
+        print(f"{page}: target/web-check/{page}.txt, {page}-wide.png, {page}-narrow.png")
 
 
 def main() -> None:
-    only, action = (sys.argv[1], Path(sys.argv[2]).read_text(encoding="utf-8")) if len(sys.argv) == 3 else (None, None)
+    args = sys.argv[1:]
+    if len(args) > 2 or (args and args[0] not in PAGES):
+        sys.exit(f"usage: web-check.py [{'|'.join(PAGES)} [action.js]]")
+    pages = args[:1] or PAGES
+    action = Path(args[1]).read_text(encoding="utf-8") if len(args) == 2 else None
+
     OUT.mkdir(parents=True, exist_ok=True)
     profile = OUT / "profile"
     shutil.rmtree(profile, ignore_errors=True)  # a kept profile could show a cached, older build
     profile.mkdir()
     (profile / "user.js").write_text(f'user_pref("marionette.port", {MARIONETTE_PORT});\n', encoding="utf-8")
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "start_new_session": True}
-    server = subprocess.Popen(["npx", "--no-install", "vite", "preview"], cwd=ROOT / "web", **quiet)
-    browser = subprocess.Popen(
-        ["firefox", "--headless", "--no-remote", "--marionette", "--profile", str(profile)], **quiet
-    )
+
+    started: list[subprocess.Popen] = []
     try:
+        if listening(SITE_PORT):
+            # `just web-preview` left running by hand serves the same web/dist; it is not ours to stop.
+            print(f"127.0.0.1:{SITE_PORT} is already serving; using it and leaving it running")
+        else:
+            started.append(subprocess.Popen(["npx", "--no-install", "vite", "preview"], cwd=ROOT / "web", **quiet))
+        browser = ["firefox", "--headless", "--no-remote", "--marionette", "--profile", str(profile)]
+        started.append(subprocess.Popen(browser, **quiet))
         wait_for_port(SITE_PORT)
         wait_for_port(MARIONETTE_PORT)
-        client = Marionette()
-        for page in [only] if only else PAGES:
-            for name, width in WIDTHS.items():
-                client.send("WebDriver:SetWindowRect", {"width": width, "height": 1000})
-                client.send("WebDriver:Navigate", {"url": "about:blank"})
-                client.send("WebDriver:Navigate", {"url": f"{SITE}#/{page}"})
-                for _ in range(50):  # the page draws after the wasm module has loaded
-                    if client.script(
-                        "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
-                    ):
-                        break
-                    time.sleep(0.1)
-                if action:
-                    client.script(action)
-                if name == "wide":
-                    text = client.script("return document.body.innerText")
-                    (OUT / f"{page}.txt").write_text(str(text) + "\n", encoding="utf-8")
-                shot = client.send("WebDriver:TakeScreenshot", {"full": True})
-                (OUT / f"{page}-{name}.png").write_bytes(base64.b64decode(str(shot)))
-            print(f"{page}: target/web-check/{page}.txt, {page}-wide.png, {page}-narrow.png")
+        look(Marionette(), pages, action)
     finally:
-        stop(browser)
-        stop(server)
+        for process in reversed(started):
+            stop(process)
 
 
 if __name__ == "__main__":

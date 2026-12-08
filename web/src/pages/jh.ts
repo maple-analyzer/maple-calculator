@@ -37,7 +37,7 @@ function policyTable(report: JhReport, pick: (succ: number, fail: number) => voi
       const button = el("button", current ? "" : actionClass(cell.action), [text], {
         type: "button",
         "aria-current": String(current),
-        "aria-label": `${succ}성공 ${fail}실패: ${cell.text}`,
+        "aria-label": cell.label,
       });
       button.addEventListener("click", () => pick(succ, fail));
       return el("td", "", [button]);
@@ -117,6 +117,7 @@ export function jhPage(host: HTMLElement): void {
       const key = ITEM_KEYS.map((name) => answers[name]).join("|");
       if (!item || key !== itemKey) {
         item?.free();
+        item = undefined; // a failed solve must not leave the freed one in use
         item = new JhItem(
           answers.part,
           Number(answers.level),
@@ -132,12 +133,18 @@ export function jhPage(host: HTMLElement): void {
         itemKey = key;
       }
       const report = item.report(Number(answers.succ), Number(answers.fail));
-      drawResult(result, report, (succ, fail) => {
-        answers.succ = String(succ);
-        answers.fail = String(fail);
-        draw();
-      });
-      report.free();
+      // The table is drawn anew, so a cell that was pressed hands its focus to the current one.
+      const inTable = result.querySelector(".policy")?.contains(document.activeElement);
+      try {
+        drawResult(result, report, (succ, fail) => {
+          answers.succ = String(succ);
+          answers.fail = String(fail);
+          draw();
+        });
+      } finally {
+        report.free();
+      }
+      if (inTable) result.querySelector<HTMLElement>(`.policy [aria-current="true"]`)?.focus({ preventScroll: true });
     } catch (error) {
       result.replaceChildren(el("p", "error", [String(error)]));
     }

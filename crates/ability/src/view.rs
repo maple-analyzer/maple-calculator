@@ -28,6 +28,9 @@ pub fn grade_question(option_name: &str) -> String {
     format!("{option_name}: 등급은?")
 }
 
+/// The unit an exchange rate is typed in.
+pub const RATE_UNIT: &str = "만";
+
 /// The exchange-rate question for `currency`, answered in 만 of the base currency.
 pub fn rate_question(currency: &str) -> String {
     format!(

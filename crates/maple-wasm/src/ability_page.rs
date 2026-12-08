@@ -77,7 +77,7 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
     let top = slots.iter().filter(|(_, grade)| *grade == Some(TARGET_GRADES[0])).count();
     for (currency, default) in guide::rate_currencies(per_target_reset_type(top)) {
         fields.push(
-            Field::count(&format!("rate_{currency}"), &view::rate_question(currency), MAX_RATE, "만")
+            Field::count(&format!("rate_{currency}"), &view::rate_question(currency), MAX_RATE, view::RATE_UNIT)
                 .starting_at(default.round().to_string()),
         );
     }
@@ -302,6 +302,11 @@ impl AbilityGuide {
     /// Said after a board was completed.
     pub fn completed(&self) -> String {
         view::COMPLETED.into()
+    }
+
+    /// Shown for a line with no target on it.
+    pub fn empty_line(&self) -> String {
+        view::EMPTY_LINE.into()
     }
 
     pub fn targets_label(&self) -> String {

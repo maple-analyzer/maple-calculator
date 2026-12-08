@@ -5,7 +5,7 @@
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use chuop::config::{COMPONENTS, DEFAULT_ATTACK_TIER, Kind, default_weight, weight_components};
-use chuop::fixed::{MAX_WHOLE, Milli};
+use chuop::fixed::Milli;
 use chuop::view::{self, Role};
 
 use crate::field::{Field, Pair, TextCell, TextTable, answer_lines};
@@ -128,7 +128,7 @@ pub fn chuop_report(answers: &str) -> Result<ChuopReport, String> {
     // Typed numbers are checked here, so the message names the question, not its key.
     for (key, label) in decimal_questions(kind, level, answered) {
         if answered(key).is_some_and(|text| Milli::parse(text).is_none()) {
-            return Err(format!("{label}: 0 이상 {MAX_WHOLE} 이하, 소수 셋째 자리까지의 수를 넣어 주세요."));
+            return Err(view::bad_number(&label));
         }
     }
     // "any" is the page's word for a tier that need not appear: the key is left out.

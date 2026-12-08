@@ -2,6 +2,7 @@
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
 use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL};
+use crate::fixed::MAX_WHOLE;
 use crate::format::{meso, meso_eok, num, percent};
 use crate::report::Report;
 
@@ -60,6 +61,11 @@ pub struct Table {
 }
 
 /// The goal, as (label, value) rows.
+/// Said when a typed weight or target cannot be read; `question` is the field's label.
+pub fn bad_number(question: &str) -> String {
+    format!("{question}: 0 이상 {MAX_WHOLE} 이하, 소수 셋째 자리까지의 수를 넣어 주세요.")
+}
+
 pub fn header(report: &Report) -> Vec<(String, String)> {
     let goal = &report.goal;
     let mut rows = goal.summary();

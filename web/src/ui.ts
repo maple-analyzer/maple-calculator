@@ -114,7 +114,53 @@ export function answerLines(fields: Field[], answers: Answers): string {
   return fields.map((field) => `${field.key}=${answers[field.key]}`).join("\n");
 }
 
-function control(field: Field, value: string, id: string, set: (value: string) => void): HTMLElement {
+/** Run `draw`, then give focus back to the control that had it if drawing moved that control
+ * (moving an element in the page takes its focus away). */
+export function keepFocus(draw: () => void): void {
+  const active = document.activeElement;
+  draw();
+  if (active instanceof HTMLElement && active.isConnected && document.activeElement !== active) {
+    active.focus({ preventScroll: true });
+  }
+}
+
+// A typed answer is taken when its box loses focus. When a press on something else caused
+// that, drawing at once would replace what is being pressed and the click would be lost, so
+// the answer waits until the press is over.
+let pressing = false;
+const released = () => {
+  pressing = false;
+};
+window.addEventListener("pointerdown", () => (pressing = true), true);
+window.addEventListener("pointerup", released, true);
+window.addEventListener("pointercancel", released, true);
+
+function afterPress(act: () => void): void {
+  if (!pressing) return act();
+  const later = () => {
+    window.removeEventListener("pointerup", later);
+    window.removeEventListener("pointercancel", later);
+    setTimeout(act); // after the click that follows the release
+  };
+  window.addEventListener("pointerup", later);
+  window.addEventListener("pointercancel", later);
+}
+
+/** One question on the page: its row, and how to show another answer in it. */
+type Row = { node: HTMLElement; show: (value: string) => void };
+/** A drawn form: its rows by field key, and who to tell about an answer. */
+type Form = { rows: Map<string, Row & { shape: string }>; change: (key: string, value: string) => void };
+const forms = new WeakMap<HTMLElement, Form>();
+
+/** What a row is built from, apart from the answer; a row is kept while this stays the same. */
+const shapeOf = (field: Field) =>
+  JSON.stringify([field.kind, field.label, field.unit, field.choices.map((choice) => [choice.label, choice.value])]);
+
+function row(field: Field, set: (value: string) => void): Row {
+  const id = `field-${field.key}`;
+  const framed = (tag: "span" | "label", control: HTMLElement) =>
+    el("div", "field", [el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {}), control]);
+
   if (field.kind !== "pick") {
     const count = field.kind === "count";
     const input = el("input", "", [], {
@@ -122,23 +168,32 @@ function control(field: Field, value: string, id: string, set: (value: string) =
       type: "text",
       inputmode: count ? "numeric" : "decimal",
       autocomplete: "off",
-      value,
     });
-    input.addEventListener("change", () => set(input.value));
+    input.addEventListener("change", () => {
+      const typed = input.value; // a drawing before the press is over would put the old answer back
+      afterPress(() => set(typed));
+    });
     input.addEventListener("focus", () => input.select());
-    return count ? el("div", "with-unit", [input, field.unit]) : input;
+    return {
+      node: framed("label", count ? el("div", "with-unit", [input, field.unit]) : input),
+      show: (value) => {
+        if (input.value !== value) input.value = value; // setting it would drop the selection
+      },
+    };
   }
   if (asSegments(field)) {
     const buttons = field.choices.map((choice) => {
-      const button = el("button", "", [choice.label], {
-        type: "button",
-        "aria-pressed": String(choice.value === value),
-        "data-value": choice.value,
-      });
+      const button = el("button", "", [choice.label], { type: "button" });
       button.addEventListener("click", () => set(choice.value));
       return button;
     });
-    return el("div", "segments", buttons, { id, role: "group" });
+    return {
+      node: framed("span", el("div", "segments", buttons, { id, role: "group" })),
+      show: (value) =>
+        buttons.forEach((button, index) =>
+          button.setAttribute("aria-pressed", String(field.choices[index].value === value)),
+        ),
+    };
   }
   const select = el(
     "select",
@@ -146,15 +201,14 @@ function control(field: Field, value: string, id: string, set: (value: string) =
     field.choices.map((choice) => el("option", "", [choice.label], { value: choice.value })),
     { id },
   );
-  select.value = value;
   select.addEventListener("change", () => set(select.value));
-  return select;
+  return { node: framed("label", select), show: (value) => (select.value = value) };
 }
 
 /**
  * Draw `fields` into `host` with `answers` filled in. `change` is called with the key and new
- * value when the player answers; the caller settles the answers and draws again. Focus stays
- * on the control that was used.
+ * value when the player answers; the caller settles the answers and draws again. A question
+ * that is still asked keeps its control, so focus and a click in progress stay where they are.
  */
 export function drawForm(
   host: HTMLElement,
@@ -162,23 +216,37 @@ export function drawForm(
   answers: Answers,
   change: (key: string, value: string) => void,
 ): void {
-  const active = document.activeElement as HTMLElement | null;
-  const focusedId = active?.closest("[id]")?.id;
-  const focusedValue = active?.getAttribute("data-value");
+  const form = forms.get(host) ?? { rows: new Map(), change };
+  forms.set(host, form);
+  form.change = change;
 
-  host.replaceChildren(
-    ...fields.map((field) => {
-      const id = `field-${field.key}`;
-      const input = control(field, answers[field.key], id, (value) => change(field.key, value));
-      const tag = input.classList.contains("segments") ? "span" : "label";
-      const label = el(tag, "field-label", [field.label], tag === "label" ? { for: id } : {});
-      return el("div", "field", [label, input]);
-    }),
-  );
+  const focusedId = host.contains(document.activeElement) ? document.activeElement?.closest("[id]")?.id : undefined;
+  const rows: Form["rows"] = new Map();
+  for (const field of fields) {
+    const shape = shapeOf(field);
+    const kept = form.rows.get(field.key);
+    const current =
+      kept?.shape === shape ? kept : { shape, ...row(field, (value) => form.change(field.key, value)) };
+    current.show(answers[field.key]);
+    rows.set(field.key, current);
+  }
+  form.rows = rows;
 
-  if (focusedId && host.querySelector(`#${CSS.escape(focusedId)}`)) {
-    const target = host.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`)!;
-    const pressed = focusedValue ? target.querySelector<HTMLElement>(`[aria-pressed="true"]`) : null;
-    (pressed ?? target).focus({ preventScroll: true });
+  // Put the rows in order, moving only those out of place.
+  let next = host.firstElementChild;
+  for (const { node } of rows.values()) {
+    if (node === next) next = next.nextElementSibling;
+    else host.insertBefore(node, next);
+  }
+  while (next) {
+    const extra = next;
+    next = next.nextElementSibling;
+    extra.remove();
+  }
+
+  // The focused control was rebuilt (its choices changed): focus what took its place.
+  if (focusedId && !host.contains(document.activeElement)) {
+    const control = host.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`);
+    (control?.querySelector<HTMLElement>(`[aria-pressed="true"]`) ?? control)?.focus({ preventScroll: true });
   }
 }
