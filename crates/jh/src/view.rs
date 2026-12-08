@@ -1,6 +1,7 @@
 //! What the result screen says, as plain text: every label, title and formatted number, once.
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
+use crate::data;
 use crate::format::num;
 use crate::report::Report;
 use crate::solver::{Action, INNOCENT_FREE, INNOCENT_PAID, SCROLL, WHITE_FREE, WHITE_PAID};
@@ -27,6 +28,17 @@ pub fn kind_label(kind: &str) -> String {
 
 pub fn bonus_label(points: usize) -> String {
     format!("{points}%p")
+}
+
+/// The answers to an on/off question, on first: upgrading is usually done only during fever
+/// and half-price events.
+pub fn flag_choices() -> [(&'static str, bool); 2] {
+    [true, false].map(|flag| (on_off(flag), flag))
+}
+
+/// The answers to a bonus question, highest first; `cap_key` names its row of bonuses.csv.
+pub fn bonus_choices(cap_key: &str) -> Vec<(String, usize)> {
+    (0..=data::bonus_cap(cap_key) as usize).rev().map(|points| (bonus_label(points), points)).collect()
 }
 
 pub fn succ_label(succ: usize) -> String {
@@ -57,6 +69,33 @@ pub const LEGEND: [(Action, &str); 3] = [
 /// A policy table cell read aloud: its place in the table and what to do there.
 pub fn policy_cell_label(succ: usize, fail: usize, action: Action) -> String {
     format!("{} {fail}실패: {}", succ_label(succ), action_short(action))
+}
+
+/// The text of a policy table cell; the cell of the current state carries the mark.
+pub fn policy_cell(action: Action, current: bool) -> String {
+    format!("{}{}", if current { CURRENT_MARK } else { "" }, action_short(action))
+}
+
+/// Said for an answer that is not one of `known` (`what` names the question).
+pub fn not_among(what: &str, text: &str, known: &[&str]) -> String {
+    format!("{what} {text:?}: {known:?} 중 하나여야 해요.")
+}
+
+pub fn bad_level(level: u32, levels: &[u32]) -> String {
+    format!("레벨 {level}: {levels:?} 중 하나여야 해요.")
+}
+
+pub fn bad_bonus(bonus: u32, cap: u32) -> String {
+    format!("추가 확률 {bonus}%p: 0~{cap} 사이여야 해요.")
+}
+
+pub fn too_many_free_items(max: usize) -> String {
+    format!("무료 아이템은 {max}장까지 넣을 수 있어요.")
+}
+
+/// Said for a state with more attempts than the item has slots.
+pub fn bad_state(succ: usize, fail: usize, n_slots: usize) -> String {
+    format!("{succ}성공 {fail}실패: 강화 횟수 {n_slots}회를 넘어요.")
 }
 
 /// The word in a policy table cell.

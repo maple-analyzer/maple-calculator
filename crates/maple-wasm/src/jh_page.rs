@@ -8,7 +8,7 @@ use jh::report::{SolvedItem, build_report};
 use jh::solver::Action;
 use jh::view;
 
-use crate::field::{Field, Pair};
+use crate::field::{Field, Pair, answer, answer_lines};
 use crate::jh_config;
 
 /// The name the page styles an action by.
@@ -22,26 +22,30 @@ fn action_key(action: Action) -> &'static str {
 }
 
 fn flags() -> Vec<(String, String)> {
-    [true, false].into_iter().map(|flag| (view::on_off(flag).to_string(), flag.to_string())).collect()
+    view::flag_choices().into_iter().map(|(label, flag)| (label.to_string(), flag.to_string())).collect()
 }
 
 fn bonus(cap_key: &str) -> Vec<(String, String)> {
-    (0..=jh::data::bonus_cap(cap_key) as usize)
-        .rev()
-        .map(|points| (view::bonus_label(points), points.to_string()))
-        .collect()
+    view::bonus_choices(cap_key).into_iter().map(|(label, points)| (label, points.to_string())).collect()
+}
+
+/// The number answered for `key`; 0 when it is missing or not a number.
+fn number<T: std::str::FromStr + Default>(pairs: &[(&str, &str)], key: &str) -> T {
+    answer(pairs, key).and_then(|text| text.parse().ok()).unwrap_or_default()
 }
 
 /// The questions in order. Two lists depend on earlier answers: the levels on `part`, the
-/// failures on `part` and `succ`. An unknown `part` or a `succ` over the slots falls back to
-/// the first choice, so the page can ask before anything is answered.
+/// failures on `part` and `succ`. `answers` are the answers so far as `key=value` lines; an
+/// unknown `part` or a `succ` over the slots falls back to the first choice, so the page can
+/// ask before anything is answered.
 #[wasm_bindgen]
-pub fn jh_fields(part: &str, succ: usize) -> Vec<Field> {
+pub fn jh_fields(answers: &str) -> Vec<Field> {
+    let pairs = answer_lines(answers);
     let parts = jh::data::part_names();
-    let part = parts.iter().copied().find(|name| *name == part).unwrap_or(parts[0]);
-    let loaded = jh::data::load_part(part);
+    let part = answer(&pairs, "part").and_then(|text| parts.iter().copied().find(|name| *name == text));
+    let loaded = jh::data::load_part(part.unwrap_or(parts[0]));
     let n_slots = loaded.n_slots;
-    let succ = if succ <= n_slots { succ } else { 0 };
+    let succ = Some(number::<usize>(&pairs, "succ")).filter(|succ| *succ <= n_slots).unwrap_or(0);
     let top = n_slots - succ;
     vec![
         Field::pick("part", view::PART, parts.iter().map(|name| (name.to_string(), name.to_string()))),
@@ -95,6 +99,7 @@ pub struct JhOptionRow {
 #[derive(Clone, Default)]
 pub struct JhPolicyCell {
     pub action: String,
+    /// The word shown; the current state's cell carries the mark.
     pub text: String,
     /// What a screen reader says for the cell.
     pub label: String,
@@ -143,28 +148,29 @@ pub struct JhItem {
 
 #[wasm_bindgen]
 impl JhItem {
+    /// Solve the item the page's answers describe (`key=value` lines, the keys of `jh_fields`).
     #[wasm_bindgen(constructor)]
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        part: &str,
-        level: u32,
-        kind: &str,
-        fever: bool,
-        half: bool,
-        ark: bool,
-        dexterity: u32,
-        guild: u32,
-        free_whites: usize,
-        free_innocents: usize,
-    ) -> Result<JhItem, String> {
-        let config = jh_config(part, level, kind, fever, half, ark, dexterity + guild, free_whites, free_innocents)?;
+    pub fn new(answers: &str) -> Result<JhItem, String> {
+        let pairs = answer_lines(answers);
+        let flag = |key: &str| answer(&pairs, key) == Some("true");
+        let config = jh_config(
+            answer(&pairs, "part").unwrap_or_default(),
+            number(&pairs, "level"),
+            answer(&pairs, "kind").unwrap_or_default(),
+            flag("fever"),
+            flag("half"),
+            flag("ark"),
+            number::<u32>(&pairs, "dexterity") + number::<u32>(&pairs, "guild"),
+            number(&pairs, "free_whites"),
+            number(&pairs, "free_innocents"),
+        )?;
         Ok(JhItem { solved: SolvedItem::new(config) })
     }
 
     pub fn report(&self, succ: usize, fail: usize) -> Result<JhReport, String> {
         let n_slots = self.solved.solution.params.n_slots;
         if succ + fail > n_slots {
-            return Err(format!("{succ}성공 {fail}실패: 강화 횟수 {n_slots}회를 넘어요."));
+            return Err(view::bad_state(succ, fail, n_slots));
         }
         let report = build_report(&self.solved, (succ, fail));
         let size = n_slots + 1;
@@ -173,7 +179,7 @@ impl JhItem {
             .map(|(succ, fail)| match report.policy.get(&(succ, fail)) {
                 Some(&action) => JhPolicyCell {
                     action: action_key(action).into(),
-                    text: view::action_short(action).into(),
+                    text: view::policy_cell(action, (succ, fail) == report.state),
                     label: view::policy_cell_label(succ, fail, action),
                 },
                 None => JhPolicyCell::default(),

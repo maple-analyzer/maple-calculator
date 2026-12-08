@@ -24,7 +24,7 @@ pub fn dotted(rows: &[(String, Option<String>)]) -> Vec<String> {
     let left_width = rows.iter().filter(|(_, r)| r.is_some()).map(|(l, _)| width(l)).max().unwrap_or(0);
     rows.iter()
         .map(|(left, right)| match right {
-            Some(right) => format!("{left}{} · {right}", " ".repeat(left_width.saturating_sub(width(left)))),
+            Some(right) => format!("{left}{}{}{right}", " ".repeat(left_width.saturating_sub(width(left))), view::DOT),
             None => left.clone(),
         })
         .collect()
@@ -145,7 +145,7 @@ pub fn summary(session: &Session, s: &State) -> Vec<String> {
         .map(|(i, (amount, currency))| {
             let label = if i == 0 { view::COST_LEFT } else { "" };
             let pad = " ".repeat(amount_width - width(amount));
-            (Cell::new(label, LABEL), Cell::new(format!("{pad}{amount} {currency}"), EMPHASIS))
+            (Cell::new(label, LABEL), Cell::new(view::cost_text(&format!("{pad}{amount}"), currency), EMPHASIS))
         })
         .collect();
     rows.push((Cell::new(view::RESETS_LEFT, LABEL), Cell::new(view::reset_count(mean), NUMBER)));
@@ -247,8 +247,11 @@ fn aligned_sides(session: &Session, choices: &[Choice]) -> Vec<[String; 2]> {
     cells
         .iter()
         .map(|row| {
-            let means: Vec<String> = (0..n).map(|i| format!("{} {}", right(row, i), costs[0][i].1)).collect();
-            [format!("{} {}", label(labels[0]), means.join(" / ")), format!("{} {}", label(labels[1]), right(row, n))]
+            let means: Vec<String> = (0..n).map(|i| view::cost_text(&right(row, i), costs[0][i].1)).collect();
+            [
+                format!("{} {}", label(labels[0]), means.join(view::COST_JOIN)),
+                format!("{} {}", label(labels[1]), right(row, n)),
+            ]
         })
         .collect()
 }

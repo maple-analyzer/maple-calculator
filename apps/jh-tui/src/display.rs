@@ -84,12 +84,12 @@ pub fn print_policy_grid(report: &Report) {
                 let cell = match report.policy.get(&(succ, fail)) {
                     None => Cell::bare(""),
                     Some(&action) if (succ, fail) == report.state => {
-                        Cell::new(format!("{}{}", view::CURRENT_MARK, view::action_short(action)), EMPHASIS)
+                        Cell::new(view::policy_cell(action, true), EMPHASIS)
                     }
                     Some(&action) => {
                         // In the marked column a space keeps the words aligned under the mark.
                         let pad = if succ == marked_succ { " " } else { "" };
-                        Cell::new(format!("{pad}{}", view::action_short(action)), action_style(action))
+                        Cell::new(format!("{pad}{}", view::policy_cell(action, false)), action_style(action))
                     }
                 };
                 cells.push(cell);

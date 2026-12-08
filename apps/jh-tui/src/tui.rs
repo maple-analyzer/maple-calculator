@@ -47,15 +47,11 @@ fn flag(answers: &Answers, key: &str) -> bool {
 }
 
 fn on_off(_answers: &Answers) -> Options {
-    // O first: upgrading is usually done only during fever and half-price events.
-    vec![("O".into(), Value::Flag(true)), ("X".into(), Value::Flag(false))]
+    view::flag_choices().into_iter().map(|(label, flag)| (label.into(), Value::Flag(flag))).collect()
 }
 
 fn bonus_points(cap_key: &str) -> Options {
-    (0..=data::bonus_cap(cap_key) as usize)
-        .rev()
-        .map(|value| (view::bonus_label(value), Value::Number(value)))
-        .collect()
+    view::bonus_choices(cap_key).into_iter().map(|(label, value)| (label, Value::Number(value))).collect()
 }
 
 fn n_slots(answers: &Answers) -> usize {

@@ -2,14 +2,29 @@
 // the result comes from wasm (crates/maple-wasm/src/jh_page.rs).
 
 import { JhItem, jh_fields, type JhReport } from "../wasm/maple_wasm.js";
-import { type Answers, ask, calculator, el, keepFocus, pairs, panel, showResult, table } from "../ui.ts";
+import {
+  type Answers,
+  allAnswerLines,
+  answerLines,
+  ask,
+  calculator,
+  el,
+  keepFocus,
+  pairs,
+  panel,
+  showResult,
+  table,
+} from "../ui.ts";
+
+/** The answers that say where the item stands, not what it is. */
+const STATE_KEYS = ["succ", "fail"];
 
 /** The class an action is coloured by; "done" is also a page-wide class, hence the suffix. */
 const actionClass = (action: string) => (action === "done" ? "done-action" : action);
 
 function policyTable(report: JhReport, pick: (succ: number, fail: number) => void): HTMLElement {
   // Each read copies the value out of wasm, so what the loops need is read once.
-  const { policy_size: size, policy, succ: atSucc, fail: atFail, current_mark: mark } = report;
+  const { policy_size: size, policy, succ: atSucc, fail: atFail } = report;
   const head = el("tr", "", [
     el("th", "label", [report.policy_corner]),
     ...Array.from({ length: size }, (_, succ) => el("th", "label", [String(succ)])),
@@ -19,8 +34,7 @@ function policyTable(report: JhReport, pick: (succ: number, fail: number) => voi
       const cell = policy[fail * size + succ];
       if (!cell.action) return el("td");
       const current = succ === atSucc && fail === atFail;
-      const text = current ? `${mark}${cell.text}` : cell.text;
-      const button = el("button", current ? "" : actionClass(cell.action), [text], {
+      const button = el("button", current ? "" : actionClass(cell.action), [cell.text], {
         type: "button",
         "aria-current": String(current),
         "aria-label": cell.label,
@@ -88,26 +102,17 @@ export function jhPage(host: HTMLElement): () => void {
 
   const draw = (): void =>
     keepFocus(host, () => {
-      ask(form, () => jh_fields(answers.part ?? "", Number(answers.succ ?? 0)), answers, draw);
+      const asked = ask(form, () => jh_fields(allAnswerLines(answers)), answers, draw);
       showResult(result, (hold) => {
         // The answers that describe the item; while they stay the same it is not solved again.
-        const described = [
-          answers.part,
-          Number(answers.level),
-          answers.kind,
-          answers.fever === "true",
-          answers.half === "true",
-          answers.ark === "true",
-          Number(answers.dexterity),
-          Number(answers.guild),
-          Number(answers.free_whites),
-          Number(answers.free_innocents),
-        ] as const;
-        const key = described.join("|");
+        const key = answerLines(
+          asked.filter((field) => !STATE_KEYS.includes(field.key)),
+          answers,
+        );
         if (!item || key !== itemKey) {
           item?.free();
           item = undefined; // a failed solve must not leave the freed one in use
-          item = new JhItem(...described);
+          item = new JhItem(key);
           itemKey = key;
         }
         const report = hold(item.report(Number(answers.succ), Number(answers.fail)));

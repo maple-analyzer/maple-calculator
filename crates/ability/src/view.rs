@@ -10,6 +10,10 @@ use crate::strategy::State;
 // --- The goal --------------------------------------------------------------------------------
 
 pub const GOAL_TITLE: &str = "목표";
+/// Between the two halves of one answer: "보공 · 레전드리", "예 · 반값 가격".
+pub const DOT: &str = " · ";
+/// Between the amounts of a cost in several currencies.
+pub const COST_JOIN: &str = " / ";
 pub const TARGETS: &str = "목표 옵션";
 pub const GRADE: &str = "등급";
 pub const RESET_TYPE: &str = "재설정 종류";
@@ -30,6 +34,46 @@ pub fn grade_question(option_name: &str) -> String {
 
 /// The unit an exchange rate is typed in.
 pub const RATE_UNIT: &str = "만";
+
+/// The heading of one target's question: "목표 옵션 2".
+pub fn target_slot(slot: usize) -> String {
+    format!("{TARGETS} {slot}")
+}
+
+/// A target with its grade: "보공 · 레전드리".
+pub fn target_label(name: &str, grade: &str) -> String {
+    format!("{name}{DOT}{}", grade_text(grade))
+}
+
+/// An answer to the event question with what it means: "예 · 반값 가격".
+pub fn event_choice(answer: &str, meaning: &str) -> String {
+    format!("{answer}{DOT}{meaning}")
+}
+
+/// An amount with its currency: "444만 명성치".
+pub fn cost_text(amount: &str, currency: &str) -> String {
+    format!("{amount} {currency}")
+}
+
+/// Said when a target slot has no option or grade yet.
+pub fn target_missing(slot: usize) -> String {
+    format!("{}: 옵션과 등급을 골라 주세요.", target_slot(slot))
+}
+
+/// Said when a typed exchange rate is not a whole number up to `max`.
+pub fn bad_rate(currency: &str, max: usize) -> String {
+    format!("{}: 0~{max} 사이의 정수를 넣어 주세요.", rate_question(currency))
+}
+
+/// Said when a lock state cannot be read or cannot be on the board.
+pub fn bad_state(text: &str) -> String {
+    format!("잠금 상태 {text:?}를 읽을 수 없어요.")
+}
+
+/// Said when `shown` cannot follow a reset from the locks `state`.
+pub fn impossible_outcome(shown: &str, state: &str) -> String {
+    format!("{shown:?}는 {state:?}에서 나올 수 없는 결과예요.")
+}
 
 /// The exchange-rate question for `currency`, answered in 만 of the base currency.
 pub fn rate_question(currency: &str) -> String {
@@ -139,7 +183,7 @@ pub fn release_notice(session: &Session, s: &State) -> Option<[String; 3]> {
         .zip(kept.iter().zip(freed))
         .map(|(c, (k, f))| format!("{} → {} {}", amount(*k, c), amount(*f, c), config::lookup(&CURRENCY_NAMES, c)))
         .collect::<Vec<_>>()
-        .join(" / ");
+        .join(COST_JOIN);
     Some([
         "지금 잠금은 그대로 두는 것보다 풀어 두는 게 나아요.".into(),
         format!("추천: {what}"),

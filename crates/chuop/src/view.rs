@@ -2,6 +2,7 @@
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
 use crate::config::{DEMON_AVENGER_REQUIRED_LABEL, MAX_EXPECTED_USES, WEAPON_REQUIRED_LABEL};
+use crate::data;
 use crate::fixed::MAX_WHOLE;
 use crate::format::{meso, meso_eok, num, percent};
 use crate::report::Report;
@@ -20,6 +21,11 @@ pub fn attack_tier_label() -> String {
 
 pub fn hp_tier_label() -> String {
     format!("{DEMON_AVENGER_REQUIRED_LABEL} 단계")
+}
+
+/// The answers to a tier question, highest first.
+pub fn tier_choices() -> Vec<(String, i64)> {
+    data::tier_range().into_iter().rev().map(|tier| (tier_choice(tier), tier)).collect()
 }
 
 pub fn tier_choice(tier: i64) -> String {
@@ -85,8 +91,7 @@ pub fn sources(report: &Report) -> Table {
             let (uses, cost) = match chance.expected_uses() {
                 None => (Cell::new("불가능", Role::Note), Cell::new("", Role::Number)),
                 Some(uses) => {
-                    let cost =
-                        entry.source.meso_per_use.map(|price| format!("{} 메소", meso(uses as u128 * price as u128)));
+                    let cost = entry.cost(uses).map(|cost| format!("{} 메소", meso(cost)));
                     (
                         Cell::new(format!("{}{}", num(uses as u128), entry.source.unit), Role::Emphasis),
                         Cell::new(cost.unwrap_or_default(), Role::Number),
@@ -124,9 +129,9 @@ pub fn nearby(report: &Report) -> Option<Table> {
                     None => Cell::new("-", Role::Note),
                 });
                 // A priced source gets its cost in a column of its own, so both stay aligned.
-                if let Some(price) = entry.source.meso_per_use {
-                    cells.push(match uses {
-                        Some(uses) => Cell::new(meso_eok(uses as u128 * price as u128), role),
+                if entry.source.meso_per_use.is_some() {
+                    cells.push(match uses.and_then(|uses| entry.cost(uses)) {
+                        Some(cost) => Cell::new(meso_eok(cost), role),
                         None => Cell::new("-", Role::Note),
                     });
                 }

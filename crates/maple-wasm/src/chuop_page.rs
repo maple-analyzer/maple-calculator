@@ -11,7 +11,7 @@ use chuop::view::{self, Role};
 use crate::field::{Field, Pair, TextCell, TextTable, answer, answer_lines};
 
 fn tiers_down() -> Vec<(String, String)> {
-    chuop::data::tier_range().into_iter().rev().map(|tier| (view::tier_choice(tier), tier.to_string())).collect()
+    view::tier_choices().into_iter().map(|(label, tier)| (label, tier.to_string())).collect()
 }
 
 /// The decimal questions that apply to this item, as (key, label), the target last when a

@@ -70,7 +70,7 @@ fn decimal(answers: &Answers, key: &str) -> Milli {
 }
 
 fn tiers_down() -> Options {
-    data::tier_range().into_iter().rev().map(|t| (view::tier_choice(t), Value::Tier(Some(t)))).collect()
+    view::tier_choices().into_iter().map(|(label, tier)| (label, Value::Tier(Some(tier)))).collect()
 }
 
 fn list(options: fn(&Answers) -> Options) -> Input<Value> {

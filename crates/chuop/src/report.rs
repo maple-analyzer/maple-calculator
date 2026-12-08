@@ -38,6 +38,11 @@ impl SourceReport {
     pub fn chance(&self, target: Milli) -> Chance {
         Chance { numerator: self.curve.numerator(target), denominator: self.curve.denominator }
     }
+
+    /// What `uses` uses cost in meso; `None` for a source that is not bought.
+    pub fn cost(&self, uses: u64) -> Option<u128> {
+        self.source.meso_per_use.map(|price| uses as u128 * price as u128)
+    }
 }
 
 pub struct Report {

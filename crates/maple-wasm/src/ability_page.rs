@@ -60,7 +60,7 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
         let choices: Vec<usize> = offered.iter().copied().filter(|&candidate| !taken(candidate)).collect();
         fields.push(Field::pick(
             &format!("target{slot}"),
-            &format!("{} {slot}", view::TARGETS),
+            &view::target_slot(slot),
             choices.iter().map(|&candidate| (chart.names[candidate].clone(), chart.keys[candidate].clone())),
         ));
         // Before the slot is answered its grades are those of the option it will default to.
@@ -74,7 +74,9 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
     fields.push(Field::pick(
         "event",
         view::EVENT_QUESTION,
-        view::EVENT_CHOICES.into_iter().map(|(answer, meaning, on)| (format!("{answer} · {meaning}"), on.to_string())),
+        view::EVENT_CHOICES
+            .into_iter()
+            .map(|(answer, meaning, on)| (view::event_choice(answer, meaning), on.to_string())),
     ));
     // The exchange rate matters only when the reset type charges several currencies, and the
     // reset type follows from the grades.
@@ -186,7 +188,7 @@ impl AbilityGuide {
     /// A lock state from the page. It must be one the board can hold: known lines, each target
     /// once and on a line it fits.
     fn state(&self, text: &str) -> Result<State, String> {
-        let bad = || format!("잠금 상태 {text:?}를 읽을 수 없어요.");
+        let bad = || view::bad_state(text);
         let mut hits = Vec::new();
         for pair in text.split(',').filter(|pair| !pair.is_empty()) {
             let (line, target) = pair.split_once(':').ok_or_else(bad)?;
@@ -197,7 +199,7 @@ impl AbilityGuide {
     }
 
     fn target_label(&self, target: usize) -> String {
-        format!("{} · {}", self.session.names[target], view::grade_text(self.session.goal.grades[target]))
+        view::target_label(&self.session.names[target], self.session.goal.grades[target])
     }
 
     /// A question about one line: `none` (the empty answer) first, then each of `targets`.
@@ -208,7 +210,10 @@ impl AbilityGuide {
 
     /// The amounts left to pay, one text per currency: "444만 명성치".
     fn cost_texts(&self, mean: &[f64]) -> Vec<String> {
-        view::costs(&self.session, mean).into_iter().map(|(amount, currency)| format!("{amount} {currency}")).collect()
+        view::costs(&self.session, mean)
+            .into_iter()
+            .map(|(amount, currency)| view::cost_text(&amount, currency))
+            .collect()
     }
 }
 
@@ -224,7 +229,7 @@ impl AbilityGuide {
         let mut grades = Vec::new();
         for (index, slot) in picked(chart, &guide::target_choices(chart), &pairs).into_iter().enumerate() {
             let (Some(option), Some(grade)) = slot else {
-                return Err(format!("{} {}: 옵션과 등급을 골라 주세요.", view::TARGETS, index + 1));
+                return Err(view::target_missing(index + 1));
             };
             targets.push(option);
             grades.push(grade);
@@ -238,8 +243,7 @@ impl AbilityGuide {
                     .parse::<usize>()
                     .ok()
                     .filter(|rate| *rate <= MAX_RATE)
-                    .ok_or(format!("{}: 0~{MAX_RATE} 사이의 정수를 넣어 주세요.", view::rate_question(currency)))?
-                    as f64,
+                    .ok_or_else(|| view::bad_rate(currency, MAX_RATE))? as f64,
                 None => default,
             };
             rates.push((currency, rate));
@@ -388,7 +392,7 @@ impl AbilityGuide {
         let possible =
             session.problem.shown.get(&s).is_some_and(|row| row.iter().any(|(outcome, _)| *outcome == shown_state));
         if !possible {
-            return Err(format!("{shown:?}는 {state:?}에서 나올 수 없는 결과예요."));
+            return Err(view::impossible_outcome(shown, state));
         }
         if session.problem.terminal(&shown_state) {
             return Ok(plain("complete", view::COMPLETED));
@@ -404,7 +408,7 @@ impl AbilityGuide {
                     badge: if choice.best { view::RECOMMENDED.into() } else { String::new() },
                     targets: lines.iter().map(|&line| choice.lock.on_line(line).map_or(-1, |t| t as i32)).collect(),
                     cost_label: view::CHOICE_COST.into(),
-                    cost: self.cost_texts(mean).join(" / "),
+                    cost: self.cost_texts(mean).join(view::COST_JOIN),
                     resets_label: view::CHOICE_RESETS.into(),
                     resets: view::reset_count(mean),
                 }
