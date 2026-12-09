@@ -9,7 +9,7 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use starforce::budget::{Rounding, STOP, Until, cdf, choose_unit, fixed_cost, quantile, roundings};
+use starforce::budget::{choose_unit, first_curve, fixed_cost, quantile, roundings};
 use starforce::data::Tables;
 use starforce::expect::{evaluate, optimal};
 use starforce::freedman::{Stop, WIDTH, quantiles, radii, success};
@@ -49,7 +49,7 @@ fn main() {
         let t_policy = tic.elapsed();
 
         let tic = Instant::now();
-        let first = Rc::new(cdf(&m, p, unit, Rounding::Split, Until::Reach { stop: STOP, budget: 0 }, true));
+        let first = Rc::new(first_curve(&m, p, unit));
         let t_curve = tic.elapsed();
         let tic = Instant::now();
         let rad = radii(&m, p, unit);

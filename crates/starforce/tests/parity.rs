@@ -7,11 +7,11 @@
 use std::rc::Rc;
 
 use starforce::budget::{
-    Rounding, STOP, Until, cdf, choose_unit, compile_chain, fixed_cost, lattice_mean, mean_from, roundings,
+    Rounding, STOP, choose_unit, compile_chain, curves, first_curve, fixed_cost, lattice_mean, mean_from, roundings,
 };
 use starforce::data::Tables;
 use starforce::expect::{evaluate, optimal};
-use starforce::freedman::{Refined, Stop, quantiles, radii, success};
+use starforce::freedman::{Refined, quantiles, radii, success};
 use starforce::game::{Case, Model, Mvp, build};
 
 struct Spec {
@@ -176,18 +176,18 @@ fn distributions_match_python() {
         let rounded = roundings(&m, p);
         assert!(rel(rounded, d.rounded) < 1e-9, "roundings of {label}: {rounded} vs {}", d.rounded);
         assert_eq!(choose_unit(&s, rounded), d.chosen_unit, "unit of {label}");
-        for (k, want) in d.curves.iter().enumerate() {
+        // "up" runs to the 99% point; the others take its length, as in Python
+        let drawn = curves(&m, p, d.unit, STOP, Rounding::Up, d.compress);
+        for (want, curve) in d.curves.iter().zip(&drawn) {
             let r = rounding(want.rounding);
-            // "up" runs to the 99% point; the others take its length, as in Python
-            let until = if k == 0 { Until::Reach { stop: STOP, budget: 0 } } else { Until::Steps(d.steps) };
-            let curve = cdf(&m, p, d.unit, r, until, d.compress);
+            assert_eq!(curve.rounding, r, "order of the curves of {label}");
             assert_eq!(curve.start.len(), d.steps, "length of {} {label}", want.rounding);
             for &(b, f) in want.samples {
                 let diff = (curve.start[b] - f).abs();
                 worst = worst.max(diff);
                 assert!(diff < 1e-12, "F({b}) {} {label}: {} vs {f}", want.rounding, curve.start[b]);
             }
-            let got = mean_from(&curve);
+            let got = mean_from(curve);
             assert!(
                 rel(got, want.mean_from) < 1e-9,
                 "mean_from {} {label}: {got} vs {}",
@@ -201,20 +201,15 @@ fn distributions_match_python() {
     println!("worst |F| difference {worst:e}");
 }
 
-fn stop_text(stop: Stop) -> &'static str {
-    match stop {
-        Stop::Narrow => "narrow",
-        Stop::Cells => "cells",
-        Stop::Beyond => "beyond",
-        Stop::Unit => "unit",
-    }
-}
-
 fn same_answers(what: &str, got: &[Refined], want: &[Answer], label: &str) -> f64 {
     let mut worst = 0.0f64;
     assert_eq!(got.len(), want.len());
     for (r, &(x, lo, hi, halvings, stop)) in got.iter().zip(want) {
-        assert_eq!((r.halvings, stop_text(r.stop)), (halvings, stop), "{what} {x} of {label}");
+        assert_eq!(
+            (r.halvings, format!("{:?}", r.stop).to_lowercase()),
+            (halvings, stop.to_string()),
+            "{what} {x} of {label}"
+        );
         for (side, g, w) in [("lower", r.lo, lo), ("upper", r.hi, hi)] {
             if w.is_infinite() {
                 assert_eq!(g, w, "{what} {x} {side} of {label}");
@@ -237,7 +232,7 @@ fn coupled_ranges_match_python() {
         let label = name(&f.case);
         let (s, _) = evaluate(&m, p);
         assert_eq!(choose_unit(&s, roundings(&m, p)), f.unit, "unit of {label}");
-        let first = Rc::new(cdf(&m, p, f.unit, Rounding::Split, Until::Reach { stop: STOP, budget: 0 }, true));
+        let first = Rc::new(first_curve(&m, p, f.unit));
         assert_eq!(first.start.len(), f.steps, "length of {label}");
         let rad = radii(&m, p, f.unit);
         assert_eq!(rad.a.len(), f.a.len(), "deltas of {label}");

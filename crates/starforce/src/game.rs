@@ -92,6 +92,13 @@ pub struct Action {
     pub protect: bool,
 }
 
+impl Action {
+    /// The attempt surely succeeds: neither failure nor destruction can happen.
+    pub fn sure(&self) -> bool {
+        self.fail.is_zero() && self.destroy.is_zero()
+    }
+}
+
 /// One way out of a destroyed state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Exit {

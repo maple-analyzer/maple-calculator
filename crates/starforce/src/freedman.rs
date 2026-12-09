@@ -37,7 +37,7 @@
 use std::rc::Rc;
 
 use crate::budget::{
-    Curve, Graph, Rounding, Spend, TAIL, Until, cdf, chain_graph, expected_total, fine_step, quantile, read,
+    Curve, Graph, Rounding, Spend, TAIL, Until, cdf, chain_graph, expected_total, fine_step, identity, quantile, read,
 };
 use crate::expect::{Policy, gauss};
 use crate::game::Model;
@@ -66,36 +66,29 @@ fn cost_increment(meso: i64, unit: i64) -> Vec<Increment> {
 struct Increments<'a> {
     graph: Graph<'a>,
     unit: i64,
-    edges: Vec<Vec<Vec<Increment>>>,
-    tails: Vec<Vec<usize>>,
+    edges: Vec<Vec<(Vec<Increment>, usize)>>,
 }
 
 fn increments(model: &Model, policy: Policy, unit: i64) -> Increments<'_> {
     let graph = chain_graph(model, policy, true);
     let (u, fine) = (unit as f64, fine_step(unit) as f64);
-    let mut edges = Vec::new();
-    let mut tails = Vec::new();
-    for out in &graph.edges {
-        let mut row = Vec::new();
-        let mut cut = Vec::new();
-        for e in out {
-            match &e.spend {
-                Spend::Cost(meso) => {
-                    row.push(cost_increment(*meso, unit));
-                    cut.push(0);
-                }
-                Spend::Path(path) => {
-                    let mut incs = vec![(fine * fine / 4.0, fine, fine); path.len()];
-                    incs.push((u * u / 4.0, u, u));
-                    row.push(incs);
-                    cut.push(path.iter().filter(|a| !(a.fail.is_zero() && a.destroy.is_zero())).count());
-                }
-            }
-        }
-        edges.push(row);
-        tails.push(cut);
-    }
-    Increments { graph, unit, edges, tails }
+    let edges = graph
+        .edges
+        .iter()
+        .map(|out| {
+            out.iter()
+                .map(|e| match &e.spend {
+                    Spend::Cost(meso) => (cost_increment(*meso, unit), 0),
+                    Spend::Path(path) => {
+                        let mut incs = vec![(fine * fine / 4.0, fine, fine); path.len()];
+                        incs.push((u * u / 4.0, u, u));
+                        (incs, path.iter().filter(|a| !a.sure()).count())
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    Increments { graph, unit, edges }
 }
 
 fn exponent(incs: &[Increment], lam: f64) -> f64 {
@@ -115,10 +108,10 @@ fn log_phi(inc: &Increments, lam: f64) -> f64 {
     let g = &inc.graph;
     let n = g.states.len();
     let index = |s: usize| g.states.iter().position(|&t| t == s).expect("node");
-    let mut m: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j))).collect()).collect();
+    let mut m = identity(n);
     let mut b = vec![0.0; n];
     for (i, out) in g.edges.iter().enumerate() {
-        for (e, incs) in out.iter().zip(&inc.edges[i]) {
+        for (e, (incs, _)) in out.iter().zip(&inc.edges[i]) {
             let x = exponent(incs, lam);
             if x > 700.0 {
                 return f64::INFINITY;
@@ -170,7 +163,7 @@ fn radius(inc: &Increments, delta: f64) -> f64 {
 /// `TAIL` times the expected number of geometric stars listed along the paths taken.
 fn tail_delta(inc: &Increments) -> f64 {
     let g = &inc.graph;
-    TAIL * expected_total(g.target, &g.states, &g.links(), g.start.1, |i, k| inc.tails[i][k] as f64)
+    TAIL * expected_total(g.target, &g.states, &g.links(), g.start.1, |i, k| inc.edges[i][k].1 as f64)
 }
 
 /// `a(δ)` for each δ in `DELTAS`, as (δ, a), and the extra δ of the `TAIL` cut.

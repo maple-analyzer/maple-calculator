@@ -271,10 +271,16 @@ pub(crate) fn expected_total(
     gauss(&m, &r)[index(start)]
 }
 
+impl Chain {
+    /// (prob, to) of every edge, for `expected_total`.
+    pub fn links(&self) -> Vec<Vec<(f64, usize)>> {
+        self.edges.iter().map(|out| out.iter().map(|(p, to, _)| (*p, *to)).collect()).collect()
+    }
+}
+
 /// Mean (meso) of the lattice model's total, from a linear solve.
 pub fn lattice_mean(chain: &Chain) -> f64 {
-    let links: Vec<Vec<(f64, usize)>> =
-        chain.edges.iter().map(|out| out.iter().map(|(p, to, _)| (*p, *to)).collect()).collect();
+    let links = chain.links();
     let units = |i: usize, k: usize| chain.edges[i][k].2.iter().enumerate().map(|(b, p)| b as f64 * p).sum::<f64>();
     let (offset, to) = chain.start;
     offset as f64 + chain.unit as f64 * expected_total(chain.target, &chain.states, &links, to, units)
@@ -311,7 +317,7 @@ fn round_down(x: f64) -> i64 {
 pub fn fixed_cost(model: &Model, policy: Policy) -> Option<i64> {
     let (meso, items, first) = entry(model, policy);
     let (path, end) = easy_path(model, policy, first);
-    let sure = end == model.case.target && path.iter().all(|a| a.fail.is_zero() && a.destroy.is_zero());
+    let sure = end == model.case.target && path.iter().all(|a| a.sure());
     sure.then(|| model.total(meso, items) + path.iter().map(|a| a.cost).sum::<i64>())
 }
 
@@ -394,8 +400,8 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
     acc[0] + acc[1] + acc[2] + acc[3] + tail
 }
 
-/// The history of `F(node, .)`: a ring of `size` budgets, written twice so that any window
-/// of at most `size` consecutive budgets is one slice.
+/// The history of `F(node, .)`: a ring of `size` budgets (a power of two, so a position is a
+/// mask), written twice so that any window of at most `size` consecutive budgets is one slice.
 struct History {
     size: usize,
     data: Vec<Vec<f64>>,
@@ -403,11 +409,12 @@ struct History {
 
 impl History {
     fn new(nodes: usize, size: usize) -> History {
+        assert!(size.is_power_of_two());
         History { size, data: vec![vec![0.0; 2 * size]; nodes] }
     }
 
     fn write(&mut self, node: usize, b: usize, value: f64) {
-        let pos = b % self.size;
+        let pos = b & (self.size - 1);
         self.data[node][pos] = value;
         self.data[node][pos + self.size] = value;
     }
@@ -416,12 +423,12 @@ impl History {
     fn read(&self, node: usize, b: usize, lag: usize, reversed: &[f64]) -> f64 {
         let len = reversed.len();
         // budgets b - lag - len + 1 ..= b - lag; unwritten slots (negative budgets) hold 0
-        let pos = (b + self.size - lag - len + 1) % self.size;
+        let pos = (b + self.size - lag - len + 1) & (self.size - 1);
         dot(reversed, &self.data[node][pos..pos + len])
     }
 }
 
-fn identity(n: usize) -> Vec<Vec<f64>> {
+pub(crate) fn identity(n: usize) -> Vec<Vec<f64>> {
     (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j))).collect()).collect()
 }
 
@@ -543,6 +550,11 @@ pub fn curves(model: &Model, policy: Policy, unit: i64, stop: f64, lead: Roundin
     )
 }
 
+/// The split curve to its `STOP` point: what the page reads, and what `freedman` refines.
+pub fn first_curve(model: &Model, policy: Policy, unit: i64) -> Curve {
+    cdf(model, policy, unit, Rounding::Split, Until::Reach { stop: STOP, budget: 0 }, true)
+}
+
 /// `F` at a meso budget: 0 before the lattice, `beyond` past it.
 pub fn read(curve: &Curve, budget: f64, beyond: f64) -> f64 {
     if budget < curve.offset as f64 {
@@ -550,14 +562,6 @@ pub fn read(curve: &Curve, budget: f64, beyond: f64) -> f64 {
     }
     let b = (budget - curve.offset as f64) / curve.unit as f64;
     if b < curve.start.len() as f64 { curve.start[b.floor() as usize] } else { beyond }
-}
-
-/// `F` at a meso budget: P(lattice total <= budget). For `Up` a lower bound of the true
-/// chance, for `Down` an upper bound. Past the lattice the last value stays a lower bound,
-/// and 1 is the only upper bound.
-pub fn at_budget(curve: &Curve, budget: i64) -> f64 {
-    let last = curve.start[curve.start.len() - 1];
-    read(curve, budget as f64, if curve.rounding == Rounding::Down { 1.0 } else { last })
 }
 
 /// Point estimate from a `Split` curve: lattice point `b` spread evenly over
@@ -569,7 +573,7 @@ pub fn estimate(curve: &Curve, budget: i64) -> f64 {
     let x = (budget - curve.offset) as f64 / curve.unit as f64 - 0.5;
     let b = x.floor();
     let last = curve.start[curve.start.len() - 1];
-    let at = |k: f64| read(curve, curve.offset as f64 + k * curve.unit as f64, last);
+    let at = |k: f64| if k < 0.0 { 0.0 } else { curve.start.get(k as usize).copied().unwrap_or(last) };
     let (lo, hi) = (at(b), at(b + 1.0));
     lo + (x - b) * (hi - lo)
 }
