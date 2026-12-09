@@ -145,6 +145,17 @@ impl Summary {
     }
 }
 
+/// (meso, spare items) spent before the first attempt, the same on every path, and the star
+/// of that attempt: a destroyed start's exit, else nothing.
+pub fn entry(model: &Model, policy: Policy) -> (i64, u32, usize) {
+    let case = &model.case;
+    if !case.destroyed {
+        return (0, 0, case.start);
+    }
+    let x = exit_for(model, case.start, policy);
+    (x.meso, x.spare_items, x.to)
+}
+
 /// Expectations under `policy`, and the expected cost from every star.
 pub fn evaluate(model: &Model, policy: Policy) -> (Summary, Vec<f64>) {
     let total = |e: &Edge| model.total(e.meso, e.spare_items) as f64;
@@ -155,28 +166,14 @@ pub fn evaluate(model: &Model, policy: Policy) -> (Summary, Vec<f64>) {
     let attempts = solve(model, policy, |_, _| 1.0);
     let var = solve(model, policy, |s, e| (total(e) + v[e.to] - v[s]).powi(2));
 
-    let case = &model.case;
-    let summary = if case.destroyed {
-        let x = exit_for(model, case.start, policy);
-        let to = x.to;
-        Summary {
-            cost: model.total(x.meso, x.spare_items) as f64 + v[to],
-            meso: x.meso as f64 + meso[to],
-            spare_items: f64::from(x.spare_items) + items[to],
-            destroyed: destroyed[to],
-            attempts: attempts[to],
-            variance: var[to],
-        }
-    } else {
-        let s = case.start;
-        Summary {
-            cost: v[s],
-            meso: meso[s],
-            spare_items: items[s],
-            destroyed: destroyed[s],
-            attempts: attempts[s],
-            variance: var[s],
-        }
+    let (first_meso, first_items, to) = entry(model, policy);
+    let summary = Summary {
+        cost: model.total(first_meso, first_items) as f64 + v[to],
+        meso: first_meso as f64 + meso[to],
+        spare_items: f64::from(first_items) + items[to],
+        destroyed: destroyed[to],
+        attempts: attempts[to],
+        variance: var[to],
     };
     (summary, v)
 }
@@ -193,7 +190,7 @@ fn better(new: f64, old: f64) -> bool {
 pub fn optimal(model: &Model) -> Policy {
     let mut policy = Policy::default();
     loop {
-        let (_, v) = evaluate(model, policy);
+        let v = solve(model, policy, |_, e| model.total(e.meso, e.spare_items) as f64);
         let q = |s: usize, p: Policy| -> f64 {
             edges(model, s, p).iter().map(|e| e.prob * (model.total(e.meso, e.spare_items) as f64 + v[e.to])).sum()
         };

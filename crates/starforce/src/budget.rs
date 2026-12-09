@@ -7,15 +7,16 @@
 //! - `Down`: rounded down; an upper bound. Together they bracket the truth.
 //! - `Split`: a cost of `q + f` units goes to `q` with chance `1 - f` and `q + 1` with chance
 //!   `f`. Every cost keeps its exact mean, so the total keeps its exact mean; the point
-//!   estimate.
+//!   estimate, and the curve `freedman` builds its guaranteed range on.
 //!
-//! The bracket is about (number of rounded costs) * unit wide, so costs are rounded as rarely
-//! as possible. A star is *easy* when the policy's attempt there cannot destroy: the item
-//! stays until it succeeds, so its spend there is `cost * N`, `N` geometric, and it then moves
-//! to a fixed star. A run of easy stars is therefore a fixed path. An easy star the item can
-//! enter becomes a node with one edge, the whole path to the first hard star (or the target):
-//! the path's `cost_s * N_s` terms, each put on a fine lattice (`unit / FINE`) once,
-//! convolved, and rounded to `unit` once. The other easy stars drop out.
+//! Costs are rounded as rarely as possible. A star is *easy* when the policy's attempt there
+//! cannot destroy: the item stays until it succeeds, so its spend there is `cost * N`, `N`
+//! geometric, and it then moves to a fixed star. A run of easy stars is therefore a fixed
+//! path. An easy star the item can enter becomes a node with one edge, the whole path to the
+//! first hard star (or the target): the path's `cost_s * N_s` terms, each put on a fine
+//! lattice (`fine_step`) once, convolved, and rounded to `unit` once. The other easy stars,
+//! and every star the start cannot reach, drop out. A destroyed start's exit cost is the same
+//! on every path, so it shifts the curve (`Curve::offset`) and is never rounded.
 //!
 //! The lattice DP then runs over the nodes, budget by budget. An edge part of `k >= 1` units
 //! reads earlier budgets only; the parts that round to 0 units link nodes at the same budget,
@@ -23,19 +24,15 @@
 //!
 //! Mirrors `verify/budget.py`; `tests/parity.rs` holds the two to the same numbers.
 
-use crate::expect::{Policy, Summary, action_for, edges, exit_for, gauss};
+use crate::expect::{Policy, Summary, action_for, edges, entry, gauss};
 use crate::game::{Action, Model};
 
-/// One lattice step is at least this many meso (user decision).
-pub const MIN_UNIT: i64 = 10_000_000;
-/// Aimed bracket width (meso) as a share of the mean.
-pub const PRECISION: f64 = 0.005;
-/// Hard states * steps, the time budget.
-pub const MAX_CELLS: f64 = 2_000_000.0;
+/// Lattice unit = sd * `SHARE` / sqrt(expected roundings), floored to its leading digit.
+pub const SHARE: f64 = 0.002;
 /// The curve is drawn up to its 99% point.
 pub const STOP: f64 = 0.99;
-/// Fine lattice steps per unit, for the easy paths.
-pub const FINE: i64 = 100;
+/// Fine lattice step of the easy paths (user decision), never above the unit.
+pub const FINE_MESO: i64 = 100_000;
 /// Attempts at an easy star are listed until this much chance is left.
 pub const TAIL: f64 = 1e-16;
 /// Zeros a kernel segment may hold inside before it is split in two.
@@ -48,6 +45,7 @@ pub enum Rounding {
     Split,
 }
 
+/// The order of `curves`' result.
 pub const ROUNDINGS: [Rounding; 3] = [Rounding::Up, Rounding::Down, Rounding::Split];
 
 /// (weight, lattice units) pairs for one cost.
@@ -104,14 +102,6 @@ fn convolve(x: &[f64], sparse: &[f64]) -> Vec<f64> {
     out
 }
 
-fn single(meso: i64, unit: i64, rounding: Rounding) -> Vec<f64> {
-    let mut pmf = vec![0.0];
-    for (w, k) in quantize(meso, unit, rounding) {
-        add_at(&mut pmf, k, w);
-    }
-    pmf
-}
-
 pub fn easy(model: &Model, policy: Policy, s: usize) -> bool {
     s != model.case.target && action_for(model, s, policy).destroy.is_zero()
 }
@@ -156,110 +146,178 @@ fn path_pmf(path: &[&Action], fine: i64, rounding: Rounding) -> Vec<f64> {
     }
     total
 }
+/// What one graph edge spends: one rounded cost, or an easy node's whole easy path.
+#[derive(Debug, Clone)]
+pub enum Spend<'a> {
+    Cost(i64),
+    Path(Vec<&'a Action>),
+}
+
+#[derive(Debug, Clone)]
+pub struct GraphEdge<'a> {
+    pub prob: f64,
+    pub to: usize,
+    pub spend: Spend<'a>,
+}
+
+/// The chain's nodes and edges before any lattice. `start` is the fixed meso spent before
+/// the first node (a destroyed start's exit, else 0) and that node.
+#[derive(Debug, Clone)]
+pub struct Graph<'a> {
+    pub target: usize,
+    pub states: Vec<usize>,
+    pub edges: Vec<Vec<GraphEdge<'a>>>,
+    pub start: (i64, usize),
+}
+
+impl Graph<'_> {
+    /// (prob, to) of every edge, for `expected_total`.
+    pub fn links(&self) -> Vec<Vec<(f64, usize)>> {
+        self.edges.iter().map(|out| out.iter().map(|e| (e.prob, e.to)).collect()).collect()
+    }
+}
+
+/// Nodes and edges of the lattice chain, from the first node on (no unreachable node: its
+/// terms would only loosen the `freedman` bound); `compress = false` rounds every attempt.
+pub fn chain_graph(model: &Model, policy: Policy, compress: bool) -> Graph<'_> {
+    let target = model.case.target;
+    let (meso, items, first) = entry(model, policy);
+    let mut found: Vec<(usize, Vec<GraphEdge>)> = Vec::new();
+    let mut todo = vec![first];
+    while let Some(s) = todo.pop() {
+        if s == target || found.iter().any(|(t, _)| *t == s) {
+            continue;
+        }
+        let out: Vec<GraphEdge> = if compress && easy(model, policy, s) {
+            let (path, land) = easy_path(model, policy, s);
+            vec![GraphEdge { prob: 1.0, to: land, spend: Spend::Path(path) }]
+        } else {
+            edges(model, s, policy)
+                .iter()
+                .map(|e| GraphEdge { prob: e.prob, to: e.to, spend: Spend::Cost(model.total(e.meso, e.spare_items)) })
+                .collect()
+        };
+        todo.extend(out.iter().map(|e| e.to));
+        found.push((s, out));
+    }
+    found.sort_by_key(|(s, _)| *s);
+    let (states, edges) = found.into_iter().unzip();
+    Graph { target, states, edges, start: (model.total(meso, items), first) }
+}
+
 /// One lattice edge: (prob, to, pmf over units).
 pub type ChainEdge = (f64, usize, Vec<f64>);
 
-/// The lattice model: each node's edges are (prob, to, pmf over units).
-///
-/// Nodes are the hard stars, plus each easy star the item can enter (the start, or where an
-/// edge from a hard star lands). An easy node has one edge, its whole easy path.
+/// The lattice model: the graph's edges with each spend put on the lattice.
 #[derive(Debug, Clone)]
 pub struct Chain {
     pub unit: i64,
-    pub rounding: Rounding,
     pub target: usize,
     pub states: Vec<usize>,
     pub edges: Vec<Vec<ChainEdge>>,
-    /// pmf of the cost before the first node, and that node.
-    pub start: (Vec<f64>, usize),
+    /// Exact meso spent before the first node, and that node.
+    pub start: (i64, usize),
 }
 
 /// The lattice chain; `compress = false` rounds every attempt (for cross-checks).
 pub fn compile_chain(model: &Model, policy: Policy, unit: i64, rounding: Rounding, compress: bool) -> Chain {
-    let target = model.case.target;
-    let fine = unit / FINE;
-    let easy_star = |s: usize| compress && easy(model, policy, s);
-    let case = &model.case;
-    let start = if case.destroyed {
-        let x = exit_for(model, case.start, policy);
-        (single(model.total(x.meso, x.spare_items), unit, rounding), x.to)
-    } else {
-        (vec![1.0], case.start)
-    };
-
-    let mut found: Vec<(usize, Vec<ChainEdge>)> = Vec::new();
-    for &s in model.states.iter().filter(|&&s| !easy_star(s)) {
-        let out = edges(model, s, policy)
-            .iter()
-            .map(|e| (e.prob, e.to, single(model.total(e.meso, e.spare_items), unit, rounding)))
-            .collect();
-        found.push((s, out));
-    }
-    let mut entries: Vec<usize> = found.iter().flat_map(|(_, out)| out.iter().map(|e| e.1)).collect();
-    entries.push(start.1);
-    entries.sort_unstable();
-    entries.dedup();
-    for s in entries {
-        if s != target && easy_star(s) {
-            let (path, land) = easy_path(model, policy, s);
-            let spend = path_pmf(&path, fine, rounding);
-            let cells: Vec<i64> = (0..spend.len() as i64).map(|k| k * fine).collect();
-            found.push((s, vec![(1.0, land, lattice(&cells, &spend, unit, rounding))]));
-        }
-    }
-    found.sort_by_key(|(s, _)| *s);
-    let (states, edges) = found.into_iter().unzip();
-    Chain { unit, rounding, target, states, edges, start }
+    let graph = chain_graph(model, policy, compress);
+    let fine = fine_step(unit);
+    let edges = graph
+        .edges
+        .iter()
+        .map(|out| {
+            out.iter()
+                .map(|e| {
+                    let pmf = match &e.spend {
+                        Spend::Cost(meso) => lattice(&[*meso], &[1.0], unit, rounding),
+                        Spend::Path(path) => {
+                            let spend = path_pmf(path, fine, rounding);
+                            let cells: Vec<i64> = (0..spend.len() as i64).map(|k| k * fine).collect();
+                            lattice(&cells, &spend, unit, rounding)
+                        }
+                    };
+                    (e.prob, e.to, pmf)
+                })
+                .collect()
+        })
+        .collect();
+    Chain { unit, target: graph.target, states: graph.states, edges, start: graph.start }
 }
 
-/// Expected total of `reward(pmf)` over the chain's edges, from every node (`None` off it).
-fn chain_solve(chain: &Chain, reward: impl Fn(&[f64]) -> f64) -> impl Fn(usize) -> f64 {
-    let n = chain.states.len();
-    let index = |s: usize| chain.states.iter().position(|&t| t == s);
-    let mut m = vec![vec![0.0; n]; n];
-    let mut r = vec![0.0; n];
-    for (i, out) in chain.edges.iter().enumerate() {
-        m[i][i] += 1.0;
-        for (p, to, pmf) in out {
-            r[i] += p * reward(pmf);
-            if *to != chain.target {
-                m[i][index(*to).expect("node")] -= p;
+/// Expected sum of `reward(i, k)` (node `i`'s edge `k`, `links[i][k] = (prob, to)`) over the
+/// edges taken from node `start` to the target: one linear solve over the nodes.
+pub(crate) fn expected_total(
+    target: usize,
+    states: &[usize],
+    links: &[Vec<(f64, usize)>],
+    start: usize,
+    reward: impl Fn(usize, usize) -> f64,
+) -> f64 {
+    if start == target {
+        return 0.0;
+    }
+    let index = |s: usize| states.iter().position(|&t| t == s).expect("node");
+    let mut m = identity(states.len());
+    let mut r = vec![0.0; states.len()];
+    for (i, out) in links.iter().enumerate() {
+        for (k, &(p, to)) in out.iter().enumerate() {
+            r[i] += p * reward(i, k);
+            if to != target {
+                m[i][index(to)] -= p;
             }
         }
     }
-    let v = if n > 0 { gauss(&m, &r) } else { r };
-    let states = chain.states.clone();
-    move |s| states.iter().position(|&t| t == s).map_or(0.0, |i| v[i])
-}
-
-fn mean_units(pmf: &[f64]) -> f64 {
-    pmf.iter().enumerate().map(|(k, p)| k as f64 * p).sum()
+    gauss(&m, &r)[index(start)]
 }
 
 /// Mean (meso) of the lattice model's total, from a linear solve.
 pub fn lattice_mean(chain: &Chain) -> f64 {
-    let v = chain_solve(chain, mean_units);
-    let (first, to) = &chain.start;
-    (mean_units(first) + v(*to)) * chain.unit as f64
+    let links: Vec<Vec<(f64, usize)>> =
+        chain.edges.iter().map(|out| out.iter().map(|(p, to, _)| (*p, *to)).collect()).collect();
+    let units = |i: usize, k: usize| chain.edges[i][k].2.iter().enumerate().map(|(b, p)| b as f64 * p).sum::<f64>();
+    let (offset, to) = chain.start;
+    offset as f64 + chain.unit as f64 * expected_total(chain.target, &chain.states, &links, to, units)
 }
 
-/// Expected number of rounded costs: one per chain edge taken, plus a destroyed start's exit.
+/// Expected number of rounded costs: one per chain edge taken.
 pub fn roundings(model: &Model, policy: Policy) -> f64 {
-    let chain = compile_chain(model, policy, MIN_UNIT, Rounding::Split, true);
-    chain_solve(&chain, |_| 1.0)(chain.start.1) + f64::from(u8::from(model.case.destroyed))
+    let g = chain_graph(model, policy, true);
+    expected_total(g.target, &g.states, &g.links(), g.start.1, |_, _| 1.0)
 }
 
-/// Lattice step: aims at `PRECISION`, never below `MIN_UNIT`, coarse enough for `MAX_CELLS`.
+/// Fine lattice step of the easy paths: `FINE_MESO`, never above `unit`.
+pub fn fine_step(unit: i64) -> i64 {
+    FINE_MESO.min(unit).max(1)
+}
+
+/// `x` floored to its leading digit (711만 -> 700만), at least 1, so round budgets often land
+/// on lattice points.
+fn round_down(x: f64) -> i64 {
+    if x < 1.0 {
+        return 1;
+    }
+    let power = 10f64.powi(x.log10().floor() as i32);
+    (x / power).floor() as i64 * power as i64
+}
+
+/// The cost when every path costs the same (every attempt from the first one succeeds for
+/// sure, as when 100%-success and 1+1 events leave one path): the CDF is a single step, so no
+/// lattice is needed. Check this before `choose_unit`, which has no sd to scale by then.
+pub fn fixed_cost(model: &Model, policy: Policy) -> Option<i64> {
+    let (meso, items, first) = entry(model, policy);
+    let (path, end) = easy_path(model, policy, first);
+    let sure = end == model.case.target && path.iter().all(|a| a.fail.is_zero() && a.destroy.is_zero());
+    sure.then(|| model.total(meso, items) + path.iter().map(|a| a.cost).sum::<i64>())
+}
+
+/// Lattice step: `sd * SHARE / sqrt(rounded)`, floored to its leading digit.
 ///
-/// The 99% point is at most `mean + sqrt(99) * sd` (Cantelli's inequality), so that span, or
-/// the budget if larger, sizes the lattice before anything is computed.
-pub fn choose_unit(summary: &Summary, rounded: f64, n_states: usize, budget: i64) -> i64 {
-    let mean = summary.cost;
-    let span = (mean + (STOP / (1.0 - STOP)).sqrt() * summary.sd()).max(budget as f64);
-    let fine = PRECISION * mean / rounded.max(1.0);
-    let fits = span * n_states as f64 / MAX_CELLS;
-    let unit = (MIN_UNIT as f64).max(fine).max(fits);
-    (unit / MIN_UNIT as f64).ceil() as i64 * MIN_UNIT
+/// `rounded` is the expected number of rounded costs (`roundings`). The rounding errors
+/// partly cancel, so the error bound (`freedman`) grows like `sqrt(rounded) * unit`; this unit
+/// keeps it near `SHARE * sd` whatever the target.
+pub fn choose_unit(summary: &Summary, rounded: f64) -> i64 {
+    round_down(summary.sd() * SHARE / rounded.max(1.0).sqrt())
 }
 
 #[derive(Debug, Clone)]
@@ -267,7 +325,9 @@ pub struct Curve {
     /// Meso per lattice step.
     pub unit: i64,
     pub rounding: Rounding,
-    /// `F` from the case's start, for budgets 0, 1, ... units.
+    /// Fixed meso spent before the first node.
+    pub offset: i64,
+    /// `F` from the case's start, at budgets `offset + b * unit`.
     pub start: Vec<f64>,
 }
 
@@ -276,9 +336,9 @@ pub struct Curve {
 pub enum Until {
     /// Exactly this many budgets.
     Steps(usize),
-    /// Until the start's `F` reaches `stop` and the lattice covers `budget` meso, at most
-    /// `max_steps` budgets.
-    Reach { stop: f64, budget: i64, max_steps: usize },
+    /// Until the start's `F` reaches `stop` and the lattice reaches past `budget` meso, so
+    /// `estimate` can read the step after it.
+    Reach { stop: f64, budget: i64 },
 }
 
 /// One run of nonzero kernel entries: lags `lag ..= lag + len - 1`, coefficients reversed so
@@ -356,14 +416,23 @@ impl History {
     }
 }
 
+fn identity(n: usize) -> Vec<Vec<f64>> {
+    (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j))).collect()).collect()
+}
+
 fn invert(m: &[Vec<f64>]) -> Vec<Vec<f64>> {
     let n = m.len();
-    let mut columns = Vec::with_capacity(n);
-    for j in 0..n {
-        let e: Vec<f64> = (0..n).map(|i| f64::from(u8::from(i == j))).collect();
-        columns.push(gauss(m, &e));
-    }
+    let columns: Vec<Vec<f64>> = identity(n).iter().map(|e| gauss(m, e)).collect();
     (0..n).map(|i| (0..n).map(|j| columns[j][i]).collect()).collect()
+}
+
+fn cumsum(x: &[f64]) -> Vec<f64> {
+    x.iter()
+        .scan(0.0, |acc, v| {
+            *acc += v;
+            Some(*acc)
+        })
+        .collect()
 }
 
 /// `F` on the lattice from the case's start.
@@ -375,27 +444,14 @@ pub fn cdf(model: &Model, policy: Policy, unit: i64, rounding: Rounding, until: 
     let n = chain.states.len();
     let index = |s: usize| chain.states.iter().position(|&t| t == s).expect("node");
 
-    // per node: summed kernels to each other node, and the cumulative chance of the target
+    // per node: summed kernels to each other node, and the summed pmf to the target
     let mut kernel: Vec<Vec<Option<Vec<f64>>>> = vec![vec![None; n]; n];
-    let mut to_target: Vec<Vec<f64>> = vec![Vec::new(); n];
+    let mut to_target: Vec<Vec<f64>> = vec![vec![0.0]; n];
     for (i, out) in chain.edges.iter().enumerate() {
         for (p, to, pmf) in out {
             let scaled: Vec<f64> = pmf.iter().map(|x| p * x).collect();
             if *to == chain.target {
-                let mut acc = 0.0;
-                let cum: Vec<f64> = scaled
-                    .iter()
-                    .map(|x| {
-                        acc += x;
-                        acc
-                    })
-                    .collect();
-                let last = |v: &[f64]| *v.last().unwrap_or(&0.0);
-                let len = to_target[i].len().max(cum.len());
-                let old = std::mem::take(&mut to_target[i]);
-                to_target[i] = (0..len)
-                    .map(|b| old.get(b).copied().unwrap_or(last(&old)) + cum.get(b).copied().unwrap_or(last(&cum)))
-                    .collect();
+                to_target[i] = add(&to_target[i], &scaled);
             } else {
                 let j = index(*to);
                 kernel[i][j] = Some(match &kernel[i][j] {
@@ -405,6 +461,7 @@ pub fn cdf(model: &Model, policy: Policy, unit: i64, rounding: Rounding, until: 
             }
         }
     }
+    let to_target: Vec<Vec<f64>> = to_target.iter().map(|pmf| cumsum(pmf)).collect();
     let mut a = vec![vec![0.0; n]; n];
     let mut segs: Vec<Vec<Segment>> = (0..n).map(|_| Vec::new()).collect();
     for i in 0..n {
@@ -417,21 +474,18 @@ pub fn cdf(model: &Model, policy: Policy, unit: i64, rounding: Rounding, until: 
     }
     let lag0 = a.iter().flatten().any(|&x| x != 0.0);
     let inv = lag0.then(|| {
-        let m: Vec<Vec<f64>> =
-            (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j)) - a[i][j]).collect()).collect();
+        let mut m = identity(n);
+        for (row, a_row) in m.iter_mut().zip(&a) {
+            for (x, y) in row.iter_mut().zip(a_row) {
+                *x -= y;
+            }
+        }
         invert(&m)
     });
-    let (first, start_to) = &chain.start;
-    let first_reversed: Vec<f64> = first.iter().rev().copied().collect();
-    let first_cum: Vec<f64> = first
-        .iter()
-        .scan(0.0, |acc, x| {
-            *acc += x;
-            Some(*acc)
-        })
-        .collect();
-    let longest = segs.iter().flatten().map(|s| s.lag + s.reversed.len()).max().unwrap_or(0).max(first.len());
-    let mut history = History::new(n, longest.next_power_of_two().max(1));
+    let (offset, start_to) = chain.start;
+    let first = (start_to != chain.target).then(|| index(start_to));
+    let longest = segs.iter().flatten().map(|s| s.lag + s.reversed.len()).max().unwrap_or(0).max(1);
+    let mut history = History::new(n, longest.next_power_of_two());
 
     let mut start = Vec::new();
     let mut x = vec![0.0; n];
@@ -439,7 +493,7 @@ pub fn cdf(model: &Model, policy: Policy, unit: i64, rounding: Rounding, until: 
     for b in 0.. {
         for i in 0..n {
             let cum = &to_target[i];
-            let mut v = cum.get(b).or(cum.last()).copied().unwrap_or(0.0);
+            let mut v = cum[b.min(cum.len() - 1)];
             for s in &segs[i] {
                 if s.lag <= b {
                     v += history.read(s.from, b, s.lag, &s.reversed);
@@ -458,51 +512,68 @@ pub fn cdf(model: &Model, policy: Policy, unit: i64, rounding: Rounding, until: 
         for (i, &v) in y.iter().enumerate() {
             history.write(i, b, v);
         }
-        let f = if *start_to == chain.target {
-            *first_cum.get(b).or(first_cum.last()).expect("pmf")
-        } else {
-            history.read(index(*start_to), b, 0, &first_reversed)
-        };
+        let f = first.map_or(1.0, |i| y[i]);
         start.push(f);
         let done = match until {
             Until::Steps(steps) => start.len() >= steps,
-            Until::Reach { stop, budget, max_steps } => {
-                start.len() >= max_steps || (f >= stop && (b as i64 + 1) * unit > budget)
-            }
+            Until::Reach { stop, budget } => f >= stop && offset + b as i64 * unit > budget,
         };
         if done {
             break;
         }
     }
-    Curve { unit, rounding, start }
+    Curve { unit, rounding, offset, start }
+}
+
+/// The three roundings over one range, whose length the `lead` rounding sets (`Split`, the
+/// estimate, for the page; `Up`, the slowest to rise, where every curve must get near
+/// `stop`), in the order of `ROUNDINGS`.
+pub fn curves(model: &Model, policy: Policy, unit: i64, stop: f64, lead: Rounding, compress: bool) -> [Curve; 3] {
+    let first = cdf(model, policy, unit, lead, Until::Reach { stop, budget: 0 }, compress);
+    let steps = first.start.len();
+    ROUNDINGS.map(
+        |r| {
+            if r == lead { first.clone() } else { cdf(model, policy, unit, r, Until::Steps(steps), compress) }
+        },
+    )
+}
+
+/// `F` at a meso budget: 0 before the lattice, `beyond` past it.
+pub fn read(curve: &Curve, budget: f64, beyond: f64) -> f64 {
+    if budget < curve.offset as f64 {
+        return 0.0;
+    }
+    let b = (budget - curve.offset as f64) / curve.unit as f64;
+    if b < curve.start.len() as f64 { curve.start[b.floor() as usize] } else { beyond }
 }
 
 /// `F` at a meso budget: P(lattice total <= budget). For `Up` a lower bound of the true
-/// chance, for `Down` an upper bound.
+/// chance, for `Down` an upper bound. Past the lattice the last value stays a lower bound,
+/// and 1 is the only upper bound.
 pub fn at_budget(curve: &Curve, budget: i64) -> f64 {
-    let b = (budget / curve.unit) as usize;
-    curve.start[b.min(curve.start.len() - 1)]
+    let last = curve.start[curve.start.len() - 1];
+    read(curve, budget as f64, if curve.rounding == Rounding::Down { 1.0 } else { last })
 }
 
 /// Point estimate from a `Split` curve: lattice point `b` spread evenly over
 /// `[b - 1/2, b + 1/2]` units, then read at the budget.
 pub fn estimate(curve: &Curve, budget: i64) -> f64 {
-    let x = budget as f64 / curve.unit as f64 - 0.5;
+    let x = (budget - curve.offset) as f64 / curve.unit as f64 - 0.5;
     let b = x.floor();
-    let f = &curve.start;
-    let at = |k: f64| {
-        if k < 0.0 { 0.0 } else { f.get(k as usize).copied().unwrap_or(f[f.len() - 1]) }
-    };
+    let last = curve.start[curve.start.len() - 1];
+    let at = |k: f64| read(curve, curve.offset as f64 + k * curve.unit as f64, last);
     let (lo, hi) = (at(b), at(b + 1.0));
     lo + (x - b) * (hi - lo)
 }
 
-/// `E[C] = unit * sum_b P(C > b unit)` on the lattice, truncated at the last step.
+/// `E[C] = offset + unit * sum_b P(C > offset + b unit)` on the lattice, truncated at the
+/// last step.
 pub fn mean_from(curve: &Curve) -> f64 {
-    curve.unit as f64 * curve.start.iter().map(|f| 1.0 - f).sum::<f64>()
+    curve.offset as f64 + curve.unit as f64 * curve.start.iter().map(|f| 1.0 - f).sum::<f64>()
 }
 
 /// Least lattice budget (meso) with F >= q, or None past the lattice.
 pub fn quantile(curve: &Curve, q: f64) -> Option<i64> {
-    curve.start.iter().position(|&f| f >= q).map(|b| b as i64 * curve.unit)
+    let b = curve.start.partition_point(|&f| f < q);
+    (b < curve.start.len()).then(|| curve.offset + b as i64 * curve.unit)
 }
