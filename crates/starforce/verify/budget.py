@@ -14,7 +14,7 @@ until it succeeds, so its spend there is `cost * N`, `N` geometric, and it then 
 fixed star. A run of easy stars (0→15 below the first destroy star, 12→15 after every
 restart, 15→18 with protection) is therefore a fixed path. An easy star the item can enter
 becomes a node with one edge, the whole path to the first hard star (or the target): the
-path's `cost_s * N_s` terms, each put on a fine lattice (`fine_step(unit)`, 10만 meso) once,
+path's `cost_s * N_s` terms, each put on a fine lattice (`fine_step`, 10만 meso) once,
 convolved, and rounded to `unit` once. The same rounding direction at both levels keeps the bounds. The
 other easy stars drop out.
 
@@ -28,17 +28,19 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 
 import numpy as np
 
 from verify.expect import Policy, Summary, action_for, edges, exit_for
-from verify.game import Action, Model
+from verify.game import Action, Model, load
 
 ROUNDINGS = ("up", "down", "split")
-SHARE = 0.005  # unit = mean * SHARE / sqrt(expected roundings)
+SHARE = 0.002  # unit = scale * SHARE / sqrt(expected roundings)
+SCALE = "sd"  # "mean" or "sd", the scale of `choose_unit`
 STOP = 0.99  # the curve is drawn up to its 99% point
 FINE_MESO = 100_000  # fine lattice step of the easy paths (user decision)
-FINE = 100  # ... but at least this many fine steps per unit, for tiny units
+FINE_MODE = "fixed"  # "fixed" or "level" (scaled by level^3), see `fine_step`
 TAIL = 1e-16  # attempts at an easy star are listed until this much chance is left
 BLOCK = 32  # budgets filled together by the lattice DP
 
@@ -147,10 +149,21 @@ class Chain:
     start: tuple[np.ndarray, int]  # pmf of the cost before the first node, that node
 
 
-def compile_chain(model: Model, policy: Policy, unit: int, rounding: str, compress: bool = True) -> Chain:
-    """The lattice chain; `compress=False` rounds every attempt (for cross-checks)."""
+@dataclass(frozen=True)
+class Graph:
+    """The chain's nodes and edges before any lattice: an edge is (prob, to, meso) for one
+    rounded cost, or (1, to, path) for an easy node's whole easy path. `start` is the
+    destroyed start's exit cost (None for a plain start) and the first node."""
+
+    target: int
+    states: list[int]
+    edges: list[list[tuple[float, int, int | list[Action]]]]
+    start: tuple[int | None, int]
+
+
+def chain_graph(model: Model, policy: Policy, compress: bool = True) -> Graph:
+    """Nodes and edges of the lattice chain; `compress=False` rounds every attempt."""
     target = model.case.target
-    fine = fine_step(unit)
 
     def easy_star(s: int) -> bool:
         return compress and easy(model, policy, s)
@@ -158,26 +171,40 @@ def compile_chain(model: Model, policy: Policy, unit: int, rounding: str, compre
     case = model.case
     if case.destroyed:
         x = exit_for(model, case.start, policy)
-        start = (_single(model.total(x.meso, x.spare_items), unit, rounding), x.to)
+        start = (model.total(x.meso, x.spare_items), x.to)
     else:
-        start = (np.ones(1), case.start)
-
-    hard = [s for s in model.states if not easy_star(s)]
-    found: dict[int, list[tuple[float, int, np.ndarray]]] = {}
-    for s in hard:
-        found[s] = [
-            (float(e.prob), e.to, _single(model.total(e.meso, e.spare_items), unit, rounding))
-            for e in edges(model, s, policy)
-        ]
+        start = (None, case.start)
+    found: dict[int, list] = {}
+    for s in model.states:
+        if not easy_star(s):
+            found[s] = [(float(e.prob), e.to, model.total(e.meso, e.spare_items)) for e in edges(model, s, policy)]
     entries = {to for out in found.values() for _, to, _ in out} | {start[1]}
     for s in sorted(entries):
         if s != target and easy_star(s):
             path, land = easy_path(model, policy, s)
-            spend = path_pmf(path, fine, rounding)
-            cells = np.arange(len(spend), dtype=np.int64) * fine
-            found[s] = [(1.0, land, _lattice(cells, spend, unit, rounding))]
+            found[s] = [(1.0, land, path)]
     states = sorted(found)
-    return Chain(unit, rounding, target, states, [found[s] for s in states], start)
+    return Graph(target, states, [found[s] for s in states], start)
+
+
+def compile_chain(model: Model, policy: Policy, unit: int, rounding: str, compress: bool = True) -> Chain:
+    """The lattice chain; `compress=False` rounds every attempt (for cross-checks)."""
+    graph = chain_graph(model, policy, compress)
+    fine = fine_step(model.case.level, unit)
+    out = []
+    for row_in in graph.edges:
+        row = []
+        for p, to, what in row_in:
+            if isinstance(what, list):
+                spend = path_pmf(what, fine, rounding)
+                cells = np.arange(len(spend), dtype=np.int64) * fine
+                row.append((p, to, _lattice(cells, spend, unit, rounding)))
+            else:
+                row.append((p, to, _single(what, unit, rounding)))
+        out.append(row)
+    meso, to = graph.start
+    start = (np.ones(1) if meso is None else _single(meso, unit, rounding), to)
+    return Chain(unit, rounding, graph.target, graph.states, out, start)
 
 
 def chain_solve(chain: Chain, reward: Callable[[np.ndarray], float]) -> dict[int, float]:
@@ -209,33 +236,54 @@ def lattice_mean(chain: Chain) -> float:
 
 def roundings(model: Model, policy: Policy) -> float:
     """Expected number of rounded costs: one per chain edge taken, plus a destroyed start's exit."""
-    chain = compile_chain(model, policy, FINE_MESO * FINE, "split")  # the edge count ignores the unit
-    return chain_solve(chain, lambda _: 1.0)[chain.start[1]] + model.case.destroyed
+    graph = chain_graph(model, policy)
+    index = {s: i for i, s in enumerate(graph.states)}
+    n = len(index)
+    a, r = np.eye(n), np.zeros(n)
+    for i, out in enumerate(graph.edges):
+        for p, to, _ in out:
+            r[i] += p
+            if to != graph.target:
+                a[i, index[to]] -= p
+    v = np.linalg.solve(a, r) if n else r
+    to = graph.start[1]
+    return (0.0 if to == graph.target else float(v[index[to]])) + model.case.destroyed
 
 
-def fine_step(unit: int) -> int:
-    """Fine lattice step of the easy paths: `FINE_MESO`, or `unit / FINE` for a smaller unit."""
-    return max(1, min(FINE_MESO, unit // FINE))
+@cache
+def _base_level() -> int:
+    return min(load().max_star)
 
 
-def nice(x: float) -> int:
-    """The largest 1, 2 or 5 times a power of ten at or below `x` (at least 1), so round
-    budgets land on lattice points."""
+def fine_step(level: int, unit: int) -> int:
+    """Fine lattice step of the easy paths: `FINE_MESO`, or with `FINE_MODE = "level"`
+    `FINE_MESO` at the lowest level scaled by `level^3` (attempt costs grow so) and floored
+    to a multiple of `FINE_MESO`; never above `unit`."""
+    step = FINE_MESO
+    if FINE_MODE == "level":
+        step = FINE_MESO * level**3 // _base_level() ** 3 // FINE_MESO * FINE_MESO
+    return max(1, min(step, unit))
+
+
+def round_down(x: float) -> int:
+    """`x` floored to its leading digit (711만 -> 700만), at least 1, so round budgets
+    often land on lattice points."""
     if x < 1:
         return 1
     power = 10 ** math.floor(math.log10(x))
-    return max(m * power for m in (1, 2, 5) if m * power <= x)
+    return int(x // power) * power
 
 
 def choose_unit(summary: Summary, rounded: float) -> int:
-    """Lattice step: `mean * SHARE / sqrt(rounded)`, rounded down to a 1-2-5 step.
+    """Lattice step: `scale * SHARE / sqrt(rounded)`, floored to its leading digit, where
+    `scale` is the sd (`SCALE = "sd"`) or the mean.
 
     `rounded` is the expected number of rounded costs (`roundings`). The rounding errors
     partly cancel, so the error bound (`freedman`) grows like `sqrt(rounded) * unit`; this
-    unit keeps it near `SHARE * mean` whatever the target, and the lattice near
-    `11 * sqrt(rounded) / SHARE` steps when the sd is about the mean.
+    unit keeps it near `SHARE * scale` whatever the target.
     """
-    return nice(float(summary.cost) * SHARE / math.sqrt(max(rounded, 1.0)))
+    scale = summary.sd if SCALE == "sd" else float(summary.cost)
+    return round_down(scale * SHARE / math.sqrt(max(rounded, 1.0)))
 
 
 @dataclass(frozen=True)

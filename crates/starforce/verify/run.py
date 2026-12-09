@@ -234,8 +234,11 @@ def distribution(out: list[str], case: Case, deep: bool) -> bool:
         gap2 = mean_from(h["up"]) - mean_from(h["down"])
         checks.append(
             (
-                f"칸을 반으로 ({half:,}메소): 두 경계 사이 넓이 {eok(gap1)} → {eok(gap2)} (비율 {gap2 / gap1:.2f})",
-                0.4 <= gap2 / gap1 <= 0.6,
+                (
+                    f"칸을 반으로 ({half:,}메소): 두 경계 사이 넓이 {eok(gap1)} → {eok(gap2)} "
+                    f"(비율 {gap2 / gap1:.2f}; 촘촘한 칸의 오차는 그대로라 0.5 이상 1 미만)"
+                ),
+                0.4 <= gap2 / gap1 < 1,
             )
         )
         n = len(c["up"].start)
