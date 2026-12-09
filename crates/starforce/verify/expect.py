@@ -99,6 +99,16 @@ class Summary:
         return float(self.second_moment - self.cost**2) ** 0.5
 
 
+def entry(model: Model, policy: Policy) -> tuple[int, int, int]:
+    """(meso, spare items) spent before the first attempt, the same on every path, and the
+    star of that attempt: a destroyed start's exit, else nothing."""
+    case = model.case
+    if not case.destroyed:
+        return 0, 0, case.start
+    x = exit_for(model, case.start, policy)
+    return x.meso, x.spare_items, x.to
+
+
 def evaluate(model: Model, policy: Policy) -> tuple[Summary, dict[int, Fraction]]:
     """Exact expectations under `policy`, and the expected cost from every star."""
 
@@ -112,17 +122,12 @@ def evaluate(model: Model, policy: Policy) -> tuple[Summary, dict[int, Fraction]
     attempts = solve(model, policy, lambda e: Fraction(1))
     w = solve(model, policy, lambda e: total(e) ** 2 + 2 * total(e) * v[e.to])
 
-    case = model.case
-    if not case.destroyed:
-        s = case.start
-        return Summary(v[s], meso[s], items[s], destroyed[s], attempts[s], w[s]), v
-    exit_ = exit_for(model, case.start, policy)
-    c = Fraction(model.total(exit_.meso, exit_.spare_items))
-    to = exit_.to
+    first_meso, first_items, to = entry(model, policy)
+    c = Fraction(model.total(first_meso, first_items))
     summary = Summary(
         cost=c + v[to],
-        meso=exit_.meso + meso[to],
-        spare_items=exit_.spare_items + items[to],
+        meso=first_meso + meso[to],
+        spare_items=first_items + items[to],
         destroyed=destroyed[to],
         attempts=attempts[to],
         second_moment=c * c + 2 * c * v[to] + w[to],
@@ -139,7 +144,7 @@ def optimal(model: Model) -> Policy:
     protect_stars = frozenset(s for s, a in model.actions.items() if len(a) > 1)
     policy = Policy(frozenset(), frozenset())
     while True:
-        _, v = evaluate(model, policy)
+        v = solve(model, policy, lambda e: Fraction(model.total(e.meso, e.spare_items)))
 
         def q(s: int, p: Policy, v: dict[int, Fraction] = v) -> Fraction:
             return sum(

@@ -110,8 +110,6 @@ pub struct Model {
     pub actions: Vec<Vec<Action>>,
     /// Indexed by destroyed-at star: the allowed exits (1 or 2; empty if unreachable).
     pub exits: Vec<Vec<Exit>>,
-    /// Every exit lands here or above, so lower stars are never revisited.
-    pub restart_star: usize,
 }
 
 impl Model {
@@ -225,5 +223,5 @@ pub fn build(tables: &Tables, case: &Case) -> Result<Model, BuildError> {
         }
         exits[s] = pick(options, s, &case.recover);
     }
-    Ok(Model { case: case.clone(), states, actions, exits, restart_star })
+    Ok(Model { case: case.clone(), states, actions, exits })
 }

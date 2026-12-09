@@ -141,7 +141,6 @@ class Model:
     states: list[int]  # transient stars, ascending; `case.target` absorbs
     actions: dict[int, list[Action]]  # the allowed ways to attempt (1 or 2)
     exits: dict[int, list[Exit]]  # destroyed-at star -> the allowed exits (1 or 2)
-    restart_star: int  # every exit lands here or above, so lower stars are never revisited
 
     def total(self, meso: int, spare_items: int) -> int:
         return meso + spare_items * self.case.spare
@@ -214,4 +213,4 @@ def build(tables: Tables, case: Case) -> Model:
             meso = math.ceil(tables.recovery[(back, case.level)] * recovery_factor)
             options.append(Exit(back, meso, tables.recovery_items[back], True))
         exits[s] = _pick(options, s, case.recover)
-    return Model(case, states, actions, exits, restart_star)
+    return Model(case, states, actions, exits)

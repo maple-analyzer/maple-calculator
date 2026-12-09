@@ -12,6 +12,7 @@ Sections:
 
 from __future__ import annotations
 
+import math
 import sys
 import time
 from fractions import Fraction
@@ -19,11 +20,11 @@ from pathlib import Path
 
 from verify.budget import (
     STOP,
-    Curve,
     at_budget,
     cdf,
     choose_unit,
     compile_chain,
+    curves,
     estimate,
     lattice_mean,
     mean_from,
@@ -65,13 +66,13 @@ FIXES = {
     "복구 안 함·파방 함": {"recover": NO_RECOVER, "protect": {15: True, 16: True, 17: True}},
 }
 DISTRIBUTIONS = [
-    (Case(200, 12, 22, 3 * EOK), True),
-    (Case(200, 21, 22, 3 * EOK, destroyed=True), True),
-    (Case(150, 0, 22, 1 * EOK, **ALL_EVENTS), True),
-    (Case(250, 17, 22, 5 * EOK, protect={17: True}), True),
-    (Case(200, 12, 23, 3 * EOK), True),
-    (Case(200, 0, 22, 3 * EOK), True),
-    (Case(250, 0, 15, 5 * EOK, plus_one=True), True),
+    Case(200, 12, 22, 3 * EOK),
+    Case(200, 21, 22, 3 * EOK, destroyed=True),
+    Case(150, 0, 22, 1 * EOK, **ALL_EVENTS),
+    Case(250, 17, 22, 5 * EOK, protect={17: True}),
+    Case(200, 12, 23, 3 * EOK),
+    Case(200, 0, 22, 3 * EOK),
+    Case(250, 0, 15, 5 * EOK, plus_one=True),
 ]
 
 
@@ -112,7 +113,11 @@ def event_rules(out: list[str]) -> bool:
     ev = build(t, Case(200, 0, 23, 0, plus_one=True, sure_success=True))
     fixed = build(t, Case(200, 12, 23, 0, protect={16: True, 17: False}, recover={18: True, 19: False}))
     checks = [
-        ("MVP+PC 16성 시도는 15% 할인", mvp.actions[16][0].cost == -(-base_cost(t, 200, 16) * 85 // 100)),
+        (
+            "MVP+PC 16성 시도는 MVP와 PC방 할인을 더한 만큼 할인",
+            mvp.actions[16][0].cost
+            == math.ceil(base_cost(t, 200, 16) * (1 - t.rules["mvp_diamond"] - t.rules["pc_room"])),
+        ),
         ("MVP+PC 17성 시도는 할인 없음", mvp.actions[17][0].cost == plain.actions[17][0].cost),
         ("1+1: 9성 성공 → 11성", ev.actions[9][0].up == 11),
         ("1+1: 10성 성공 → 12성", ev.actions[10][0].up == 12),
@@ -156,21 +161,7 @@ def compare(out: list[str], spare: int, extra: dict) -> None:
     out.append("")
 
 
-def curves(
-    model: Model, policy: Policy, unit: int, stop: float, budget: int = 0, lead: str = "split"
-) -> dict[str, Curve]:
-    """Three roundings over one range, whose length the `lead` rounding sets: "split" (the
-    estimate) for the page, "up" (the slowest to rise) for the mean checks, which need every
-    curve near 1."""
-    first = cdf(model, policy, unit, lead, stop=stop, budget=budget)
-    out = {lead: first}
-    for r in ("up", "down", "split"):
-        if r != lead:
-            out[r] = cdf(model, policy, unit, r, steps=len(first.start))
-    return out
-
-
-def distribution(out: list[str], case: Case, deep: bool) -> bool:
+def distribution(out: list[str], case: Case) -> bool:
     t = load()
     model = build(t, case)
     policy = optimal(model)
@@ -214,7 +205,6 @@ def distribution(out: list[str], case: Case, deep: bool) -> bool:
         )
     out.append("")
 
-    ok = True
     checks = []
     agree = all(
         max(r.lo, at_budget(c["up"], b)) <= min(r.hi, at_budget(c["down"], b)) + 1e-12
@@ -229,59 +219,57 @@ def distribution(out: list[str], case: Case, deep: bool) -> bool:
     checks.append(("아래 경계 ≤ 위 경계 (모든 칸)", exact_ok))
     est_ok = all(c["up"].start[b] - 1e-12 <= c["split"].start[b] <= c["down"].start[b] + 1e-12 for b in range(steps))
     checks.append(("추정 곡선이 두 경계 사이 (모든 칸)", est_ok))
-    if deep:
-        tic = time.perf_counter()
-        d = curves(model, policy, unit, DEEP, lead="up")
-        for r in ("up", "down", "split"):
-            want = lattice_mean(compile_chain(model, policy, unit, r))
-            got = mean_from(d[r])
-            checks.append(
-                (
-                    f"{r}: CDF에서 되살린 평균 {eok(got)} = 격자 모델의 정확한 평균 {eok(want)}",
-                    abs(got - want) <= 1e-6 * want,
-                )
-            )
+    tic = time.perf_counter()
+    d = curves(model, policy, unit, DEEP, lead="up")
+    for r in ("up", "down", "split"):
+        want = lattice_mean(compile_chain(model, policy, unit, r))
+        got = mean_from(d[r])
         checks.append(
             (
-                f"정확한 기대값 {eok(mean)}이 [{eok(mean_from(d['down']))}, {eok(mean_from(d['up']))}] 안",
-                mean_from(d["down"]) <= mean * (1 + 1e-9) and mean <= mean_from(d["up"]) * (1 + 1e-9),
+                f"{r}: CDF에서 되살린 평균 {eok(got)} = 격자 모델의 정확한 평균 {eok(want)}",
+                abs(got - want) <= 1e-6 * want,
             )
         )
-        half = unit // 2
-        h = curves(model, policy, half, DEEP, lead="up")
-        gap1 = mean_from(d["up"]) - mean_from(d["down"])
-        gap2 = mean_from(h["up"]) - mean_from(h["down"])
-        checks.append(
+    checks.append(
+        (
+            f"정확한 기대값 {eok(mean)}이 [{eok(mean_from(d['down']))}, {eok(mean_from(d['up']))}] 안",
+            mean_from(d["down"]) <= mean * (1 + 1e-9) and mean <= mean_from(d["up"]) * (1 + 1e-9),
+        )
+    )
+    half = unit // 2
+    h = curves(model, policy, half, DEEP, lead="up")
+    gap1 = mean_from(d["up"]) - mean_from(d["down"])
+    gap2 = mean_from(h["up"]) - mean_from(h["down"])
+    checks.append(
+        (
             (
-                (
-                    f"칸을 반으로 ({half:,}메소): 두 경계 사이 넓이 {eok(gap1)} → {eok(gap2)} "
-                    f"(비율 {gap2 / gap1:.2f}; 촘촘한 칸의 오차는 그대로라 0.5 이상 1 미만)"
-                ),
-                0.4 <= gap2 / gap1 < 1,
-            )
+                f"칸을 반으로 ({half:,}메소): 두 경계 사이 넓이 {eok(gap1)} → {eok(gap2)} "
+                f"(비율 {gap2 / gap1:.2f}; 촘촘한 칸의 오차는 그대로라 0.5 이상 1 미만)"
+            ),
+            0.4 <= gap2 / gap1 < 1,
         )
-        n = len(c["up"].start)
-        plain = {r: cdf(model, policy, unit, r, steps=n, compress=False) for r in ("up", "down")}
-        overlap = all(
-            max(c["up"].start[i], plain["up"].start[i]) <= min(c["down"].start[i], plain["down"].start[i]) + 1e-12
-            for i in range(n)
+    )
+    n = len(c["up"].start)
+    plain = {r: cdf(model, policy, unit, r, steps=n, compress=False) for r in ("up", "down")}
+    overlap = all(
+        max(c["up"].start[i], plain["up"].start[i]) <= min(c["down"].start[i], plain["down"].start[i]) + 1e-12
+        for i in range(n)
+    )
+    b_mean = int(mean)
+    width = at_budget(c["down"], b_mean) - at_budget(c["up"], b_mean)
+    width_plain = at_budget(plain["down"], b_mean) - at_budget(plain["up"], b_mean)
+    checks.append(
+        (
+            f"구간 압축 전후 범위가 모든 칸에서 겹침 (기대값 예산에서 폭: 압축 전 {width_plain:.2%}p → 후 {width:.2%}p)",
+            overlap,
         )
-        b_mean = int(mean)
-        width = at_budget(c["down"], b_mean) - at_budget(c["up"], b_mean)
-        width_plain = at_budget(plain["down"], b_mean) - at_budget(plain["up"], b_mean)
-        checks.append(
-            (
-                f"구간 압축 전후 범위가 모든 칸에서 겹침 (기대값 예산에서 폭: 압축 전 {width_plain:.2%}p → 후 {width:.2%}p)",
-                overlap,
-            )
-        )
-        out.append(f"(검사용 깊은 꼬리 DP {time.perf_counter() - tic:.1f}초)")
-        out.append("")
+    )
+    out.append(f"(검사용 깊은 꼬리 DP {time.perf_counter() - tic:.1f}초)")
+    out.append("")
     out += ["검사:", ""]
     out += [f"- {name}: {'통과' if good else '실패'}" for name, good in checks]
     out.append("")
-    ok &= all(good for _, good in checks)
-    return ok
+    return all(good for _, good in checks)
 
 
 def main() -> None:
@@ -292,8 +280,8 @@ def main() -> None:
     compare(out, 0, {})
     compare(out, 3 * EOK, {})
     compare(out, 3 * EOK, ALL_EVENTS)
-    for case, deep in DISTRIBUTIONS:
-        ok &= distribution(out, case, deep)
+    for case in DISTRIBUTIONS:
+        ok &= distribution(out, case)
         print(f"done {case}", file=sys.stderr)
     RESULTS.write_text("\n".join(out) + "\n")
     print("\n".join(out))

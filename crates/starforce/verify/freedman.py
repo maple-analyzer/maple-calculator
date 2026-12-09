@@ -14,7 +14,7 @@ increment `d` with variance `v`, `|d| <= R` and range `r` has both
     Bennett:   E[exp(λ d)] <= exp(v ψ_R(λ)),     ψ_R(λ) = (exp(λ R) - 1 - λ R) / R²
     Hoeffding: E[exp(λ d)] <= exp(λ² r² / 8)
 
-so it has their minimum ("mixed", the default). Which costs are rounded, and how, is fixed by
+so it has their minimum. Which costs are rounded, and how, is fixed by
 the edge taken before the coin is thrown, so by the tower property
 
     E[exp(λ D)] <= Φ(λ) = E[exp(sum over the edges taken of their exponents)],
@@ -52,12 +52,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from verify.budget import TAIL, Curve, Graph, cdf, chain_graph, fine_step, quantile
+from verify.budget import TAIL, Curve, Graph, cdf, chain_graph, expected_total, fine_step, quantile, read
 from verify.expect import Policy
 from verify.game import Model
 
 DELTAS = tuple(10.0**-k for k in range(2, 11))  # the δ tried for each range
-KINDS = ("mixed", "bennett", "hoeffding")
 GRID = np.logspace(-5, 1.5, 27)  # λ * unit tried first ...
 REFINE = 25  # ... then golden-section steps around the best of them
 WIDTH = 0.01  # a success chance is refined until its range is at most this wide ...
@@ -84,7 +83,7 @@ class Increments:
 
 def increments(model: Model, policy: Policy, unit: int) -> Increments:
     graph = chain_graph(model, policy)
-    fine = fine_step(model.case.level, unit)
+    fine = fine_step(unit)
     edges, tails = [], []
     for out in graph.edges:
         row, cut = [], []
@@ -101,20 +100,16 @@ def increments(model: Model, policy: Policy, unit: int) -> Increments:
     return Increments(graph, unit, edges, tails)
 
 
-def _exponent(incs: list[Increment], lam: float, kind: str) -> float:
+def _exponent(incs: list[Increment], lam: float) -> float:
     total = 0.0
     for v, big_r, r in incs:
-        hoeffding = lam * lam * r * r / 8
-        if kind == "hoeffding":
-            total += hoeffding
-            continue
         x = lam * big_r
         bennett = v * (math.expm1(x) - x) / (big_r * big_r) if x < 700 else math.inf
-        total += bennett if kind == "bennett" else min(bennett, hoeffding)
+        total += min(bennett, lam * lam * r * r / 8)
     return total
 
 
-def log_phi(inc: Increments, lam: float, kind: str) -> float:
+def log_phi(inc: Increments, lam: float) -> float:
     """`ln Φ(λ)`, or inf when the system has no positive solution (the exponents grow faster
     than the chance of going on shrinks). A positive `x = M x + b` with `M, b >= 0` exists
     only when the spectral radius of `M` is below 1 (Collatz–Wielandt), so positivity is the
@@ -125,7 +120,7 @@ def log_phi(inc: Increments, lam: float, kind: str) -> float:
     m, b = np.zeros((n, n)), np.zeros(n)
     for i, out in enumerate(g.edges):
         for (p, to, _), incs in zip(out, inc.edges[i], strict=True):
-            e = _exponent(incs, lam, kind)
+            e = _exponent(incs, lam)
             if e > 700:
                 return math.inf
             w = p * math.exp(e)
@@ -144,20 +139,17 @@ def log_phi(inc: Increments, lam: float, kind: str) -> float:
     return math.log(value)
 
 
-def radius(inc: Increments, kind: str, delta: float) -> tuple[float, int]:
-    """`a(δ)` in meso and the number of linear solves it took."""
-    solves = 0
+def radius(inc: Increments, delta: float) -> float:
+    """`a(δ)` in meso."""
 
     def a(lam: float) -> float:
-        nonlocal solves
-        solves += 1
-        return (math.log(1 / delta) + log_phi(inc, lam, kind)) / lam
+        return (math.log(1 / delta) + log_phi(inc, lam)) / lam
 
     lams = GRID / inc.unit
     values = [a(lam) for lam in lams]
     best = int(np.argmin(values))
     if not math.isfinite(values[best]):
-        return math.inf, solves
+        return math.inf
     lo, hi = lams[max(best - 1, 0)], lams[min(best + 1, len(lams) - 1)]
     ratio = (math.sqrt(5) - 1) / 2
     x1, x2 = hi - ratio * (hi - lo), lo + ratio * (hi - lo)
@@ -171,57 +163,33 @@ def radius(inc: Increments, kind: str, delta: float) -> tuple[float, int]:
             lo, x1, f1 = x1, x2, f2
             x2 = lo + ratio * (hi - lo)
             f2 = a(x2)
-    return min(values[best], f1, f2), solves
+    return min(values[best], f1, f2)
 
 
 def tail_delta(inc: Increments) -> float:
     """`TAIL` times the expected number of geometric stars listed along the paths taken."""
     g = inc.graph
-    index = {s: i for i, s in enumerate(g.states)}
-    n = len(index)
-    m, r = np.eye(n), np.zeros(n)
-    for i, out in enumerate(g.edges):
-        for (p, to, _), t in zip(out, inc.tails[i], strict=True):
-            r[i] += p * t
-            if to != g.target:
-                m[i, index[to]] -= p
-    v = np.linalg.solve(m, r) if n else r
-    to = g.start[1]
-    return TAIL * (0.0 if to == g.target else float(v[index[to]]))
+    return TAIL * expected_total(g.target, g.states, g.edges, g.start[1], lambda i, k: inc.tails[i][k])
 
 
 @dataclass(frozen=True)
 class Radii:
-    """`a(δ)` for each δ in `DELTAS`, the extra δ of the `TAIL` cut, and the solves taken."""
+    """`a(δ)` for each δ in `DELTAS` and the extra δ of the `TAIL` cut."""
 
     a: dict[float, float]
     tail: float
-    solves: int
 
 
-def radii(model: Model, policy: Policy, unit: int, kind: str = "mixed") -> Radii:
+def radii(model: Model, policy: Policy, unit: int) -> Radii:
     inc = increments(model, policy, unit)
-    a, solves = {}, 0
-    for d in DELTAS:
-        a[d], k = radius(inc, kind, d)
-        solves += k
-    return Radii(a, tail_delta(inc), solves)
-
-
-def _f(curve: Curve, x: float, beyond: float) -> float:
-    if math.isinf(x):
-        return beyond if x > 0 else 0.0
-    if x < curve.offset:
-        return 0.0
-    b = math.floor((x - curve.offset) / curve.unit)
-    return curve.start[b] if b < len(curve.start) else beyond
+    return Radii({d: radius(inc, d) for d in DELTAS}, tail_delta(inc))
 
 
 def coupled_range(split: Curve, rad: Radii, budget: int) -> tuple[float, float]:
     """The best range over δ: `[F(B - a) - δ, F(B + a) + δ]` on the split curve. Past the
     lattice, `F` is at least its last value and at most 1."""
-    lo = max(_f(split, budget - a, split.start[-1]) - d - rad.tail for d, a in rad.a.items())
-    hi = min(_f(split, budget + a, 1.0) + d + rad.tail for d, a in rad.a.items())
+    lo = max(read(split, budget - a, float(split.start[-1])) - d - rad.tail for d, a in rad.a.items())
+    hi = min(read(split, budget + a, 1.0) + d + rad.tail for d, a in rad.a.items())
     return max(lo, 0.0), min(hi, 1.0)
 
 

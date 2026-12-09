@@ -13,22 +13,13 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, PercentFormatter
 
-from verify.budget import cdf, choose_unit, roundings
+from verify.budget import choose_unit, curves, roundings
 from verify.expect import evaluate, optimal
 from verify.game import Case, build, load
+from verify.run import ALL_EVENTS, EOK
 
 OUT = Path(__file__).resolve().parent / "plots"
 FONT = "Noto Sans CJK KR"
-EOK = 100_000_000
-ALL_EVENTS = {
-    "sunday": True,
-    "discount": True,
-    "mvp": "diamond",
-    "pc_room": True,
-    "plus_one": True,
-    "sure_success": True,
-    "recovery_discount": True,
-}
 CASES = {
     "200_12_22": ("200제 12→22성, 노작 3억", Case(200, 12, 22, 3 * EOK)),
     "200_21d_22": ("200제 21성 파괴 상태 → 22성, 노작 3억", Case(200, 21, 22, 3 * EOK, destroyed=True)),
@@ -43,15 +34,12 @@ def draw(name: str, title: str, case: Case) -> Path:
     policy = optimal(model)
     summary, _ = evaluate(model, policy)
     unit = choose_unit(summary, roundings(model, policy))
-    up = cdf(model, policy, unit, "up")
-    curves = {"up": up}
-    for r in ("down", "split"):
-        curves[r] = cdf(model, policy, unit, r, steps=len(up.start))
+    c = curves(model, policy, unit, lead="up")
 
     fig, ax = plt.subplots(figsize=(8, 4.5), dpi=120)
     for key, label, color in CURVES:
-        f = curves[key].start
-        x = [up.offset + (b + 1) * unit for b in range(len(f))]  # F(b) holds on [b, b + 1) units
+        f = c[key].start
+        x = [c[key].offset + (b + 1) * unit for b in range(len(f))]  # F(b) holds on [b, b + 1) units
         ax.step(x, f, where="pre", label=label, color=color, linewidth=1.2)
     mean = float(summary.cost)
     ax.axvline(mean, color="gray", linestyle="--", linewidth=0.8)
