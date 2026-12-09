@@ -87,8 +87,9 @@ def policy_text(model: Model, p: Policy) -> str:
 
 def float_safety(out: list[str]) -> None:
     t = load()
+    floor = t.rule_int("cost_floor")
     worst = min(
-        (abs(raw_cost(t, lv, s) / 100 - round(raw_cost(t, lv, s) / 100)) * 100, lv, s)
+        (abs(raw_cost(t, lv, s) / floor - round(raw_cost(t, lv, s) / floor)) * floor, lv, s)
         for lv in t.max_star
         for s in range(len(t.attempts))
         if t.attempts[s].exponent != "1"

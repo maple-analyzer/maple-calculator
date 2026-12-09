@@ -209,6 +209,8 @@ def radii(model: Model, policy: Policy, unit: int, kind: str = "mixed") -> Radii
 
 
 def _f(curve: Curve, x: float, beyond: float) -> float:
+    if math.isinf(x):
+        return beyond if x > 0 else 0.0
     if x < curve.offset:
         return 0.0
     b = math.floor((x - curve.offset) / curve.unit)

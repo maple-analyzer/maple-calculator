@@ -314,7 +314,8 @@ def cdf(
     compress: bool = True,
 ) -> Curve:
     """`F` on the lattice, for `steps` budgets, or until the start's `F` reaches `stop` and
-    the lattice covers `budget` (at most `max_steps`); budget `b` is `offset + b * unit`.
+    the lattice reaches past `budget`, so `estimate` can read the step after it (at most
+    `max_steps`); budget `b` is `offset + b * unit`.
 
     Budgets are filled in blocks of `BLOCK`. Inside a block, `F(., b)` reads earlier
     budgets of the same block only through lags below `BLOCK`, one small matrix product per
@@ -381,7 +382,7 @@ def cdf(
         elif max_steps is not None and len(start) >= max_steps:
             end = max_steps
         elif steps is None:
-            done = np.flatnonzero((start >= stop) & (offset + np.arange(1, len(start) + 1) * unit > budget))
+            done = np.flatnonzero((start >= stop) & (offset + np.arange(len(start)) * unit > budget))
             if len(done):
                 end = int(done[0]) + 1
         b0 = b1
