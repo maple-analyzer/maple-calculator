@@ -232,13 +232,22 @@ def round_down(x: float) -> int:
     return int(x // power) * power
 
 
+def fixed_cost(summary: Summary) -> int | None:
+    """The cost when every path costs the same (sd exactly 0, as when 100%-success and 1+1
+    events leave one path): the CDF is a single step there, so no lattice is needed."""
+    return int(summary.cost) if summary.second_moment == summary.cost**2 else None
+
+
 def choose_unit(summary: Summary, rounded: float) -> int:
     """Lattice step: `sd * SHARE / sqrt(rounded)`, floored to its leading digit.
 
     `rounded` is the expected number of rounded costs (`roundings`). The rounding errors
     partly cancel, so the error bound (`freedman`) grows like `sqrt(rounded) * unit`; this
-    unit keeps it near `SHARE * sd` whatever the target.
+    unit keeps it near `SHARE * sd` whatever the target. A fixed cost (`fixed_cost`) has no
+    sd to scale by and needs no lattice.
     """
+    if fixed_cost(summary) is not None:
+        raise ValueError("the cost is fixed; answer from fixed_cost instead of a lattice")
     return round_down(summary.sd * SHARE / math.sqrt(max(rounded, 1.0)))
 
 

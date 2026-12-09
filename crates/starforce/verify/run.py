@@ -25,7 +25,9 @@ from verify.budget import (
     choose_unit,
     compile_chain,
     curves,
+    easy_path,
     estimate,
+    fixed_cost,
     lattice_mean,
     mean_from,
     quantile,
@@ -73,6 +75,7 @@ DISTRIBUTIONS = [
     Case(200, 12, 23, 3 * EOK),
     Case(200, 0, 22, 3 * EOK),
     Case(250, 0, 15, 5 * EOK, plus_one=True),
+    Case(200, 5, 7, 3 * EOK, plus_one=True, sure_success=True),
 ]
 
 
@@ -161,12 +164,38 @@ def compare(out: list[str], spare: int, extra: dict) -> None:
     out.append("")
 
 
+def fixed_distribution(out: list[str], case: Case, model: Model, policy: Policy, cost: int) -> bool:
+    """A fixed cost: the answer is a single step. Checked against the path itself: every
+    attempt from the start succeeds for sure, and their costs add up to `cost`."""
+    path, end = easy_path(model, policy, case.start)
+    sure = end == case.target and all(a.success == 1 for a in path)
+    total = sum(a.cost for a in path)
+    out += [
+        f"## 4. 분포: {case}",
+        "",
+        f"기대값 최적 정책: {policy_text(model, policy)}",
+        f"비용이 {eok(cost)}으로 정해져 있어요: 예산이 그 이상이면 성공 확률 100%, 아니면 0%.",
+        "",
+        "검사:",
+        "",
+        (
+            f"- 시작부터 목표까지 모든 시도가 100% 성공이고 비용 합 {eok(total)} = {eok(cost)}: "
+            f"{'통과' if sure and total == cost else '실패'}"
+        ),
+        "",
+    ]
+    return sure and total == cost
+
+
 def distribution(out: list[str], case: Case) -> bool:
     t = load()
     model = build(t, case)
     policy = optimal(model)
     s, _ = evaluate(model, policy)
     mean, sd = float(s.cost), s.sd
+    fixed = fixed_cost(s)
+    if fixed is not None:
+        return fixed_distribution(out, case, model, policy, fixed)
     rounded = roundings(model, policy)
     unit = choose_unit(s, rounded)
     out += [
