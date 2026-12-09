@@ -229,7 +229,9 @@ def round_down(x: float) -> int:
     if x < 1:
         return 1
     power = 10 ** math.floor(math.log10(x))
-    return int(x // power) * power
+    if power > x:  # log10 rounds up just below a power of ten
+        power //= 10
+    return max(1, int(x // power) * power)
 
 
 def fixed_cost(summary: Summary) -> int | None:
@@ -373,7 +375,9 @@ def at_budget(curve: Curve, budget: int) -> float:
 
 def estimate(curve: Curve, budget: int) -> float:
     """Point estimate from a "split" curve: lattice point `b` spread evenly over
-    `[b - 1/2, b + 1/2]` units, then read at the budget."""
+    `[b - 1/2, b + 1/2]` units, then read at the budget. No path costs less than the offset."""
+    if budget < curve.offset:
+        return 0.0
     x = (budget - curve.offset) / curve.unit - 0.5
     b = math.floor(x)
     lo, hi = (read(curve, curve.offset + k * curve.unit, float(curve.start[-1])) for k in (b, b + 1))

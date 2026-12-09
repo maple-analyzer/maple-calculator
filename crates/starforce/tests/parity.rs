@@ -240,6 +240,7 @@ fn coupled_ranges_match_python() {
         let first = Rc::new(cdf(&m, p, f.unit, Rounding::Split, Until::Reach { stop: STOP, budget: 0 }, true));
         assert_eq!(first.start.len(), f.steps, "length of {label}");
         let rad = radii(&m, p, f.unit);
+        assert_eq!(rad.a.len(), f.a.len(), "deltas of {label}");
         for (&(d, got), &want) in rad.a.iter().zip(f.a) {
             let r = rel(got, want);
             worst_a = worst_a.max(r);

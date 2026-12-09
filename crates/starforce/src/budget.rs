@@ -297,8 +297,12 @@ fn round_down(x: f64) -> i64 {
     if x < 1.0 {
         return 1;
     }
-    let power = 10f64.powi(x.log10().floor() as i32);
-    (x / power).floor() as i64 * power as i64
+    let mut power = 10f64.powi(x.log10().floor() as i32);
+    if power > x {
+        // log10 rounds up just below a power of ten
+        power /= 10.0;
+    }
+    ((x / power).floor() as i64 * power as i64).max(1)
 }
 
 /// The cost when every path costs the same (every attempt from the first one succeeds for
@@ -317,6 +321,7 @@ pub fn fixed_cost(model: &Model, policy: Policy) -> Option<i64> {
 /// partly cancel, so the error bound (`freedman`) grows like `sqrt(rounded) * unit`; this unit
 /// keeps it near `SHARE * sd` whatever the target.
 pub fn choose_unit(summary: &Summary, rounded: f64) -> i64 {
+    assert!(summary.sd() > 0.0, "the cost is fixed; answer from fixed_cost instead of a lattice");
     round_down(summary.sd() * SHARE / rounded.max(1.0).sqrt())
 }
 
@@ -334,7 +339,7 @@ pub struct Curve {
 /// When `cdf` stops.
 #[derive(Debug, Clone, Copy)]
 pub enum Until {
-    /// Exactly this many budgets.
+    /// Exactly this many budgets (at least one).
     Steps(usize),
     /// Until the start's `F` reaches `stop` and the lattice reaches past `budget` meso, so
     /// `estimate` can read the step after it.
@@ -556,8 +561,11 @@ pub fn at_budget(curve: &Curve, budget: i64) -> f64 {
 }
 
 /// Point estimate from a `Split` curve: lattice point `b` spread evenly over
-/// `[b - 1/2, b + 1/2]` units, then read at the budget.
+/// `[b - 1/2, b + 1/2]` units, then read at the budget. No path costs less than the offset.
 pub fn estimate(curve: &Curve, budget: i64) -> f64 {
+    if budget < curve.offset {
+        return 0.0;
+    }
     let x = (budget - curve.offset) as f64 / curve.unit as f64 - 0.5;
     let b = x.floor();
     let last = curve.start[curve.start.len() - 1];

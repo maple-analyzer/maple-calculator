@@ -3,7 +3,7 @@
 A state is the star an item sits at. An attempt at star `s` costs meso and ends in success
 (`s + 1`, or `s + 2` under the 1+1 event), failure (stay at `s`) or destruction. A destroyed item takes one of two exits:
 
-- restart: pay one spare item (노작), go to `destroy_star` (12);
+- restart: pay `restart_spare_items` spare items (노작, 1), go to `destroy_star` (12);
 - recover: pay the recovery meso and `spare_items` spare items, go back to
   `min(s, recovery_max_star)`.
 
@@ -106,7 +106,7 @@ class Case:
     mvp: str = "none"
     pc_room: bool = False
     recovery_discount: bool = False  # 20% recovery meso event
-    plus_one: bool = False  # 1+1: a success at or below `plus_one_max_star` gains two stars
+    plus_one: bool = False  # 1+1: a success at or below `plus_one_max_star` gains `plus_one_gain` stars
     sure_success: bool = False  # 100% success at the stars marked in attempt.csv
     # User fixes, star -> on/off; a star left out is chosen by the policy.
     protect: Mapping[int, bool] = field(default_factory=dict)  # attempts at 15/16/17
@@ -194,7 +194,8 @@ def build(tables: Tables, case: Case) -> Model:
         row = tables.attempts[s]
         base = base_cost(tables, case.level, s)
         cost = math.ceil(base * _cost_factor(tables, case, s))  # discounts round against the player
-        up = min(s + (2 if case.plus_one and s <= plus_one else 1), case.target)
+        gain = tables.rule_int("plus_one_gain") if case.plus_one and s <= plus_one else 1
+        up = min(s + gain, case.target)
         success = Fraction(1) if case.sure_success and row.sure_event else row.success
         destroy = destroy_chance(tables, case, s)
         options = [Action(cost, up, success, 1 - success - destroy, destroy, False)]
@@ -207,7 +208,7 @@ def build(tables: Tables, case: Case) -> Model:
     exits: dict[int, list[Exit]] = {}
     reachable = [s for s in states if any(x.destroy for x in actions[s])]
     for s in reachable + ([case.start] if case.destroyed and case.start not in reachable else []):
-        options = [Exit(restart_star, 0, 1, False)]
+        options = [Exit(restart_star, 0, tables.rule_int("restart_spare_items"), False)]
         back = min(s, tables.rule_int("recovery_max_star"))
         if (back, case.level) in tables.recovery:
             meso = math.ceil(tables.recovery[(back, case.level)] * recovery_factor)

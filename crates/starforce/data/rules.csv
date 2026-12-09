@@ -11,8 +11,10 @@ pc_room,0.05,PC room discount
 protect_surcharge,2,destroy protection adds this many times the undiscounted cost
 protect_min_star,15,destroy protection is offered from this star
 protect_max_star,17,destroy protection is offered up to this star
-destroy_star,12,a destroyed item restarts at this star after paying one spare item
+destroy_star,12,a destroyed item restarts at this star after paying spare items
+restart_spare_items,1,spare items paid to restart a destroyed item
 recovery_max_star,22,recovery returns at most to this star
 recovery_discount_event,0.2,recovery meso discount event (spare items are not discounted)
 flat_discount_max_star,16,MVP and PC room discounts apply to attempts at this star or below
-plus_one_max_star,10,the 1+1 event gains two stars on a success at this star or below
+plus_one_max_star,10,the 1+1 event applies to a success at this star or below
+plus_one_gain,2,stars a success gains under the 1+1 event

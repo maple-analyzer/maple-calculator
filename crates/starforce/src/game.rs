@@ -4,7 +4,7 @@
 //! (`s + 1`, or `s + 2` under the 1+1 event), failure (stay at `s`) or destruction. A destroyed
 //! item takes one of two exits:
 //!
-//! - restart: pay one spare item (노작), go to `destroy_star` (12);
+//! - restart: pay `restart_spare_items` spare items (노작, 1), go to `destroy_star` (12);
 //! - recover: pay the recovery meso and its spare items, go back to `min(s, recovery_max_star)`.
 //!
 //! Amounts are exact integer meso; probabilities are exact fractions until they enter the
@@ -49,7 +49,7 @@ pub struct Case {
     pub pc_room: bool,
     /// 20% recovery meso event.
     pub recovery_discount: bool,
-    /// A success at or below `plus_one_max_star` gains two stars.
+    /// A success at or below `plus_one_max_star` gains `plus_one_gain` stars.
     pub plus_one: bool,
     /// 100% success at the stars marked in attempt.csv.
     pub sure_success: bool,
@@ -185,7 +185,8 @@ pub fn build(tables: &Tables, case: &Case) -> Result<Model, BuildError> {
         let base = tables.base_cost(case.level, s);
         // discounts round against the player
         let cost = (Ratio::int(base.into()) * cost_factor(tables, case, s)).ceil() as i64;
-        let up = (s + if case.plus_one && s <= plus_one { 2 } else { 1 }).min(case.target);
+        let gain = if case.plus_one && s <= plus_one { tables.rule_star("plus_one_gain") } else { 1 };
+        let up = (s + gain).min(case.target);
         let success = if case.sure_success && row.sure_event { Ratio::ONE } else { row.success };
         let destroy = destroy_chance(tables, case, s);
         let mut options =
@@ -215,7 +216,8 @@ pub fn build(tables: &Tables, case: &Case) -> Result<Model, BuildError> {
         reachable.push(case.start);
     }
     for s in reachable {
-        let mut options = vec![Exit { to: restart_star, meso: 0, spare_items: 1, recover: false }];
+        let restart_items = tables.rule_int("restart_spare_items") as u32;
+        let mut options = vec![Exit { to: restart_star, meso: 0, spare_items: restart_items, recover: false }];
         let back = s.min(recovery_max);
         if let Some((meso, items)) = tables.recovery(back, case.level) {
             let meso = (Ratio::int(meso.into()) * recovery_factor).ceil() as i64;
