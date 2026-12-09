@@ -17,7 +17,6 @@ from fractions import Fraction
 from pathlib import Path
 
 from verify.budget import (
-    MIN_UNIT,
     STOP,
     Curve,
     at_budget,
@@ -153,12 +152,17 @@ def compare(out: list[str], spare: int, extra: dict) -> None:
     out.append("")
 
 
-def curves(model: Model, policy: Policy, unit: int, stop: float, budget: int = 0) -> dict[str, Curve]:
-    """Three roundings over one range: "up" (the slowest to rise) sets the length."""
-    up = cdf(model, policy, unit, "up", stop=stop, budget=budget)
-    out = {"up": up}
-    for r in ("down", "split"):
-        out[r] = cdf(model, policy, unit, r, steps=len(up.start))
+def curves(
+    model: Model, policy: Policy, unit: int, stop: float, budget: int = 0, lead: str = "split"
+) -> dict[str, Curve]:
+    """Three roundings over one range, whose length the `lead` rounding sets: "split" (the
+    estimate) for the page, "up" (the slowest to rise) for the mean checks, which need every
+    curve near 1."""
+    first = cdf(model, policy, unit, lead, stop=stop, budget=budget)
+    out = {lead: first}
+    for r in ("up", "down", "split"):
+        if r != lead:
+            out[r] = cdf(model, policy, unit, r, steps=len(first.start))
     return out
 
 
@@ -169,7 +173,7 @@ def distribution(out: list[str], case: Case, deep: bool) -> bool:
     s, _ = evaluate(model, policy)
     mean, sd = float(s.cost), s.sd
     rounded = roundings(model, policy)
-    unit = choose_unit(s, rounded, len(model.states))
+    unit = choose_unit(s, rounded)
     out += [
         f"## 4. 분포: {case}",
         "",
@@ -208,7 +212,7 @@ def distribution(out: list[str], case: Case, deep: bool) -> bool:
     checks.append(("추정 곡선이 두 경계 사이 (모든 칸)", est_ok))
     if deep:
         tic = time.perf_counter()
-        d = curves(model, policy, unit, DEEP)
+        d = curves(model, policy, unit, DEEP, lead="up")
         for r in ("up", "down", "split"):
             want = lattice_mean(compile_chain(model, policy, unit, r))
             got = mean_from(d[r])
@@ -224,8 +228,8 @@ def distribution(out: list[str], case: Case, deep: bool) -> bool:
                 mean_from(d["down"]) <= mean * (1 + 1e-9) and mean <= mean_from(d["up"]) * (1 + 1e-9),
             )
         )
-        half = max(MIN_UNIT // 2, unit // 2)
-        h = curves(model, policy, half, DEEP)
+        half = unit // 2
+        h = curves(model, policy, half, DEEP, lead="up")
         gap1 = mean_from(d["up"]) - mean_from(d["down"])
         gap2 = mean_from(h["up"]) - mean_from(h["down"])
         checks.append(

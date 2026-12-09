@@ -14,8 +14,8 @@ until it succeeds, so its spend there is `cost * N`, `N` geometric, and it then 
 fixed star. A run of easy stars (0→15 below the first destroy star, 12→15 after every
 restart, 15→18 with protection) is therefore a fixed path. An easy star the item can enter
 becomes a node with one edge, the whole path to the first hard star (or the target): the
-path's `cost_s * N_s` terms, each put on a fine lattice (`unit / FINE`) once, convolved, and
-rounded to `unit` once. The same rounding direction at both levels keeps the bounds. The
+path's `cost_s * N_s` terms, each put on a fine lattice (`fine_step(unit)`, 10만 meso) once,
+convolved, and rounded to `unit` once. The same rounding direction at both levels keeps the bounds. The
 other easy stars drop out.
 
 The lattice DP then runs over the nodes. An edge part of `k >= 1` units needs
@@ -35,11 +35,10 @@ from verify.expect import Policy, Summary, action_for, edges, exit_for
 from verify.game import Action, Model
 
 ROUNDINGS = ("up", "down", "split")
-MIN_UNIT = 10_000_000  # user decision: one lattice step is at least 1천만 meso
-PRECISION = 0.005  # aimed bracket width (meso) as a share of the mean
-MAX_CELLS = 2_000_000  # hard states * steps, the time budget
+SHARE = 0.005  # unit = mean * SHARE / sqrt(expected roundings)
 STOP = 0.99  # the curve is drawn up to its 99% point
-FINE = 100  # fine lattice steps per unit, for the easy paths
+FINE_MESO = 100_000  # fine lattice step of the easy paths (user decision)
+FINE = 100  # ... but at least this many fine steps per unit, for tiny units
 TAIL = 1e-16  # attempts at an easy star are listed until this much chance is left
 BLOCK = 32  # budgets filled together by the lattice DP
 
@@ -151,7 +150,7 @@ class Chain:
 def compile_chain(model: Model, policy: Policy, unit: int, rounding: str, compress: bool = True) -> Chain:
     """The lattice chain; `compress=False` rounds every attempt (for cross-checks)."""
     target = model.case.target
-    fine = unit // FINE
+    fine = fine_step(unit)
 
     def easy_star(s: int) -> bool:
         return compress and easy(model, policy, s)
@@ -210,24 +209,33 @@ def lattice_mean(chain: Chain) -> float:
 
 def roundings(model: Model, policy: Policy) -> float:
     """Expected number of rounded costs: one per chain edge taken, plus a destroyed start's exit."""
-    chain = compile_chain(model, policy, MIN_UNIT, "split")
+    chain = compile_chain(model, policy, FINE_MESO * FINE, "split")  # the edge count ignores the unit
     return chain_solve(chain, lambda _: 1.0)[chain.start[1]] + model.case.destroyed
 
 
-def choose_unit(summary: Summary, rounded: float, n_states: int, budget: int = 0) -> int:
-    """Lattice step: aims at `PRECISION`, never below `MIN_UNIT`, coarse enough for `MAX_CELLS`.
+def fine_step(unit: int) -> int:
+    """Fine lattice step of the easy paths: `FINE_MESO`, or `unit / FINE` for a smaller unit."""
+    return max(1, min(FINE_MESO, unit // FINE))
 
-    `rounded` is the expected number of rounded costs (`roundings`). `MIN_UNIT` usually
-    wins; the bracket is then about `rounded * MIN_UNIT` wide.
 
-    The 99% point is at most `mean + sqrt(99) * sd` (Cantelli's inequality), so that span,
-    or the budget if larger, sizes the lattice before anything is computed.
+def nice(x: float) -> int:
+    """The largest 1, 2 or 5 times a power of ten at or below `x` (at least 1), so round
+    budgets land on lattice points."""
+    if x < 1:
+        return 1
+    power = 10 ** math.floor(math.log10(x))
+    return max(m * power for m in (1, 2, 5) if m * power <= x)
+
+
+def choose_unit(summary: Summary, rounded: float) -> int:
+    """Lattice step: `mean * SHARE / sqrt(rounded)`, rounded down to a 1-2-5 step.
+
+    `rounded` is the expected number of rounded costs (`roundings`). The rounding errors
+    partly cancel, so the error bound (`freedman`) grows like `sqrt(rounded) * unit`; this
+    unit keeps it near `SHARE * mean` whatever the target, and the lattice near
+    `11 * sqrt(rounded) / SHARE` steps when the sd is about the mean.
     """
-    mean, sd = float(summary.cost), summary.sd
-    span = max(mean + math.sqrt(STOP / (1 - STOP)) * sd, budget)
-    fine = PRECISION * mean / max(rounded, 1.0)
-    fits = span * n_states / MAX_CELLS
-    return math.ceil(max(MIN_UNIT, fine, fits) / MIN_UNIT) * MIN_UNIT
+    return nice(float(summary.cost) * SHARE / math.sqrt(max(rounded, 1.0)))
 
 
 @dataclass(frozen=True)
@@ -332,9 +340,12 @@ def cdf(
 
 def at_budget(curve: Curve, budget: int) -> float:
     """`F` at a meso budget: P(lattice total <= budget). For "up" a lower bound of the true
-    chance, for "down" an upper bound."""
+    chance, for "down" an upper bound. Past the lattice the last value stays a lower bound,
+    and 1 is the only upper bound."""
     b = budget // curve.unit
-    return curve.start[min(b, len(curve.start) - 1)]
+    if b >= len(curve.start):
+        return 1.0 if curve.rounding == "down" else curve.start[-1]
+    return curve.start[b]
 
 
 def estimate(curve: Curve, budget: int) -> float:

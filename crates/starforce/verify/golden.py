@@ -77,7 +77,7 @@ def dist_entry(c: Case, unit: int | None, compress: bool) -> str:
     p = optimal(model)
     s, _ = evaluate(model, p)
     rounded = roundings(model, p)
-    chosen = choose_unit(s, rounded, len(model.states))
+    chosen = choose_unit(s, rounded)
     unit = unit or chosen
     up = cdf(model, p, unit, "up", stop=STOP, compress=compress)
     steps = len(up.start)
