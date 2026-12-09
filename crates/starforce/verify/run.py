@@ -6,7 +6,8 @@ Sections:
 1. Float safety of the `^2.7` cost rows (distance of each raw cost to a flooring boundary).
 2. Event rules, checked on the built model.
 3. Expected cost tables for comparison with public calculators, with user fixes.
-4. Distributions of the expected-cost policy: bounds, point estimate, self-checks.
+4. Distributions of the expected-cost policy: the refined coupled ranges (`freedman`), point
+   estimate, self-checks against the up/down bracket.
 """
 
 from __future__ import annotations
@@ -30,12 +31,14 @@ from verify.budget import (
     roundings,
 )
 from verify.expect import Policy, action_for, evaluate, exit_for, optimal
+from verify.freedman import quantiles, radii, success
 from verify.game import Case, Model, base_cost, build, load, raw_cost
 
 RESULTS = Path(__file__).resolve().parent / "results.md"
 EOK = 100_000_000
 QUANTILES = (0.1, 0.25, 0.5, 0.75, 0.9, 0.99)
 DEEP = 1 - 1e-9  # tail for the mean checks
+STOPS = {"narrow": "", "cells": " (칸 수 상한)", "beyond": " (위 경계 없음)", "unit": " (1메소 칸)"}
 COMPARE = [
     (150, 12, 22),
     (200, 12, 22),
@@ -187,25 +190,40 @@ def distribution(out: list[str], case: Case, deep: bool) -> bool:
     out += [
         f"1칸 = {unit:,}메소, {steps:,}칸 × {len(model.states)}상태, DP 3번 {time.perf_counter() - tic:.1f}초",
         "",
-        "| 분위 | 예산 (아래 경계) | 예산 (추정) | 예산 (위 경계) |",
-        "|---:|---:|---:|---:|",
+        "| 분위 | 예산 (아래 경계) | 예산 (추정) | 예산 (위 경계) | 칸을 반으로 |",
+        "|---:|---:|---:|---:|---:|",
     ]
-    for q in QUANTILES:
-        a, m, b = (quantile(c[r], q) for r in ("down", "split", "up"))
+    rad = radii(model, policy, unit)
+    rows = quantiles(model, policy, c["split"], rad, list(QUANTILES))
+    for q, r in zip(QUANTILES, rows, strict=True):
+        m = quantile(r.curve, q)
+        m = None if m is None else min(max(m, r.lo), r.hi)
         out.append(
-            f"| {q:.0%} | {eok(a) if a is not None else '-'} | {eok(m) if m is not None else '-'} "
-            f"| {eok(b) if b is not None else '-'} |"
+            f"| {q:.0%} | {eok(r.lo)} | {eok(m) if m is not None else '-'} "
+            f"| {eok(r.hi) if r.hi < float('inf') else '-'} | {r.halvings}회{STOPS[r.stop]} |"
         )
     out.append("")
-    for budget in (mean, mean / 2, 2 * mean):
-        budget = int(budget)
-        lo, hi = at_budget(c["up"], budget), at_budget(c["down"], budget)
-        est = min(max(estimate(c["split"], budget), lo), hi)
-        out.append(f"- 예산 {eok(budget)}: 성공 확률 약 {est:.1%} (정확하게는 {lo:.1%}–{hi:.1%} 이내)")
+    budgets = [int(mean), int(mean / 2), int(2 * mean)]
+    answers = success(model, policy, c["split"], rad, budgets)
+    for budget, r in zip(budgets, answers, strict=True):
+        est = min(max(estimate(r.curve, budget), r.lo), r.hi)
+        out.append(
+            f"- 예산 {eok(budget)}: 성공 확률 약 {est:.1%} (정확하게는 {r.lo:.1%}–{r.hi:.1%} 이내, "
+            f"칸을 반으로 {r.halvings}회{STOPS[r.stop]})"
+        )
     out.append("")
 
     ok = True
     checks = []
+    agree = all(
+        max(r.lo, at_budget(c["up"], b)) <= min(r.hi, at_budget(c["down"], b)) + 1e-12
+        for b, r in zip(budgets, answers, strict=True)
+    )
+    for q, r in zip(QUANTILES, rows, strict=True):
+        below = int(r.lo) - (r.lo == int(r.lo))  # the last whole budget under the lower end
+        agree &= below < 0 or at_budget(c["up"], below) < q + 1e-12
+        agree &= r.hi == float("inf") or at_budget(c["down"], int(r.hi) + 1) >= q - 1e-12
+    checks.append(("결합 범위(칸 반으로 줄인 뒤)가 위·아래 범위와 맞음 (예산 3개, 분위 경계)", agree))
     exact_ok = all(a <= b + 1e-12 for a, b in zip(c["up"].start, c["down"].start, strict=True))
     checks.append(("아래 경계 ≤ 위 경계 (모든 칸)", exact_ok))
     est_ok = all(c["up"].start[b] - 1e-12 <= c["split"].start[b] <= c["down"].start[b] + 1e-12 for b in range(steps))

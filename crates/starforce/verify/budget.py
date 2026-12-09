@@ -146,23 +146,26 @@ class Chain:
     target: int
     states: list[int]
     edges: list[list[tuple[float, int, np.ndarray]]]
-    start: tuple[np.ndarray, int]  # pmf of the cost before the first node, that node
+    start: tuple[int, int]  # exact meso spent before the first node, that node
 
 
 @dataclass(frozen=True)
 class Graph:
     """The chain's nodes and edges before any lattice: an edge is (prob, to, meso) for one
-    rounded cost, or (1, to, path) for an easy node's whole easy path. `start` is the
-    destroyed start's exit cost (None for a plain start) and the first node."""
+    rounded cost, or (1, to, path) for an easy node's whole easy path. `start` is the fixed
+    meso spent before the first node (a destroyed start's exit, else 0) and that node. Its
+    cost is the same on every path, so it shifts the curve and is never rounded."""
 
     target: int
     states: list[int]
     edges: list[list[tuple[float, int, int | list[Action]]]]
-    start: tuple[int | None, int]
+    start: tuple[int, int]
 
 
 def chain_graph(model: Model, policy: Policy, compress: bool = True) -> Graph:
-    """Nodes and edges of the lattice chain; `compress=False` rounds every attempt."""
+    """Nodes and edges of the lattice chain, from the first node on (no unreachable node:
+    its terms would only loosen the `freedman` bound); `compress=False` rounds every
+    attempt."""
     target = model.case.target
 
     def easy_star(s: int) -> bool:
@@ -173,16 +176,19 @@ def chain_graph(model: Model, policy: Policy, compress: bool = True) -> Graph:
         x = exit_for(model, case.start, policy)
         start = (model.total(x.meso, x.spare_items), x.to)
     else:
-        start = (None, case.start)
+        start = (0, case.start)
     found: dict[int, list] = {}
-    for s in model.states:
-        if not easy_star(s):
-            found[s] = [(float(e.prob), e.to, model.total(e.meso, e.spare_items)) for e in edges(model, s, policy)]
-    entries = {to for out in found.values() for _, to, _ in out} | {start[1]}
-    for s in sorted(entries):
-        if s != target and easy_star(s):
+    todo = [start[1]]
+    while todo:
+        s = todo.pop()
+        if s == target or s in found:
+            continue
+        if easy_star(s):
             path, land = easy_path(model, policy, s)
             found[s] = [(1.0, land, path)]
+        else:
+            found[s] = [(float(e.prob), e.to, model.total(e.meso, e.spare_items)) for e in edges(model, s, policy)]
+        todo += [to for _, to, _ in found[s]]
     states = sorted(found)
     return Graph(target, states, [found[s] for s in states], start)
 
@@ -202,9 +208,7 @@ def compile_chain(model: Model, policy: Policy, unit: int, rounding: str, compre
             else:
                 row.append((p, to, _single(what, unit, rounding)))
         out.append(row)
-    meso, to = graph.start
-    start = (np.ones(1) if meso is None else _single(meso, unit, rounding), to)
-    return Chain(unit, rounding, graph.target, graph.states, out, start)
+    return Chain(unit, rounding, graph.target, graph.states, out, graph.start)
 
 
 def chain_solve(chain: Chain, reward: Callable[[np.ndarray], float]) -> dict[int, float]:
@@ -230,12 +234,12 @@ def _mean_units(pmf: np.ndarray) -> float:
 def lattice_mean(chain: Chain) -> float:
     """Mean (meso) of the lattice model's total, from a linear solve."""
     v = chain_solve(chain, _mean_units)
-    first, to = chain.start
-    return (_mean_units(first) + v[to]) * chain.unit
+    offset, to = chain.start
+    return offset + v[to] * chain.unit
 
 
 def roundings(model: Model, policy: Policy) -> float:
-    """Expected number of rounded costs: one per chain edge taken, plus a destroyed start's exit."""
+    """Expected number of rounded costs: one per chain edge taken."""
     graph = chain_graph(model, policy)
     index = {s: i for i, s in enumerate(graph.states)}
     n = len(index)
@@ -247,7 +251,7 @@ def roundings(model: Model, policy: Policy) -> float:
                 a[i, index[to]] -= p
     v = np.linalg.solve(a, r) if n else r
     to = graph.start[1]
-    return (0.0 if to == graph.target else float(v[index[to]])) + model.case.destroyed
+    return 0.0 if to == graph.target else float(v[index[to]])
 
 
 @cache
@@ -290,8 +294,12 @@ def choose_unit(summary: Summary, rounded: float) -> int:
 class Curve:
     unit: int  # meso per lattice step
     rounding: str
-    table: dict[int, list[float]]  # node -> F(node, b) for b in 0..steps-1
-    start: list[float]  # F from the case's start
+    offset: int  # fixed meso spent before the first node
+    start: list[float]  # F from the case's start at budgets offset + b * unit
+
+
+def _cells(curve: Curve, budget: float) -> float:
+    return (budget - curve.offset) / curve.unit
 
 
 def cdf(
@@ -306,7 +314,7 @@ def cdf(
     compress: bool = True,
 ) -> Curve:
     """`F` on the lattice, for `steps` budgets, or until the start's `F` reaches `stop` and
-    the lattice covers `budget` (at most `max_steps`).
+    the lattice covers `budget` (at most `max_steps`); budget `b` is `offset + b * unit`.
 
     Budgets are filled in blocks of `BLOCK`. Inside a block, `F(., b)` reads earlier
     budgets of the same block only through lags below `BLOCK`, one small matrix product per
@@ -330,20 +338,20 @@ def cdf(
                 kernel[key] = _add(kernel.get(key, np.zeros(1)), p * pmf)
     a = np.zeros((n, n))
     near = np.zeros((n, n, BLOCK - 1))  # near[i, j, k - 1] = kernel lag k, 1 <= k < BLOCK
-    far = []  # (i, j, first lag, kernel from that lag), lags >= BLOCK
+    far = []  # (i, j, first lag, kernel run from that lag), lags >= BLOCK
     for (i, j), h in kernel.items():
         a[i, j] = h[0]
         m = min(len(h), BLOCK)
         near[i, j, : m - 1] = h[1:m]
-        rest = h[BLOCK:]
-        if rest.any():
-            first = int(np.flatnonzero(rest)[0])
-            far.append((i, j, BLOCK + first, rest[first:]))
+        # nonzero runs of the far part, split at gaps over BLOCK: a fail and a destroy edge
+        # between the same nodes would otherwise make one long, mostly empty kernel
+        nz = np.flatnonzero(h[BLOCK:])
+        for run in np.split(nz, np.flatnonzero(np.diff(nz) > BLOCK) + 1) if len(nz) else []:
+            far.append((i, j, BLOCK + run[0], h[BLOCK + run[0] : BLOCK + run[-1] + 1]))
     inv = np.linalg.inv(np.eye(n) - a) if a.any() else None
     near = near.reshape(n, -1)
     pad = max([BLOCK] + [lag + len(h) for _, _, lag, h in far])
-    first_pmf, start_to = chain.start
-    pad = max(pad, len(first_pmf))
+    offset, start_to = chain.start
 
     rows = np.zeros((n, pad + 4 * BLOCK))  # column pad + b holds F(., b)
     start = np.zeros(0)
@@ -366,31 +374,27 @@ def cdf(
             window = rows[:, col - BLOCK + 1 : col][:, ::-1]  # F(., b - 1), ..., F(., b - BLOCK + 1)
             x = g[:, c] + near @ window.reshape(-1)
             rows[:, col] = x if inv is None else inv @ x
-        if start_to == target:
-            cum = np.cumsum(first_pmf)
-            block = cum[np.minimum(bs, len(cum) - 1)]
-        else:
-            row = rows[index[start_to], pad + b0 - len(first_pmf) + 1 : pad + b1]
-            block = np.convolve(row, first_pmf, "valid")
+        block = np.ones(BLOCK) if start_to == target else rows[index[start_to], pad + b0 : pad + b1]
         start = np.concatenate([start, block])
         if steps is not None and len(start) >= steps:
             end = steps
         elif max_steps is not None and len(start) >= max_steps:
             end = max_steps
         elif steps is None:
-            done = np.flatnonzero((start >= stop) & (np.arange(1, len(start) + 1) * unit > budget))
+            done = np.flatnonzero((start >= stop) & (offset + np.arange(1, len(start) + 1) * unit > budget))
             if len(done):
                 end = int(done[0]) + 1
         b0 = b1
-    table = {s: rows[i, pad : pad + end].tolist() for i, s in enumerate(states)}
-    return Curve(unit, rounding, table, start[:end].tolist())
+    return Curve(unit, rounding, offset, start[:end].tolist())
 
 
 def at_budget(curve: Curve, budget: int) -> float:
     """`F` at a meso budget: P(lattice total <= budget). For "up" a lower bound of the true
     chance, for "down" an upper bound. Past the lattice the last value stays a lower bound,
     and 1 is the only upper bound."""
-    b = budget // curve.unit
+    if budget < curve.offset:
+        return 0.0
+    b = int(_cells(curve, budget))
     if b >= len(curve.start):
         return 1.0 if curve.rounding == "down" else curve.start[-1]
     return curve.start[b]
@@ -399,7 +403,7 @@ def at_budget(curve: Curve, budget: int) -> float:
 def estimate(curve: Curve, budget: int) -> float:
     """Point estimate from a "split" curve: lattice point `b` spread evenly over
     `[b - 1/2, b + 1/2]` units, then read at the budget."""
-    x = budget / curve.unit - 0.5
+    x = _cells(curve, budget) - 0.5
     b = math.floor(x)
     f = curve.start
     lo = f[b] if 0 <= b < len(f) else (0.0 if b < 0 else f[-1])
@@ -408,10 +412,12 @@ def estimate(curve: Curve, budget: int) -> float:
 
 
 def mean_from(curve: Curve) -> float:
-    """`E[C] = unit * sum_b P(C > b unit)` on the lattice, truncated at the last step."""
-    return curve.unit * sum(1.0 - f for f in curve.start)
+    """`E[C] = offset + unit * sum_b P(C > offset + b unit)` on the lattice, truncated at the
+    last step."""
+    return curve.offset + curve.unit * sum(1.0 - f for f in curve.start)
 
 
 def quantile(curve: Curve, q: float) -> int | None:
     """Least lattice budget (meso) with F >= q, or None past the lattice."""
-    return next((b * curve.unit for b, f in enumerate(curve.start) if f >= q), None)
+    b = int(np.searchsorted(curve.start, q))
+    return curve.offset + b * curve.unit if b < len(curve.start) else None

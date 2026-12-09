@@ -34,16 +34,25 @@ Per edge: a hard-star edge rounds one cost of `q + f` units: `v = f (1 - f) unit
 star's spend to the fine lattice (`v <= fine² / 4`, `R = r = fine`) and the path total to the
 unit (`v <= unit² / 4`, `R = r = unit`). The easy paths list attempts until `TAIL` chance is
 left; the coupling can fail there, which adds `TAIL` per such star of every path taken to δ.
+A destroyed start's exit cost is fixed, so it only shifts the curve and is never rounded.
+
+Refinement: `a(δ)` is about proportional to the unit, and the range is wide only where the
+true CDF jumps by much within `a` of the budget (an exact cost reached with real chance, such
+as a first-try success). An answer whose range is too wide is read again from a split curve
+at half the unit, computed only as far as it needs, until it is narrow enough or that curve
+would have more cells than the first one. Each level gives a valid range, so they are
+intersected. The cells of all levels sum to under twice the last one's.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
-from verify.budget import TAIL, Curve, Graph, at_budget, chain_graph, estimate, fine_step
+from verify.budget import TAIL, Curve, Graph, cdf, chain_graph, fine_step, quantile
 from verify.expect import Policy
 from verify.game import Model
 
@@ -51,6 +60,8 @@ DELTAS = tuple(10.0**-k for k in range(2, 11))  # the δ tried for each range
 KINDS = ("mixed", "bennett", "hoeffding")
 GRID = np.logspace(-5, 1.5, 27)  # λ * unit tried first ...
 REFINE = 25  # ... then golden-section steps around the best of them
+WIDTH = 0.01  # a success chance is refined until its range is at most this wide ...
+GAP = 0.01  # ... a quantile budget until its range is at most this share of its upper end
 
 # one increment: (variance bound, |d| bound R, range r)
 Increment = tuple[float, float, float]
@@ -63,14 +74,12 @@ def _cost_increment(meso: int, unit: int) -> list[Increment]:
 
 @dataclass(frozen=True)
 class Increments:
-    """Per graph edge (aligned with `graph.edges`): its increments and its `TAIL`-cut stars;
-    `start` holds a destroyed start's exit increment."""
+    """Per graph edge (aligned with `graph.edges`): its increments and its `TAIL`-cut stars."""
 
     graph: Graph
     unit: int
     edges: list[list[list[Increment]]]
     tails: list[list[int]]
-    start: list[Increment]
 
 
 def increments(model: Model, policy: Policy, unit: int) -> Increments:
@@ -89,9 +98,7 @@ def increments(model: Model, policy: Policy, unit: int) -> Increments:
                 cut.append(0)
         edges.append(row)
         tails.append(cut)
-    meso = graph.start[0]
-    start = [] if meso is None else _cost_increment(meso, unit)
-    return Increments(graph, unit, edges, tails, start)
+    return Increments(graph, unit, edges, tails)
 
 
 def _exponent(incs: list[Increment], lam: float, kind: str) -> float:
@@ -134,7 +141,7 @@ def log_phi(inc: Increments, lam: float, kind: str) -> float:
         return math.inf
     to = g.start[1]
     value = 1.0 if to == g.target else float(x[index[to]])
-    return math.log(value) + _exponent(inc.start, lam, kind)
+    return math.log(value)
 
 
 def radius(inc: Increments, kind: str, delta: float) -> tuple[float, int]:
@@ -202,9 +209,9 @@ def radii(model: Model, policy: Policy, unit: int, kind: str = "mixed") -> Radii
 
 
 def _f(curve: Curve, x: float, beyond: float) -> float:
-    if x < 0:
+    if x < curve.offset:
         return 0.0
-    b = math.floor(x / curve.unit)
+    b = math.floor((x - curve.offset) / curve.unit)
     return curve.start[b] if b < len(curve.start) else beyond
 
 
@@ -216,12 +223,86 @@ def coupled_range(split: Curve, rad: Radii, budget: int) -> tuple[float, float]:
     return max(lo, 0.0), min(hi, 1.0)
 
 
-def answer(curves: dict[str, Curve], rad: Radii, budget: int) -> tuple[float, float, float]:
-    """(estimate, lower, upper): the narrower of the up/down bracket and the coupled range,
-    from whichever curves are given (the split curve is required)."""
-    lo, hi = coupled_range(curves["split"], rad, budget)
-    if "up" in curves:
-        lo = max(lo, at_budget(curves["up"], budget))
-    if "down" in curves:
-        hi = min(hi, at_budget(curves["down"], budget))
-    return min(max(estimate(curves["split"], budget), lo), hi), lo, hi
+def quantile_range(curve: Curve, rad: Radii, q: float) -> tuple[float, float]:
+    """The budgets between which the true `q` point lies: below the first, `coupled_range`'s
+    upper end is under `q`; from the second (inf if none) its lower end is at least `q`."""
+
+    def least(p: float, past: float) -> float:  # least budget with F >= p
+        if p <= 0:
+            return -math.inf
+        b = quantile(curve, p)
+        return past if b is None else b
+
+    end = curve.offset + len(curve.start) * curve.unit
+    lo = max(least(q - d - rad.tail, end) - a for d, a in rad.a.items())
+    hi = min(least(q + d + rad.tail, math.inf) + a for d, a in rad.a.items())
+    return max(lo, 0.0), hi
+
+
+@dataclass
+class Refined:
+    """One answer after refinement: its range, the split curve it was last read from, the
+    halvings taken and why they stopped: "narrow", "cells" (the next curve would be longer
+    than the first), "beyond" (no finite budget to aim at) or "unit" (1 meso)."""
+
+    lo: float
+    hi: float
+    curve: Curve
+    halvings: int = 0
+    stop: str = "narrow"
+
+
+Bounds = Callable[[Curve, Radii, float], tuple[float, float]]
+
+
+def refine(
+    model: Model,
+    policy: Policy,
+    first: Curve,
+    rad: Radii,
+    xs: list[float],
+    bounds: Bounds,
+    reach: Callable[[float, Refined], float],
+    narrow: Callable[[Refined], bool],
+) -> list[Refined]:
+    """`bounds(curve, rad, x)` for each `x`, refined while not `narrow`. Each level computes
+    one split curve, as far as the farthest `reach` (meso) of the answers left plus the
+    largest radius, unless that is more cells than `first` has."""
+    out = [Refined(*bounds(first, rad, x), first) for x in xs]
+    todo = [i for i, r in enumerate(out) if not narrow(r)]
+    unit, halvings = first.unit, 0
+    while todo:
+        if unit == 1:
+            for i in todo:
+                out[i].stop = "unit"
+            break
+        unit, halvings = unit // 2, halvings + 1
+        rad = radii(model, policy, unit)
+        spread = max((a for a in rad.a.values() if math.isfinite(a)), default=0.0)
+        cells = {i: (reach(xs[i], out[i]) + spread - first.offset) / unit + 2 for i in todo}
+        for i in todo:
+            out[i].stop = "beyond" if math.isinf(cells[i]) else "cells"
+        todo = [i for i in todo if cells[i] <= len(first.start)]
+        if not todo:
+            break
+        curve = cdf(model, policy, unit, "split", steps=int(max(cells[i] for i in todo)))
+        for i in todo:
+            lo, hi = bounds(curve, rad, xs[i])
+            r = out[i]
+            out[i] = Refined(max(r.lo, lo), min(r.hi, hi), curve, halvings)
+        todo = [i for i in todo if not narrow(out[i])]
+    return out
+
+
+def success(model: Model, policy: Policy, first: Curve, rad: Radii, budgets: list[int]) -> list[Refined]:
+    """The chance of success within each budget, refined to `WIDTH`."""
+    return refine(model, policy, first, rad, budgets, coupled_range, lambda b, _: b, lambda r: r.hi - r.lo <= WIDTH)
+
+
+def _gap_ok(r: Refined) -> bool:
+    return math.isfinite(r.hi) and r.hi - r.lo <= GAP * r.hi
+
+
+def quantiles(model: Model, policy: Policy, first: Curve, rad: Radii, qs: list[float]) -> list[Refined]:
+    """The budget of each quantile, refined to `GAP` of its upper end."""
+    return refine(model, policy, first, rad, qs, quantile_range, lambda _, r: r.hi, _gap_ok)

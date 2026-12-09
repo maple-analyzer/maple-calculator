@@ -42,7 +42,7 @@ def draw(name: str, title: str, case: Case) -> Path:
     model = build(load(), case)
     policy = optimal(model)
     summary, _ = evaluate(model, policy)
-    unit = choose_unit(summary, roundings(model, policy), len(model.states))
+    unit = choose_unit(summary, roundings(model, policy))
     up = cdf(model, policy, unit, "up")
     curves = {"up": up}
     for r in ("down", "split"):
@@ -51,7 +51,7 @@ def draw(name: str, title: str, case: Case) -> Path:
     fig, ax = plt.subplots(figsize=(8, 4.5), dpi=120)
     for key, label, color in CURVES:
         f = curves[key].start
-        x = [(b + 1) * unit for b in range(len(f))]  # F(b) holds on [b, b + 1) units
+        x = [up.offset + (b + 1) * unit for b in range(len(f))]  # F(b) holds on [b, b + 1) units
         ax.step(x, f, where="pre", label=label, color=color, linewidth=1.2)
     mean = float(summary.cost)
     ax.axvline(mean, color="gray", linestyle="--", linewidth=0.8)

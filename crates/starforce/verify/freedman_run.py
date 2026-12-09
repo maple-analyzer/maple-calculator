@@ -1,33 +1,34 @@
-"""Compare unit rules and range methods over many cases, and time them.
+"""Measure the coupled range with refinement over many cases, and time it.
 
 Run with `uv run python -m verify.freedman_run` from `crates/starforce`. Cases run in
-parallel processes; writes `verify/freedman.md`.
+parallel processes; writes `verify/freedman.md`. The 30-star cases are left to the Rust port
+(about two minutes each here).
 
-For each case and unit rule: the widest range (upper - lower) over budgets at the 5%, 10%,
-..., 95% points of the estimate, for the up/down bracket, the coupled range (mixed, Bennett,
-Hoeffding) and the final answer (narrower of bracket and mixed), plus the largest gap between
-the estimate and the exponential distribution with the same mean.
+For each case: `BUDGETS` random budgets between the 5% and 95% points of the estimate (the
+same seed for every case), with the range width on the first curve and after `success`'s
+refinement, how many halvings each took and why it stopped; then the quantile table's rows
+after `quantiles`'s refinement.
 """
 
 from __future__ import annotations
 
-import math
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from verify import budget
-from verify.budget import STOP, at_budget, cdf, choose_unit, estimate, quantile, roundings
+import numpy as np
+
+from verify.budget import cdf, choose_unit, quantile, roundings
 from verify.expect import evaluate, optimal
-from verify.freedman import answer, coupled_range, radii
+from verify.freedman import WIDTH, coupled_range, quantiles, radii, success
 from verify.game import Case, build, load
-from verify.run import ALL_EVENTS, EOK
+from verify.run import ALL_EVENTS, EOK, QUANTILES
 
 HERE = Path(__file__).resolve().parent
-RULES = (("mean", 0.002, "fixed"), ("sd", 0.002, "fixed"), ("sd", 0.003, "fixed"), ("sd", 0.002, "level"))
-LEVELS = tuple(k / 20 for k in range(1, 20))  # budgets at these points of the estimate
-SLOW_TARGET = 28  # from here only the first sd rule runs (sd ≈ mean there, so the rules agree)
+BUDGETS = 400
+SEED = 0
 CASES = [
     Case(130, 10, 20, 1 * EOK),
     Case(130, 15, 20, 1 * EOK),
@@ -56,8 +57,6 @@ CASES = [
     Case(250, 17, 22, 5 * EOK, protect={17: True}),
     Case(250, 12, 22, 5 * EOK),
     Case(250, 12, 25, 5 * EOK),
-    Case(200, 12, 30, 3 * EOK),
-    Case(200, 28, 30, 3 * EOK),
 ]
 
 
@@ -76,108 +75,69 @@ def label(c: Case) -> str:
     if c.recover:
         tags.append("복구 고정")
     extra = f" ({', '.join(tags)})" if tags else ""
-    return f"{c.level}제 {c.start}{'(파괴)' if c.destroyed else ''}→{c.target}{extra}"
+    return f"{c.start}{'(파괴)' if c.destroyed else ''}→{c.target}{extra}"
 
 
-def run_case(c: Case) -> list[dict]:
+def widths(ranges: list[tuple[float, float]]) -> str:
+    w = np.array([hi - lo for lo, hi in ranges])
+    return f"{w.max():.2%}p | {w.mean():.2%}p | {(w > WIDTH).mean():.1%}"
+
+
+def run_case(c: Case) -> str:
     model = build(load(), c)
     policy = optimal(model)
     s, _ = evaluate(model, policy)
-    mean, sd = float(s.cost), s.sd
-    n = roundings(model, policy)
-    rows = []
-    rules = RULES[1:2] if c.target >= SLOW_TARGET else RULES
-    for scale, share, fine in rules:
-        budget.SCALE, budget.SHARE, budget.FINE_MODE = scale, share, fine
-        unit = choose_unit(s, n)
-        tic = time.perf_counter()
-        split = cdf(model, policy, unit, "split", stop=STOP)
-        t_split = time.perf_counter() - tic
-        steps = len(split.start)
-        tic = time.perf_counter()
-        up = cdf(model, policy, unit, "up", steps=steps)
-        down = cdf(model, policy, unit, "down", steps=steps)
-        t_updown = time.perf_counter() - tic
-        rad, t_rad = {}, {}
-        for kind in ("mixed", "bennett", "hoeffding"):
-            tic = time.perf_counter()
-            rad[kind] = radii(model, policy, unit, kind)
-            t_rad[kind] = time.perf_counter() - tic
-        widths = {k: 0.0 for k in ("bracket", "mixed", "bennett", "hoeffding", "final")}
-        exp_gap = 0.0
-        for q in LEVELS:
-            b = quantile(split, q)
-            if b is None:
-                continue
-            widths["bracket"] = max(widths["bracket"], at_budget(down, b) - at_budget(up, b))
-            for kind in ("mixed", "bennett", "hoeffding"):
-                lo, hi = coupled_range(split, rad[kind], b)
-                widths[kind] = max(widths[kind], hi - lo)
-            _, lo, hi = answer({"split": split, "up": up, "down": down}, rad["mixed"], b)
-            widths["final"] = max(widths["final"], hi - lo)
-            exp_gap = max(exp_gap, abs(estimate(split, b) - (1 - math.exp(-b / mean))))
-        rows.append(
-            {
-                "case": label(c),
-                "target": c.target,
-                "mean": mean,
-                "sd": sd,
-                "n": n,
-                "rule": f"{scale} {share:.1%} 촘촘한 칸 {fine}",
-                "unit": unit,
-                "steps": steps,
-                "t_split": t_split,
-                "t_updown": t_updown,
-                "t_rad": t_rad["mixed"],
-                "solves": rad["mixed"].solves,
-                "widths": widths,
-                "exp_gap": exp_gap,
-            }
-        )
-        print(
-            f"  {label(c)} {scale} {share} {fine}: unit {unit:,} steps {steps:,} split {t_split:.1f}s", file=sys.stderr
-        )
-    return rows
-
-
-def eok(x: float) -> str:
-    return f"{x / EOK:,.1f}억"
+    unit = choose_unit(s, roundings(model, policy))
+    tic = time.perf_counter()
+    first = cdf(model, policy, unit, "split")
+    rad = radii(model, policy, unit)
+    t_first = time.perf_counter() - tic
+    lo, hi = quantile(first, 0.05), quantile(first, 0.95)
+    budgets = np.random.default_rng(SEED).integers(lo, hi, BUDGETS, endpoint=True).tolist()
+    tic = time.perf_counter()
+    res = success(model, policy, first, rad, budgets)
+    t_refine = time.perf_counter() - tic
+    tic = time.perf_counter()
+    rows = quantiles(model, policy, first, rad, list(QUANTILES))
+    t_rows = time.perf_counter() - tic
+    halvings = Counter(r.halvings for r in res)
+    capped = sum(r.stop != "narrow" for r in res)
+    row_text = " ".join(f"{r.halvings}" if r.stop == "narrow" else f"{r.halvings}{r.stop[0]}" for r in rows)
+    print(f"  {c.level} {label(c)}: {len(first.start):,} cells, {t_first + t_refine + t_rows:.1f}s", file=sys.stderr)
+    return (
+        f"| {label(c)} | {unit:,} | {len(first.start):,} | {t_first:.2f}초 "
+        f"| {widths([coupled_range(first, rad, b) for b in budgets])} | {widths([(r.lo, r.hi) for r in res])} "
+        f"| {' · '.join(f'{k}회 {n}' for k, n in sorted(halvings.items()))} | {capped} | {t_refine:.2f}초 "
+        f"| {row_text} | {t_rows:.2f}초 |"
+    )
 
 
 def main() -> None:
     with ProcessPoolExecutor(max_workers=len(CASES)) as pool:
-        results = list(pool.map(run_case, CASES))
+        rows = list(pool.map(run_case, CASES))
     out = [
-        "# 칸 규칙과 범위 방식 비교",
+        "# 결합 범위와 칸 반으로 줄이기",
         "",
-        "한 칸 = (평균 또는 표준편차) × 비율 ÷ √(기대 반올림 횟수 N), 맨 앞자리로 내림 (711만 → 700만).",
-        "촘촘한 칸: fixed = 10만, level = 10만 × (레벨/130)³을 10만 단위로 내림.",
-        "폭: 추정값의 5%, 10%, …, 95% 지점 예산에서 (위 − 아래)의 최댓값.",
-        "최종 = 기존 위·아래 범위와 혼합 범위 중 좁은 쪽. 혼합 = 반올림마다 Bennett·Hoeffding 중 작은 쪽.",
-        "지수분포 차이: 같은 평균의 지수분포 CDF와 추정값의 최대 차이.",
-        "시간은 Python (DP: 추정 곡선 1번 / 위·아래 2번, 범위: 혼합 1번).",
+        f"예산: 추정값의 5%–95% 지점 사이에서 무작위 {BUDGETS}개 (모든 경우 같은 시드).",
+        "폭 = 최대 | 평균 | 1%p 초과 비율. 처음 = 첫 곡선만, 이후 = 칸을 반으로 줄여 다시 계산한 뒤.",
+        "반으로: 줄인 횟수별 예산 수. 상한: 1%p 전에 칸 수 상한(첫 곡선의 칸 수)에서 멈춘 예산 수.",
+        "분위표: 10%·25%·50%·75%·90%·99% 행이 줄인 횟수 (뒤에 c = 칸 수 상한, b = 위 경계 없음).",
+        "시간은 Python.",
         "",
-        (
-            "| 경우 | N | σ/평균 | 규칙 | 한 칸 | 칸 수 | DP 추정 | DP 위·아래 | 범위 계산 (풀이 수) "
-            "| 기존 폭 | 혼합 폭 | Bennett 폭 | Hoeffding 폭 | 최종 폭 | 지수분포 차이 |"
-        ),
-        "|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    for rows in results:
-        for k, r in enumerate(rows):
-            w = r["widths"]
-            head = f"| {r['case']} | {r['n']:,.1f} | {r['sd'] / r['mean']:.2f} " if k == 0 else "| | | "
-            out.append(
-                head + f"| {r['rule']} | {r['unit']:,} | {r['steps']:,} | {r['t_split']:.2f}초 | {r['t_updown']:.2f}초 "
-                f"| {r['t_rad']:.2f}초 ({r['solves']}) | {w['bracket']:.2%}p | {w['mixed']:.2%}p | {w['bennett']:.2%}p "
-                f"| {w['hoeffding']:.2%}p | {w['final']:.2%}p | {r['exp_gap']:.2%}p |"
-            )
-    out.append("")
-    for rule in sorted({r["rule"] for rows in results for r in rows}):
-        sel = [r for rows in results for r in rows if r["rule"] == rule]
-        over = [r["case"] for r in sel if r["widths"]["final"] > 0.01]
-        out.append(f"- {rule}: 최종 폭 1%p 초과 {len(over)}/{len(sel)}건 {over or ''}")
-    (HERE / "freedman.md").write_text("\n".join(out) + "\n")
+    for level in sorted({c.level for c in CASES}):
+        out += [
+            f"## {level}제",
+            "",
+            (
+                "| 경우 | 한 칸 | 칸 수 | 첫 곡선 | 처음 최대 | 평균 | 초과 | 이후 최대 | 평균 | 초과 "
+                "| 반으로 | 상한 | 다시 계산 | 분위표 | 분위표 시간 |"
+            ),
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|---:|",
+        ]
+        out += [r for c, r in zip(CASES, rows, strict=True) if c.level == level]
+        out.append("")
+    (HERE / "freedman.md").write_text("\n".join(out))
     print("\n".join(out))
 
 
