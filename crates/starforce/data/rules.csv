@@ -1,0 +1,18 @@
+key,value,meaning
+cost_base,1000,constant term of the attempt cost formula
+cost_floor,100,attempt cost is floored to a multiple of this
+sunday_destroy_factor,0.7,destroy chance multiplier of the Sunday event
+sunday_max_star,21,the Sunday event applies to attempts at this star or below
+discount_event,0.3,cost event discount (multiplies the MVP/PC discount)
+mvp_silver,0.03,MVP silver discount (adds to the PC room discount)
+mvp_gold,0.05,MVP gold discount
+mvp_diamond,0.10,MVP diamond-or-above discount
+pc_room,0.05,PC room discount
+protect_surcharge,2,destroy protection adds this many times the undiscounted cost
+protect_min_star,15,destroy protection is offered from this star
+protect_max_star,17,destroy protection is offered up to this star
+destroy_star,12,a destroyed item restarts at this star after paying one spare item
+recovery_max_star,22,recovery returns at most to this star
+recovery_discount_event,0.2,recovery meso discount event (spare items are not discounted)
+flat_discount_max_star,16,MVP and PC room discounts apply to attempts at this star or below
+plus_one_max_star,10,the 1+1 event gains two stars on a success at this star or below

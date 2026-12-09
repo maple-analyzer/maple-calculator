@@ -1,0 +1,278 @@
+"""Print the star force reference numbers and the self-checks of the distribution DP.
+
+Run with `uv run python -m verify.run` from `crates/starforce`. Writes `verify/results.md`.
+Sections:
+
+1. Float safety of the `^2.7` cost rows (distance of each raw cost to a flooring boundary).
+2. Event rules, checked on the built model.
+3. Expected cost tables for comparison with public calculators, with user fixes.
+4. Distributions of the expected-cost policy: bounds, point estimate, self-checks.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+from fractions import Fraction
+from pathlib import Path
+
+from verify.budget import (
+    MIN_UNIT,
+    STOP,
+    Curve,
+    at_budget,
+    cdf,
+    choose_unit,
+    compile_chain,
+    estimate,
+    lattice_mean,
+    mean_from,
+    quantile,
+    roundings,
+)
+from verify.expect import Policy, action_for, evaluate, exit_for, optimal
+from verify.game import Case, Model, base_cost, build, load, raw_cost
+
+RESULTS = Path(__file__).resolve().parent / "results.md"
+EOK = 100_000_000
+QUANTILES = (0.1, 0.25, 0.5, 0.75, 0.9, 0.99)
+DEEP = 1 - 1e-9  # tail for the mean checks
+COMPARE = [
+    (150, 12, 22),
+    (200, 12, 22),
+    (200, 17, 22),
+    (250, 12, 22),
+    (200, 0, 22),
+    (160, 22, 23),
+    (200, 12, 23),
+]
+ALL_EVENTS = {
+    "sunday": True,
+    "discount": True,
+    "mvp": "diamond",
+    "pc_room": True,
+    "plus_one": True,
+    "sure_success": True,
+    "recovery_discount": True,
+}
+NO_RECOVER = {s: False for s in range(15, 30)}
+FIXES = {
+    "자동": {},
+    "복구 안 함": {"recover": NO_RECOVER},
+    "복구 안 함·파방 안 함": {"recover": NO_RECOVER, "protect": {15: False, 16: False, 17: False}},
+    "복구 안 함·파방 함": {"recover": NO_RECOVER, "protect": {15: True, 16: True, 17: True}},
+}
+DISTRIBUTIONS = [
+    (Case(200, 12, 22, 3 * EOK), True),
+    (Case(200, 21, 22, 3 * EOK, destroyed=True), True),
+    (Case(150, 0, 22, 1 * EOK, **ALL_EVENTS), True),
+    (Case(250, 17, 22, 5 * EOK, protect={17: True}), True),
+    (Case(200, 12, 23, 3 * EOK), True),
+    (Case(200, 0, 22, 3 * EOK), True),
+    (Case(250, 0, 15, 5 * EOK, plus_one=True), True),
+]
+
+
+def eok(x: float) -> str:
+    return f"{x / EOK:,.2f}억"
+
+
+def policy_text(model: Model, p: Policy) -> str:
+    prot = [s for s in model.states if action_for(model, s, p).protect]
+    rec = [s for s in sorted(model.exits) if exit_for(model, s, p).recover]
+    return f"파방 {','.join(map(str, prot)) or '-'} / 복구 {','.join(map(str, rec)) or '-'}"
+
+
+def float_safety(out: list[str]) -> None:
+    t = load()
+    worst = min(
+        (abs(raw_cost(t, lv, s) / 100 - round(raw_cost(t, lv, s) / 100)) * 100, lv, s)
+        for lv in t.max_star
+        for s in range(len(t.attempts))
+        if t.attempts[s].exponent != "1"
+    )
+    out += [
+        "## 1. 비용 공식 내림 안전성",
+        "",
+        (
+            f"내림 경계까지 가장 가까운 원시 비용: {worst[0]:.3f}메소 "
+            f"({worst[1]}제 {worst[2]}성). 1e-6보다 충분히 커서 float 차이로 값이 바뀌지 않아요."
+        ),
+        "",
+    ]
+
+
+def event_rules(out: list[str]) -> bool:
+    t = load()
+    plain = build(t, Case(200, 0, 23, 0))
+    mvp = build(t, Case(200, 0, 23, 0, mvp="diamond", pc_room=True))
+    ev = build(t, Case(200, 0, 23, 0, plus_one=True, sure_success=True))
+    fixed = build(t, Case(200, 12, 23, 0, protect={16: True, 17: False}, recover={18: True, 19: False}))
+    checks = [
+        ("MVP+PC 16성 시도는 15% 할인", mvp.actions[16][0].cost == -(-base_cost(t, 200, 16) * 85 // 100)),
+        ("MVP+PC 17성 시도는 할인 없음", mvp.actions[17][0].cost == plain.actions[17][0].cost),
+        ("1+1: 9성 성공 → 11성", ev.actions[9][0].up == 11),
+        ("1+1: 10성 성공 → 12성", ev.actions[10][0].up == 12),
+        ("1+1: 11성 성공 → 12성", ev.actions[11][0].up == 12),
+        ("100%: 5/10/15성 성공 100%", all(ev.actions[s][0].success == 1 for s in (5, 10, 15))),
+        ("100%: 15성 파괴 0, 파방 선택지 없음", ev.actions[15] == ev.actions[15][:1] and not ev.actions[15][0].destroy),
+        ("파괴율 = (1 − 성공) × 상수: 22성 16.85%", plain.actions[22][0].destroy == Fraction("0.1685")),
+        (
+            "고정: 16성 파방만, 17성 일반만",
+            [a.protect for a in fixed.actions[16]] == [True] and [a.protect for a in fixed.actions[17]] == [False],
+        ),
+        (
+            "고정: 18성 복구만, 19성 재시작만",
+            [x.recover for x in fixed.exits[18]] == [True] and [x.recover for x in fixed.exits[19]] == [False],
+        ),
+    ]
+    out += ["## 2. 이벤트 규칙", ""]
+    out += [f"- {name}: {'통과' if ok else '실패'}" for name, ok in checks]
+    out.append("")
+    return all(ok for _, ok in checks)
+
+
+def compare(out: list[str], spare: int, extra: dict) -> None:
+    t = load()
+    out += [
+        f"노작값 {eok(spare)}, 이벤트 {extra or '없음'}",
+        "",
+        "| 레벨 | 구간 | 고정 | 기대 총비용 | 기대 메소 | 기대 파괴 | 기대 노작 | 기대 시도 | 표준편차 | 선택 |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for level, start, target in COMPARE:
+        for name, fixes in FIXES.items():
+            model = build(t, Case(level, start, target, spare, **extra, **fixes))
+            p = optimal(model)
+            s, _ = evaluate(model, p)
+            out.append(
+                f"| {level} | {start}→{target} | {name} | {eok(float(s.cost))} | {eok(float(s.meso))} "
+                f"| {float(s.destroyed):.3f} | {float(s.spare_items):.3f} | {float(s.attempts):,.1f} | {eok(s.sd)} "
+                f"| {policy_text(model, p)} |"
+            )
+    out.append("")
+
+
+def curves(model: Model, policy: Policy, unit: int, stop: float, budget: int = 0) -> dict[str, Curve]:
+    """Three roundings over one range: "up" (the slowest to rise) sets the length."""
+    up = cdf(model, policy, unit, "up", stop=stop, budget=budget)
+    out = {"up": up}
+    for r in ("down", "split"):
+        out[r] = cdf(model, policy, unit, r, steps=len(up.start))
+    return out
+
+
+def distribution(out: list[str], case: Case, deep: bool) -> bool:
+    t = load()
+    model = build(t, case)
+    policy = optimal(model)
+    s, _ = evaluate(model, policy)
+    mean, sd = float(s.cost), s.sd
+    rounded = roundings(model, policy)
+    unit = choose_unit(s, rounded, len(model.states))
+    out += [
+        f"## 4. 분포: {case}",
+        "",
+        f"기대값 최적 정책: {policy_text(model, policy)}",
+        f"정확한 기대값 {eok(mean)}, 표준편차 {eok(sd)}, 기대 시도 {float(s.attempts):,.1f}회, 반올림 {rounded:,.1f}회",
+        "",
+    ]
+    tic = time.perf_counter()
+    c = curves(model, policy, unit, STOP)
+    steps = len(c["up"].start)
+    out += [
+        f"1칸 = {unit:,}메소, {steps:,}칸 × {len(model.states)}상태, DP 3번 {time.perf_counter() - tic:.1f}초",
+        "",
+        "| 분위 | 예산 (아래 경계) | 예산 (추정) | 예산 (위 경계) |",
+        "|---:|---:|---:|---:|",
+    ]
+    for q in QUANTILES:
+        a, m, b = (quantile(c[r], q) for r in ("down", "split", "up"))
+        out.append(
+            f"| {q:.0%} | {eok(a) if a is not None else '-'} | {eok(m) if m is not None else '-'} "
+            f"| {eok(b) if b is not None else '-'} |"
+        )
+    out.append("")
+    for budget in (mean, mean / 2, 2 * mean):
+        budget = int(budget)
+        lo, hi = at_budget(c["up"], budget), at_budget(c["down"], budget)
+        est = min(max(estimate(c["split"], budget), lo), hi)
+        out.append(f"- 예산 {eok(budget)}: 성공 확률 약 {est:.1%} (정확하게는 {lo:.1%}–{hi:.1%} 이내)")
+    out.append("")
+
+    ok = True
+    checks = []
+    exact_ok = all(a <= b + 1e-12 for a, b in zip(c["up"].start, c["down"].start, strict=True))
+    checks.append(("아래 경계 ≤ 위 경계 (모든 칸)", exact_ok))
+    est_ok = all(c["up"].start[b] - 1e-12 <= c["split"].start[b] <= c["down"].start[b] + 1e-12 for b in range(steps))
+    checks.append(("추정 곡선이 두 경계 사이 (모든 칸)", est_ok))
+    if deep:
+        tic = time.perf_counter()
+        d = curves(model, policy, unit, DEEP)
+        for r in ("up", "down", "split"):
+            want = lattice_mean(compile_chain(model, policy, unit, r))
+            got = mean_from(d[r])
+            checks.append(
+                (
+                    f"{r}: CDF에서 되살린 평균 {eok(got)} = 격자 모델의 정확한 평균 {eok(want)}",
+                    abs(got - want) <= 1e-6 * want,
+                )
+            )
+        checks.append(
+            (
+                f"정확한 기대값 {eok(mean)}이 [{eok(mean_from(d['down']))}, {eok(mean_from(d['up']))}] 안",
+                mean_from(d["down"]) <= mean * (1 + 1e-9) and mean <= mean_from(d["up"]) * (1 + 1e-9),
+            )
+        )
+        half = max(MIN_UNIT // 2, unit // 2)
+        h = curves(model, policy, half, DEEP)
+        gap1 = mean_from(d["up"]) - mean_from(d["down"])
+        gap2 = mean_from(h["up"]) - mean_from(h["down"])
+        checks.append(
+            (
+                f"칸을 반으로 ({half:,}메소): 두 경계 사이 넓이 {eok(gap1)} → {eok(gap2)} (비율 {gap2 / gap1:.2f})",
+                0.4 <= gap2 / gap1 <= 0.6,
+            )
+        )
+        n = len(c["up"].start)
+        plain = {r: cdf(model, policy, unit, r, steps=n, compress=False) for r in ("up", "down")}
+        overlap = all(
+            max(c["up"].start[i], plain["up"].start[i]) <= min(c["down"].start[i], plain["down"].start[i]) + 1e-12
+            for i in range(n)
+        )
+        b_mean = int(mean)
+        width = at_budget(c["down"], b_mean) - at_budget(c["up"], b_mean)
+        width_plain = at_budget(plain["down"], b_mean) - at_budget(plain["up"], b_mean)
+        checks.append(
+            (
+                f"구간 압축 전후 범위가 모든 칸에서 겹침 (기대값 예산에서 폭: 압축 전 {width_plain:.2%}p → 후 {width:.2%}p)",
+                overlap,
+            )
+        )
+        out.append(f"(검사용 깊은 꼬리 DP {time.perf_counter() - tic:.1f}초)")
+        out.append("")
+    out += ["검사:", ""]
+    out += [f"- {name}: {'통과' if good else '실패'}" for name, good in checks]
+    out.append("")
+    ok &= all(good for _, good in checks)
+    return ok
+
+
+def main() -> None:
+    out = ["# 스타포스 검증 결과", ""]
+    float_safety(out)
+    ok = event_rules(out)
+    out += ["## 3. 기대값 비교표", ""]
+    compare(out, 0, {})
+    compare(out, 3 * EOK, {})
+    compare(out, 3 * EOK, ALL_EVENTS)
+    for case, deep in DISTRIBUTIONS:
+        ok &= distribution(out, case, deep)
+        print(f"done {case}", file=sys.stderr)
+    RESULTS.write_text("\n".join(out) + "\n")
+    print("\n".join(out))
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
