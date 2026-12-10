@@ -15,33 +15,15 @@ use starforce::game::{self, BuildError, Case, Mvp};
 use starforce::report::{Range, Solved};
 use starforce::view;
 
-use crate::field::{Choice, Field, Pair, TextCell, TextTable, answer, answer_lines, is_on, parsed};
+use crate::field::{Choice, Field, TextCell, TextTable, answer, answer_lines, flags, is_on, parsed};
 
 fn tables() -> &'static Tables {
     static TABLES: OnceLock<Tables> = OnceLock::new();
     TABLES.get_or_init(Tables::load)
 }
 
-/// The highest star any item reaches: the star lists run up to it.
-fn highest(tables: &Tables) -> usize {
-    tables.max_star.iter().map(|&(_, top)| top).max().expect("a level")
-}
-
-/// The first star an attempt can destroy at.
-fn first_destroyable(tables: &Tables) -> usize {
-    tables.attempts.iter().position(|row| !row.destroy_ratio.is_zero()).expect("a destroyable star")
-}
-
-fn protect_stars(tables: &Tables) -> std::ops::RangeInclusive<usize> {
-    tables.rule_star("protect_min_star")..=tables.rule_star("protect_max_star")
-}
-
 fn protect_key(star: usize) -> String {
     format!("protect{star}")
-}
-
-fn flags() -> Vec<(String, String)> {
-    view::FLAG_CHOICES.iter().map(|(label, on)| (label.to_string(), on.to_string())).collect()
 }
 
 fn mvp_key(mvp: Mvp) -> &'static str {
@@ -78,7 +60,7 @@ pub fn starforce_fields(answers: &str) -> Vec<Field> {
     let tables = tables();
     let pairs = answer_lines(answers);
     let (level, start, target) = stars(&pairs);
-    let top = tables.max_star(level).unwrap_or_else(|| highest(tables));
+    let top = tables.max_star(level).unwrap_or_else(|| tables.highest_star());
     let sure = is_on(&pairs, "sure_success");
     let hint = |key: &str| view::amount_hint(answer(&pairs, key).unwrap_or_default());
     let destroyed_asked = !tables.attempts[start.min(tables.attempts.len() - 1)].destroy_ratio.is_zero();
@@ -93,20 +75,20 @@ pub fn starforce_fields(answers: &str) -> Vec<Field> {
             view::level_choices(tables).into_iter().map(|(label, level)| (label, level.to_string())),
         )
         .starting_at(view::LEVEL_DEFAULT.to_string()),
-        star_list("start", view::START, 0..highest(tables), &|s| s < top)
+        star_list("start", view::START, 0..tables.highest_star(), &|s| s < top)
             .starting_at(view::START_DEFAULT.to_string())
             .half(),
         // the default target must be one the list offers, or a fallback would land on a closed one
-        star_list("target", view::TARGET, 1..highest(tables) + 1, &|s| s > start && s <= top)
+        star_list("target", view::TARGET, 1..tables.highest_star() + 1, &|s| s > start && s <= top)
             .starting_at(view::TARGET_DEFAULT.clamp((start + 1).min(top), top).to_string())
             .half(),
         Field::decimal("spare", view::SPARE, String::new()).half().hinted(hint("spare")),
         Field::decimal("budget", view::BUDGET, String::new()).half().hinted(hint("budget")),
-        Field::pick("destroyed", view::DESTROYED, flags()).asked_when(destroyed_asked),
+        Field::pick("destroyed", view::DESTROYED, flags(&view::FLAG_CHOICES)).asked_when(destroyed_asked),
         Field::heading("events", view::EVENTS).spaced_when(true),
     ];
     for (key, label) in view::event_labels(tables) {
-        fields.push(Field::pick(key, &label, flags()).half());
+        fields.push(Field::pick(key, &label, flags(&view::FLAG_CHOICES)).half());
     }
     fields.push(Field::heading("discounts", view::DISCOUNTS).spaced_when(true));
     fields.push(
@@ -117,23 +99,22 @@ pub fn starforce_fields(answers: &str) -> Vec<Field> {
         )
         .half(),
     );
-    fields.push(Field::pick("pc_room", &view::pc_room_label(tables), flags()).half());
+    fields.push(Field::pick("pc_room", &view::pc_room_label(tables), flags(&view::FLAG_CHOICES)).half());
     fields.push(Field::note("discounts_note", &view::discounts_note(tables)));
     fields.push(Field::heading("choices", view::CHOICES).spaced_when(true));
-    let protect_choices = || view::PROTECT_CHOICES.iter().map(|(label, key)| (label.to_string(), key.to_string()));
-    for star in protect_stars(tables) {
+    let fixed_choices = || view::FIXED_CHOICES.iter().map(|(label, key, _)| (label.to_string(), key.to_string()));
+    for star in tables.protect_stars() {
         let sure_here = sure && tables.attempts[star].sure_event;
         let asked = star < target && star < top && !sure_here;
-        fields.push(Field::pick(&protect_key(star), &view::protect_label(star), protect_choices()).asked_when(asked));
+        fields.push(Field::pick(&protect_key(star), &view::protect_label(star), fixed_choices()).asked_when(asked));
     }
-    let recover_choices = view::RECOVER_CHOICES.iter().map(|(label, key)| (label.to_string(), key.to_string()));
     // something can break on the way (with the events on; by the tables alone while another
     // answer is not readable), or already has (read only while that is asked)
-    let breaks = case(&pairs).map_or(target > first_destroyable(tables), |case| {
-        (start..target.min(top)).any(|star| !game::destroy_chance(tables, &case, star).is_zero())
+    let breaks = case(&pairs).map_or(target > tables.first_destroyable(), |case| {
+        game::can_destroy(tables, &Case { target: target.min(top), ..case })
     });
     let destroyable = breaks || (destroyed_asked && is_on(&pairs, "destroyed"));
-    fields.push(Field::pick("recover", view::RECOVER, recover_choices).asked_when(destroyable));
+    fields.push(Field::pick("recover", view::RECOVER, fixed_choices()).asked_when(destroyable));
     fields.push(Field::note("choices_note", view::CHOICES_NOTE));
     fields
 }
@@ -148,25 +129,19 @@ fn case(pairs: &[(&str, &str)]) -> Result<Case, String> {
     let spare = spare.ok_or_else(|| view::bad_amount(view::SPARE, spare_text))?;
     let mut case = Case::new(level, start, target, spare);
     case.destroyed = is_on(pairs, "destroyed");
-    case.discount = is_on(pairs, "discount");
-    case.sunday = is_on(pairs, "sunday");
-    case.plus_one = is_on(pairs, "plus_one");
-    case.sure_success = is_on(pairs, "sure_success");
-    case.recovery_discount = is_on(pairs, "recovery_discount");
+    for (key, on) in case.events_mut() {
+        *on = is_on(pairs, key);
+    }
     case.pc_room = is_on(pairs, "pc_room");
     case.mvp = view::mvp_choices(tables)
         .into_iter()
         .map(|(_, mvp)| mvp)
         .find(|mvp| answer(pairs, "mvp") == Some(mvp_key(*mvp)))
         .unwrap_or(Mvp::None);
-    let fixed = |key: &str| match answer(pairs, key) {
-        Some("on") => Some(true),
-        Some("off") => Some(false),
-        _ => None,
-    };
-    case.protect = protect_stars(tables).filter_map(|star| fixed(&protect_key(star)).map(|on| (star, on))).collect();
+    let fixed = |key: &str| view::FIXED_CHOICES.iter().find(|(_, k, _)| answer(pairs, key) == Some(*k))?.2;
+    case.protect = tables.protect_stars().filter_map(|star| fixed(&protect_key(star)).map(|on| (star, on))).collect();
     if let Some(on) = fixed("recover") {
-        case.recover = (first_destroyable(tables)..highest(tables)).map(|star| (star, on)).collect();
+        case.recover = (tables.first_destroyable()..tables.highest_star()).map(|star| (star, on)).collect();
     }
     Ok(case)
 }
@@ -182,9 +157,13 @@ pub struct StarforceRow {
 /// The result screen, top to bottom.
 #[wasm_bindgen(getter_with_clone)]
 pub struct StarforceReport {
-    /// The events row's value has one event to a line.
-    pub header: Vec<Pair>,
-    /// The most lines the events row can have: the page keeps that much room for it, so the
+    pub goal_label: String,
+    /// The goal in pieces: role "star" for a star count, empty for the rest.
+    pub goal: Vec<TextCell>,
+    pub events_label: String,
+    /// The events on, one line each.
+    pub events: Vec<String>,
+    /// The most lines the events can take: the page keeps that much room for them, so the
     /// panels below stay put as events are switched on and off.
     pub event_lines: u32,
     pub summary_title: String,
@@ -244,14 +223,9 @@ impl StarforceItem {
     /// The result for a budget typed in meso (empty for none).
     pub fn report(&self, budget: &str) -> StarforceReport {
         let tables = tables();
-        let budget = budget.trim();
-        let parsed = (!budget.is_empty()).then(|| parse_meso(budget));
-        let chance = parsed.flatten().map(|b| (b, self.solved.success(b)));
-        let (success_value, success_detail) = match (parsed, chance) {
-            (_, Some((_, range))) => view::success_text(&range),
-            (Some(None), _) => (view::bad_amount(view::BUDGET, budget), String::new()),
-            _ => (view::NO_BUDGET.to_string(), String::new()),
-        };
+        let chance = parse_meso(budget).map(|b| (b, self.solved.success(b)));
+        let (success_value, success_detail) = view::success_lines(budget, chance.as_ref().map(|(_, range)| range));
+        let header = view::header(tables, &self.case);
         let top = tables.max_star(self.case.level).expect("a solved level");
         // a choice taken is emphasised, one not taken (or none to take) shown as switched off
         let choice_cells = view::choice_rows(&self.solved.choices(tables), top)
@@ -267,9 +241,11 @@ impl StarforceItem {
             .into_iter()
             .flat_map(|[q, about, exact]| [cell(q, "label"), cell(about, "emphasis"), cell(exact, "number")])
             .collect();
-        let ninety_nine = self.rows.last().map_or(0.0, |(_, r)| if r.estimate.is_finite() { r.estimate } else { r.lo });
         StarforceReport {
-            header: view::header(tables, &self.case).into_iter().map(Pair::from).collect(),
+            goal_label: view::GOAL.into(),
+            goal: header.goal.into_iter().map(|(text, star)| cell(text, if star { "star" } else { "" })).collect(),
+            events_label: view::EVENTS.into(),
+            events: header.events,
             event_lines: view::event_labels(tables).len() as u32,
             summary_title: view::SUMMARY_TITLE.into(),
             summary: view::summary(&self.solved)
@@ -294,7 +270,7 @@ impl StarforceItem {
             },
             choices_note: view::CHOICES_NOTE.into(),
             chart_title: view::CHART_TITLE.into(),
-            chart: starforce::chart::success_chart(&self.solved, ninety_nine, chance),
+            chart: starforce::chart::success_chart(&self.solved, &self.rows, chance),
         }
     }
 }

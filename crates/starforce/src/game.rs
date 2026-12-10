@@ -60,6 +60,28 @@ pub struct Case {
 }
 
 impl Case {
+    /// The event switches by the keys the page and `view::event_labels` name them with.
+    pub fn events(&self) -> [(&'static str, bool); 5] {
+        [
+            ("discount", self.discount),
+            ("sunday", self.sunday),
+            ("plus_one", self.plus_one),
+            ("sure_success", self.sure_success),
+            ("recovery_discount", self.recovery_discount),
+        ]
+    }
+
+    /// The same switches, to set.
+    pub fn events_mut(&mut self) -> [(&'static str, &mut bool); 5] {
+        [
+            ("discount", &mut self.discount),
+            ("sunday", &mut self.sunday),
+            ("plus_one", &mut self.plus_one),
+            ("sure_success", &mut self.sure_success),
+            ("recovery_discount", &mut self.recovery_discount),
+        ]
+    }
+
     pub fn new(level: u32, start: usize, target: usize, spare: i64) -> Case {
         Case {
             level,
@@ -170,13 +192,18 @@ pub enum BuildError {
     CannotDestroy(usize),
 }
 
+/// Some attempt on the way from the start to the target can destroy the item.
+pub fn can_destroy(tables: &Tables, case: &Case) -> bool {
+    (case.start..case.target).any(|s| !destroy_chance(tables, case, s).is_zero())
+}
+
 pub fn build(tables: &Tables, case: &Case) -> Result<Model, BuildError> {
     let max = tables.max_star(case.level).ok_or(BuildError::UnknownLevel(case.level))?;
     if !(case.start < case.target && case.target <= max) {
         return Err(BuildError::BadRange);
     }
     let restart_star = tables.rule_star("destroy_star");
-    let can_destroy = (case.start..case.target).any(|s| !destroy_chance(tables, case, s).is_zero());
+    let can_destroy = can_destroy(tables, case);
     if case.destroyed && tables.attempts[case.start].destroy_ratio.is_zero() {
         return Err(BuildError::CannotDestroy(case.start));
     }
@@ -184,7 +211,7 @@ pub fn build(tables: &Tables, case: &Case) -> Result<Model, BuildError> {
     let states: Vec<usize> = (low..case.target).collect();
 
     let plus_one = tables.rule_star("plus_one_max_star");
-    let protect_stars = tables.rule_star("protect_min_star")..=tables.rule_star("protect_max_star");
+    let protect_stars = tables.protect_stars();
     let surcharge = tables.rule_int("protect_surcharge");
     let mut actions = vec![Vec::new(); case.target];
     for &s in &states {

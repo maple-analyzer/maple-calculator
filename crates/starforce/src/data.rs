@@ -113,6 +113,21 @@ impl Tables {
         self.max_star.iter().find(|(l, _)| *l == level).map(|(_, m)| *m)
     }
 
+    /// The highest star any item reaches.
+    pub fn highest_star(&self) -> usize {
+        self.max_star.iter().map(|&(_, top)| top).max().expect("a level")
+    }
+
+    /// The first star an attempt can destroy at.
+    pub fn first_destroyable(&self) -> usize {
+        self.attempts.iter().position(|row| !row.destroy_ratio.is_zero()).expect("a destroyable star")
+    }
+
+    /// The stars destroy protection is offered at.
+    pub fn protect_stars(&self) -> std::ops::RangeInclusive<usize> {
+        self.rule_star("protect_min_star")..=self.rule_star("protect_max_star")
+    }
+
     /// Recovery meso and spare items for an item recovered to `star`, if the table has it.
     pub fn recovery(&self, star: usize, level: u32) -> Option<(i64, u32)> {
         let meso = self.recovery.iter().find(|(s, l, _)| *s == star && *l == level)?.2;

@@ -13,7 +13,6 @@ import {
   calculator,
   el,
   figure,
-  headerRows,
   keepFocus,
   note,
   pairs,
@@ -26,21 +25,23 @@ import {
 /** The answer read per report, not per solve: a new budget does not solve the case again. */
 const BUDGET_KEY = "budget";
 
-/** Text with every star count ("22성") in the star colour, as the game draws its stars. */
-function starred(text: string): (string | HTMLElement)[] {
-  return text.split(/(\d+성)/).map((part, index) => (index % 2 ? el("span", "star", [part]) : part));
-}
-
-/** The result header: each value's stars coloured, the events one to a line, with room kept
- * for all of them, so the panels below do not move as events are switched on and off. */
+/** The result header: the goal with its star counts in the star colour, and the events one
+ * to a line, with room kept for all of them, so the panels below do not move as events are
+ * switched on and off. */
 function header(report: StarforceReport): HTMLElement {
-  const lines = report.event_lines;
-  const rows = headerRows(report.header).map((row, index) => {
-    const parts = row.value.split("\n").map((line) => el("div", "", starred(line)));
-    const value = el("div", index === 1 ? "event-lines" : "", parts, index === 1 ? { style: `--lines: ${lines}` } : {});
-    return { ...row, value };
+  const goal = report.goal.map((piece) => {
+    const { text, role } = piece;
+    piece.free();
+    return el("span", role, [text]);
   });
-  return panel("", [pairs(rows)]);
+  const events = report.events.map((line) => el("div", "", [line]));
+  const lines = el("div", "event-lines", events, { style: `--lines: ${report.event_lines}` });
+  return panel("", [
+    pairs([
+      { label: report.goal_label, value: el("span", "", goal) },
+      { label: report.events_label, value: lines },
+    ]),
+  ]);
 }
 
 function layOut(host: HTMLElement, report: StarforceReport): void {
@@ -113,7 +114,6 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
       pending = window.setTimeout(() => {
         item?.free();
         item = undefined; // a failed solve must not leave the freed one in use
-        itemKey = "";
         showResult(result, () => {
           item = new StarforceItem(key);
           itemKey = key;

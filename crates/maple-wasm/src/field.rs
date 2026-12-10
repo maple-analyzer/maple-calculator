@@ -138,6 +138,11 @@ impl Field {
     }
 }
 
+/// The answers of an on/off question as a pick takes them: (label, "true" or "false").
+pub fn flags(choices: &[(&str, bool)]) -> Vec<(String, String)> {
+    choices.iter().map(|(label, on)| (label.to_string(), on.to_string())).collect()
+}
+
 /// A (label, value) row of a result header. A `dim` value says that there is nothing to say.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]

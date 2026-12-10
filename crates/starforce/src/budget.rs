@@ -342,6 +342,13 @@ pub struct Curve {
     pub start: Vec<f64>,
 }
 
+impl Curve {
+    /// The budget just past the curve's last cell.
+    pub fn end(&self) -> f64 {
+        (self.offset + self.start.len() as i64 * self.unit) as f64
+    }
+}
+
 /// When `cdf` stops.
 #[derive(Debug, Clone, Copy)]
 pub enum Until {

@@ -101,6 +101,7 @@ main {
 }
 
 .result {
+  position: relative;
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -677,11 +678,8 @@ td.off {
   opacity: 0.45;
 }
 
-/* Over the result's top right corner, taking no room, so nothing moves while it shows. */
-.result {
-  position: relative;
-}
-
+/* Over the result's top right corner (`.result` is its containing block), taking no room,
+   so nothing moves while it shows. */
 .busy-note {
   position: absolute;
   top: 12px;

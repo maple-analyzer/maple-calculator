@@ -8,7 +8,7 @@ use jh::report::{SolvedItem, build_report};
 use jh::solver::Action;
 use jh::view;
 
-use crate::field::{Choice, Field, Pair, answer, answer_lines, is_on, parsed};
+use crate::field::{Choice, Field, Pair, answer, answer_lines, flags, is_on, parsed};
 use crate::jh_config;
 
 /// The name the page styles an action by.
@@ -19,10 +19,6 @@ fn action_key(action: Action) -> &'static str {
         Action::Innocent => "innocent",
         Action::Done => "done",
     }
-}
-
-fn flags() -> Vec<(String, String)> {
-    view::flag_choices().into_iter().map(|(label, flag)| (label.to_string(), flag.to_string())).collect()
 }
 
 fn bonus(cap_key: &str) -> Vec<(String, String)> {
@@ -59,8 +55,8 @@ pub fn jh_fields(answers: &str) -> Vec<Field> {
             view::KIND,
             view::kind_choices().into_iter().map(|(label, kind)| (label, kind.to_string())),
         ),
-        Field::pick("fever", view::FEVER, flags()),
-        Field::pick("half", view::HALF, flags()),
+        Field::pick("fever", view::FEVER, flags(&view::flag_choices())),
+        Field::pick("half", view::HALF, flags(&view::flag_choices())),
         Field::pick(
             "ark",
             view::RESET_SCROLL,

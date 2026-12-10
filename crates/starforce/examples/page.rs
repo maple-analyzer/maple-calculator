@@ -31,9 +31,9 @@ fn main() {
         let solved = Solved::new(&tables, &case).expect("case");
         let rows = solved.quantiles();
         let t_solve = tic.elapsed();
-        for (label, value) in view::header(&tables, &case) {
-            println!("{label}: {value}");
-        }
+        let header = view::header(&tables, &case);
+        let goal: String = header.goal.into_iter().map(|(text, _)| text).collect();
+        println!("{}: {goal}\n{}: {}", view::GOAL, view::EVENTS, header.events.join(", "));
         for (label, value, _) in view::summary(&solved) {
             println!("  {label}: {value}");
         }
@@ -56,8 +56,7 @@ fn main() {
             println!("  {star} {protect} {recover}{}", if row.dim { " (dim)" } else { "" });
         }
         let tic = Instant::now();
-        let ninety_nine = rows.last().map_or(0.0, |(_, r)| r.estimate);
-        let svg = starforce::chart::success_chart(&solved, ninety_nine, budget.map(|b| (b, solved.success(b))));
+        let svg = starforce::chart::success_chart(&solved, &rows, budget.map(|b| (b, solved.success(b))));
         println!("  solve {t_solve:.2?}, chart {} bytes {:.2?}\n", svg.len(), tic.elapsed());
     }
 }

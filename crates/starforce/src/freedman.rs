@@ -194,7 +194,7 @@ pub fn quantile_range(curve: &Curve, rad: &Radii, q: f64) -> (f64, f64) {
     let least = |p: f64, past: f64| {
         if p <= 0.0 { f64::NEG_INFINITY } else { quantile(curve, p).map_or(past, |b| b as f64) }
     };
-    let end = (curve.offset + curve.start.len() as i64 * curve.unit) as f64;
+    let end = curve.end();
     let lo = rad.a.iter().map(|&(d, a)| least(q - d - rad.tail, end) - a).fold(f64::NEG_INFINITY, f64::max);
     let hi = rad.a.iter().map(|&(d, a)| least(q + d + rad.tail, f64::INFINITY) + a).fold(f64::INFINITY, f64::min);
     (lo.max(0.0), hi)

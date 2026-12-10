@@ -99,13 +99,12 @@ fn ticks(high: f64) -> Vec<(f64, String)> {
     (0..=(high / step).floor() as i64).map(|k| k as f64 * step).map(|at| (at, meso_tick(at, step))).collect()
 }
 
-/// The figure. `budget` is the entered budget and its chance, if any; `ninety_nine` the
-/// budget the quantile table gives for the last chance, where the axis ends unless the
-/// entered budget is farther.
-pub fn success_chart(solved: &Solved, ninety_nine: f64, budget: Option<(i64, Range)>) -> String {
-    // an infinite 99% budget (no budget guaranteed) cannot end an axis
-    let ninety_nine = if ninety_nine.is_finite() { ninety_nine } else { 0.0 };
-    let farthest = budget.map_or(0.0, |(b, _)| b as f64).max(ninety_nine).max(solved.summary.cost);
+/// The figure. `rows` is the quantile table: the axis ends at its last budget, unless
+/// `budget` (the entered budget and its chance, if any) is farther.
+pub fn success_chart(solved: &Solved, rows: &[(f64, Range)], budget: Option<(i64, Range)>) -> String {
+    // the last row's estimate, or its lower end where no budget is guaranteed (infinite)
+    let last = rows.last().map_or(0.0, |(_, r)| if r.estimate.is_finite() { r.estimate } else { r.lo });
+    let farthest = budget.map_or(0.0, |(b, _)| b as f64).max(last).max(solved.summary.cost);
     let frame = Frame { right: farthest * (1.0 + MARGIN) };
     let mut svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" font-family="{FONTS}" font-size="{FONT_SIZE}">"#

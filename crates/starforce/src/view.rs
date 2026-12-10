@@ -28,9 +28,10 @@ pub const CHOICES: &str = "선택 고정";
 pub const RECOVER: &str = "흔적 복구";
 /// The answers to an on/off question: (label, on).
 pub const FLAG_CHOICES: [(&str, bool); 2] = [("X", false), ("O", true)];
-/// A choice fixed by the player, or left to the policy: (label, key).
-pub const PROTECT_CHOICES: [(&str, &str); 3] = [("자동", "auto"), ("항상", "on"), ("안 함", "off")];
-pub const RECOVER_CHOICES: [(&str, &str); 3] = [("자동", "auto"), ("항상", "on"), ("안 함", "off")];
+/// A choice (protection at a star, or recovery) fixed by the player, or left to the policy:
+/// (label, key, fixed to).
+pub const FIXED_CHOICES: [(&str, &str, Option<bool>); 3] =
+    [("자동", "auto", None), ("항상", "on", Some(true)), ("안 함", "off", Some(false))];
 pub const CHOICES_NOTE: &str = "자동은 기대 비용이 가장 적은 쪽을 골라요.";
 
 /// A rule's share as a label writes it: "30%".
@@ -129,7 +130,7 @@ pub const QUANTILE_HEADERS: [&str; 3] = ["성공 확률", "비용", "정확하�
 pub const CHOICE_TITLE: &str = "최적 선택";
 pub const CHOICE_HEADERS: [&str; 3] = ["별", "파괴 방지", RECOVER];
 pub const CHART_TITLE: &str = "예산별 성공 확률";
-pub const CHART_X: &str = "예산 (메소)";
+pub const CHART_X: &str = BUDGET;
 pub const CHART_Y: &str = "성공 확률";
 pub const CHART_BUDGET: &str = "예산";
 pub const RANGE_NOTE: &str =
@@ -143,23 +144,32 @@ pub fn mean_mark(cost: f64) -> String {
     format!("평균 {}", meso(cost, Toward::Nearest))
 }
 
-/// The header: the item and the goal, then the events on, one to a line.
-pub fn header(tables: &Tables, case: &Case) -> Vec<(String, String)> {
-    let start = if case.destroyed { format!("{}성 (파괴됨)", case.start) } else { star_label(case.start) };
-    let mut rows = vec![("목표".to_string(), format!("{}제 {start} → {}", case.level, star_label(case.target)))];
-    let on: Vec<String> = event_labels(tables)
+pub const GOAL: &str = "목표";
+const NO_EVENTS: &str = "없음";
+
+/// The header: the goal in pieces, each marked when it is a star count (the page colours
+/// those as the game does), and the events on, one line each.
+pub struct Header {
+    pub goal: Vec<(String, bool)>,
+    pub events: Vec<String>,
+}
+
+pub fn header(tables: &Tables, case: &Case) -> Header {
+    let mut goal = vec![(format!("{}제 ", case.level), false), (star_label(case.start), true)];
+    if case.destroyed {
+        goal.push((" (파괴됨)".to_string(), false));
+    }
+    goal.extend([(" → ".to_string(), false), (star_label(case.target), true)]);
+    let on = case.events();
+    let mut events: Vec<String> = event_labels(tables)
         .into_iter()
-        .filter(|(key, _)| match *key {
-            "discount" => case.discount,
-            "sunday" => case.sunday,
-            "plus_one" => case.plus_one,
-            "sure_success" => case.sure_success,
-            _ => case.recovery_discount,
-        })
+        .filter(|(key, _)| on.iter().any(|(k, flag)| k == key && *flag))
         .map(|(_, label)| label)
         .collect();
-    rows.push((EVENTS.to_string(), if on.is_empty() { "없음".to_string() } else { on.join("\n") }));
-    rows
+    if events.is_empty() {
+        events.push(NO_EVENTS.to_string());
+    }
+    Header { goal, events }
 }
 
 /// The expectations: (label, value, emphasis).
@@ -172,6 +182,16 @@ pub fn summary(solved: &Solved) -> Vec<(String, String, bool)> {
         ("파괴".to_string(), count(s.destroyed, "번"), false),
         ("강화 시도".to_string(), count(s.attempts, "번"), false),
     ]
+}
+
+/// The budget panel's two lines: the chance within the budget typed, if it could be read, or
+/// what is wrong with it, or what to do to see it.
+pub fn success_lines(budget_text: &str, chance: Option<&Range>) -> (String, String) {
+    match chance {
+        Some(range) => success_text(range),
+        None if budget_text.trim().is_empty() => (NO_BUDGET.to_string(), String::new()),
+        None => (bad_amount(BUDGET, budget_text.trim()), String::new()),
+    }
 }
 
 /// "약 87.3%" and "정확하게는 86.9–87.6%".

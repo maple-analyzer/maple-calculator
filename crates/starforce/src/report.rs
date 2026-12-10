@@ -110,8 +110,7 @@ impl Solved {
     fn curve_for(&self, budget: f64) -> Option<(Rc<Curve>, &Radii)> {
         let Shape::Spread { first, rad, longer } = &self.shape else { return None };
         let reach = rad.a.iter().map(|&(_, a)| a).filter(|a| a.is_finite()).fold(0.0, f64::max);
-        let end = (first.offset + first.start.len() as i64 * first.unit) as f64;
-        if budget + reach < end {
+        if budget + reach < first.end() {
             return Some((Rc::clone(first), rad));
         }
         let mut longer = longer.borrow_mut();
@@ -148,7 +147,7 @@ impl Solved {
             }
             Shape::Spread { first, rad, longer } => {
                 let curve = longer.borrow().clone().unwrap_or_else(|| Rc::clone(first));
-                let end = (curve.offset + curve.start.len() as i64 * curve.unit) as f64;
+                let end = curve.end();
                 xs.take_while(|&x| x <= end)
                     .map(|x| {
                         let (lo, hi) = coupled_range(&curve, rad, x);
@@ -169,7 +168,7 @@ impl Solved {
     /// there. A choice the player fixed counts too.
     pub fn choices(&self, tables: &Tables) -> Vec<Choice> {
         let m = &self.model;
-        let offered = tables.rule_star("protect_min_star")..=tables.rule_star("protect_max_star");
+        let offered = tables.protect_stars();
         let last = tables.rule_star("recovery_max_star") + 1;
         (*offered.start()..=last)
             .map(|star| {
