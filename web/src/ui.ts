@@ -466,3 +466,31 @@ export function drawForm(
     extra.remove();
   }
 }
+
+/**
+ * The parts of a page worked out only when its button is pressed: the button under the form,
+ * a waiting line in the result until the first press, and the stale note. `press` runs on a
+ * click, and on Enter in a box once the box's change has been taken. The returned function
+ * dims the result, with `stale` over it, while `changed`, and undims it otherwise.
+ */
+export function calculateButton(
+  form: HTMLElement,
+  result: HTMLElement,
+  words: { calculate: string; waiting: string; stale: string },
+  press: () => void,
+): (changed: boolean) => void {
+  // Under the form, in its box.
+  const button = el("button", "calculate", [words.calculate], { type: "button" });
+  form.after(button);
+  result.replaceChildren(panel("", [el("p", "waiting", [words.waiting])]));
+  button.addEventListener("click", press);
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) setTimeout(press);
+  });
+  return (changed) => {
+    result.classList.toggle("stale", changed);
+    const shown = result.querySelector(".stale-note");
+    if (changed && !shown) result.prepend(el("p", "stale-note", [words.stale]));
+    if (!changed) shown?.remove();
+  };
+}

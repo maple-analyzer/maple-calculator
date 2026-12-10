@@ -15,7 +15,7 @@ use starforce::game::{self, BuildError, Case, Mvp};
 use starforce::report::{Range, Solved};
 use starforce::view;
 
-use crate::field::{Choice, Field, TextCell, TextTable, answer, answer_lines, flags, is_on, parsed};
+use crate::field::{CalculateWords, Choice, Field, TextCell, TextTable, answer, answer_lines, flags, is_on, parsed};
 
 fn tables() -> &'static Tables {
     static TABLES: OnceLock<Tables> = OnceLock::new();
@@ -54,18 +54,9 @@ pub fn starforce_busy() -> String {
     view::BUSY.into()
 }
 
-/// The words around the result: the button, before the first calculation, and over a result
-/// whose answers have changed.
-#[wasm_bindgen(getter_with_clone)]
-pub struct StarforceWords {
-    pub calculate: String,
-    pub waiting: String,
-    pub stale: String,
-}
-
 #[wasm_bindgen]
-pub fn starforce_words() -> StarforceWords {
-    StarforceWords { calculate: view::CALCULATE.into(), waiting: view::WAITING.into(), stale: view::STALE.into() }
+pub fn starforce_words() -> CalculateWords {
+    CalculateWords::new(view::CALCULATE, view::WAITING, view::STALE)
 }
 
 /// An amount being typed, grouped in threes; None leaves it as typed.
@@ -233,10 +224,6 @@ fn build_error(case: &Case, error: BuildError) -> String {
     }
 }
 
-fn cell(text: String, role: &str) -> TextCell {
-    TextCell { text, role: role.into() }
-}
-
 #[wasm_bindgen]
 impl StarforceItem {
     /// Solve the case the page's answers describe (`key=value` lines, the keys of
@@ -264,16 +251,26 @@ impl StarforceItem {
                 let [star, protect, recover] = row.cells;
                 let role = |on: Option<bool>| if !row.dim && on == Some(true) { "emphasis" } else { "off" };
                 let star_role = if row.dim { "off" } else { "star" };
-                [cell(star, star_role), cell(protect, role(row.on[0])), cell(recover, role(row.on[1]))]
+                [
+                    TextCell::new(star, star_role),
+                    TextCell::new(protect, role(row.on[0])),
+                    TextCell::new(recover, role(row.on[1])),
+                ]
             })
             .collect();
         let quantile_cells = view::quantile_rows(&self.rows)
             .into_iter()
-            .flat_map(|[q, about, exact]| [cell(q, "label"), cell(about, "emphasis"), cell(exact, "number")])
+            .flat_map(|[q, about, exact]| {
+                [TextCell::new(q, "label"), TextCell::new(about, "emphasis"), TextCell::new(exact, "number")]
+            })
             .collect();
         StarforceReport {
             goal_label: view::GOAL.into(),
-            goal: header.goal.into_iter().map(|(text, star)| cell(text, if star { "star" } else { "" })).collect(),
+            goal: header
+                .goal
+                .into_iter()
+                .map(|(text, star)| TextCell::new(text, if star { "star" } else { "" }))
+                .collect(),
             events_label: view::EVENTS.into(),
             events: header.events,
             event_lines: view::event_labels(tables).len() as u32,

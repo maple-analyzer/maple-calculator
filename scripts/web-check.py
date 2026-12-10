@@ -27,11 +27,11 @@ OUT = ROOT / "target" / "web-check"
 SITE_PORT = 41573  # web/vite.config.ts
 SITE = f"http://127.0.0.1:{SITE_PORT}/maple-calculator/"
 MARIONETTE_PORT = 41828  # set in the profile below; Firefox binds it to loopback only
-PAGES = ["jh", "chuop", "ability", "starforce"]  # web/src/main.ts
+PAGES = ["jh", "chuop", "ability", "starforce", "hexa"]  # web/src/main.ts
 WIDTHS = {"wide": 1280, "narrow": 420}
 TEXT_WIDTH = "wide"  # the width the page text is read at
 READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
-# A page that solves only when its button is pressed (starforce) gets it pressed once, before
+# A page that solves only when its button is pressed (starforce, hexa) gets it pressed once, before
 # any action; it marks its result busy until the answer is in.
 PRESS = "document.querySelector('.calculate')?.click()"
 SETTLED = "return document.querySelector('.result.busy') === null"

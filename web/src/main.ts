@@ -3,6 +3,7 @@ import init from "./wasm/maple_wasm.js";
 import { type Answers, el } from "./ui.ts";
 import { abilityPage } from "./pages/ability.ts";
 import { chuopPage } from "./pages/chuop.ts";
+import { hexaPage } from "./pages/hexa.ts";
 import { jhPage } from "./pages/jh.ts";
 import { starforcePage } from "./pages/starforce.ts";
 
@@ -16,6 +17,7 @@ const pages: Page[] = [
   { path: "chuop", title: "추가옵션", mount: chuopPage },
   { path: "ability", title: "어빌리티", mount: abilityPage },
   { path: "starforce", title: "스타포스", mount: starforcePage },
+  { path: "hexa", title: "헥사스탯", mount: hexaPage },
 ];
 
 const app = document.querySelector<HTMLDivElement>("#app")!;

@@ -13,6 +13,7 @@
 pub mod ability_page;
 pub mod chuop_page;
 pub mod field;
+pub mod hexa_page;
 pub mod jh_page;
 pub mod starforce_page;
 
@@ -270,17 +271,18 @@ pub fn ability_solve(targets: &str, grades: &str, event: bool) -> Result<usize, 
 /// How many parts `sweep` has.
 #[wasm_bindgen]
 pub fn sweep_parts() -> usize {
-    3
+    4
 }
 
 /// Dumps over a broad set of inputs, enumerated from the game data. Part 0 is 주문의 흔적,
-/// 1 추가옵션, 2 어빌리티. Native and wasm must return the same text.
+/// 1 추가옵션, 2 어빌리티, 3 헥사스탯. Native and wasm must return the same text.
 #[wasm_bindgen]
 pub fn sweep(part: usize) -> String {
     match part {
         0 => sweep_jh(),
         1 => sweep_chuop(),
         2 => sweep_ability(),
+        3 => hexa_page::sweep(),
         _ => panic!("sweep has {} parts", sweep_parts()),
     }
 }

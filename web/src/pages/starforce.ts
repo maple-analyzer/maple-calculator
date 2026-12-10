@@ -18,6 +18,7 @@ import {
   allAnswerLines,
   answerLines,
   ask,
+  calculateButton,
   calculator,
   el,
   figure,
@@ -96,10 +97,6 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
   const words = starforce_words();
   const { calculate: label, waiting, stale } = words;
   words.free();
-  // Under the form, in its box: the result is worked out only when it is pressed.
-  const button = el("button", "calculate", [label], { type: "button" });
-  form.after(button);
-  result.replaceChildren(panel("", [el("p", "waiting", [waiting])]));
 
   let asked: Question[] = [];
   let item: StarforceItem | undefined;
@@ -117,13 +114,8 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
   });
 
   /** Dim the result, with a note over it, while the answers differ from its own. */
-  const markStale = (): void => {
-    const changed = shownKey !== undefined && keys().all !== shownKey && !result.classList.contains("busy");
-    result.classList.toggle("stale", changed);
-    const shown = result.querySelector(".stale-note");
-    if (changed && !shown) result.prepend(el("p", "stale-note", [stale]));
-    if (!changed) shown?.remove();
-  };
+  const markStale = (): void =>
+    setStale(shownKey !== undefined && keys().all !== shownKey && !result.classList.contains("busy"));
 
   const report = (all: string): void => {
     showResult(result, (hold) => layOut(result, hold(item!.report(answers[BUDGET_KEY] ?? ""))));
@@ -160,11 +152,8 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
     }, 30);
   };
 
-  button.addEventListener("click", calculate);
-  // Enter in a box calculates too, once the box's change has been taken
-  form.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && event.target instanceof HTMLInputElement) setTimeout(calculate);
-  });
+  // the result is worked out only when the button under the form is pressed
+  const setStale = calculateButton(form, result, { calculate: label, waiting, stale }, calculate);
 
   const draw = (): void =>
     keepFocus(host, () => {

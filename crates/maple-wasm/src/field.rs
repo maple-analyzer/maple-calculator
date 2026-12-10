@@ -178,6 +178,28 @@ pub struct TextCell {
     pub role: String,
 }
 
+impl TextCell {
+    pub fn new(text: String, role: &str) -> TextCell {
+        TextCell { text, role: role.into() }
+    }
+}
+
+/// The words around a result worked out only when its button is pressed: the button, before
+/// the first calculation, and over a result whose answers have changed (`calculateButton` in
+/// `web/src/ui.ts`).
+#[wasm_bindgen(getter_with_clone)]
+pub struct CalculateWords {
+    pub calculate: String,
+    pub waiting: String,
+    pub stale: String,
+}
+
+impl CalculateWords {
+    pub fn new(calculate: &str, waiting: &str, stale: &str) -> CalculateWords {
+        CalculateWords { calculate: calculate.into(), waiting: waiting.into(), stale: stale.into() }
+    }
+}
+
 /// A titled table of text, row by row, `headers.len()` cells each.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]

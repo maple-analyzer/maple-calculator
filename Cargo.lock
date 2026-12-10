@@ -125,6 +125,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hexa-stats"
+version = "0.1.0"
+
+[[package]]
 name = "jh"
 version = "0.1.2"
 
@@ -188,6 +192,7 @@ version = "0.1.0"
 dependencies = [
  "ability",
  "chuop",
+ "hexa-stats",
  "jh",
  "starforce",
  "wasm-bindgen",

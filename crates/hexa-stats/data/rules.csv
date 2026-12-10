@@ -1,0 +1,7 @@
+key,value,meaning
+attempts,20,enhancement attempts in one round
+reset_after,10,attempts a round must have before it can be reset
+max_level,10,highest level of any option
+event_min_level,5,the event raises the main chance from this main level up
+event_factor,1.2,the event multiplies the main chance by this
+reset_meso,10000000,meso one reset costs (the form's default; the player can change it)
