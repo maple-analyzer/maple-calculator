@@ -165,6 +165,8 @@ export type Question = {
   spaced: boolean;
   /** A line under the control; its room is kept while it is empty. Absent for no line. */
   hint?: string;
+  /** A typed answer as the calculator writes it; the answer is replaced by it. */
+  written?: string;
 };
 
 /** One of `choices` is the answer. */
@@ -182,9 +184,9 @@ export function questions(fields: Field[]): Question[] {
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced, hint } = field;
+    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced, hint, written } = field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced, hint };
+    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced, hint, written };
   });
 }
 
@@ -215,7 +217,7 @@ function settle(fields: Question[], answers: Answers): boolean {
       const number = Math.trunc(Number(current ?? field.initial));
       next = String(Number.isFinite(number) ? Math.min(Math.max(number, 0), field.max) : field.initial);
     } else {
-      next = current === undefined ? field.initial : current.trim();
+      next = current === undefined ? field.initial : (field.written ?? current.trim());
     }
     if (next !== current) {
       answers[field.key] = next;

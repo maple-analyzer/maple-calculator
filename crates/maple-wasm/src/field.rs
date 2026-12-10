@@ -46,7 +46,8 @@ impl Choice {
 /// the end of the row of the question before it, which takes the rest. `spaced` questions
 /// begin a group: they stand apart from the question above. A question with a `hint` has a
 /// line under its control for it, kept even while the hint is empty, so the form keeps its
-/// shape as the hint comes and goes.
+/// shape as the hint comes and goes. A typed answer with `written` is replaced by it, the
+/// answer as the calculator writes it ("350000000" becomes "350,000,000").
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Field {
@@ -62,6 +63,7 @@ pub struct Field {
     pub narrow: bool,
     pub spaced: bool,
     pub hint: Option<String>,
+    pub written: Option<String>,
 }
 
 impl Field {
@@ -79,6 +81,7 @@ impl Field {
             narrow: false,
             spaced: false,
             hint: None,
+            written: None,
         }
     }
 
@@ -130,6 +133,11 @@ impl Field {
     /// The same question with `text` on a line under it.
     pub fn hinted(self, text: String) -> Self {
         Self { hint: Some(text), ..self }
+    }
+
+    /// The same typed question, its answer to be shown as `text` (None leaves it as typed).
+    pub fn written_as(self, text: Option<String>) -> Self {
+        Self { written: text, ..self }
     }
 
     /// The same question with `value` as its default.

@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use starforce::data::Tables;
-use starforce::format::parse_meso;
+use starforce::format::{num, parse_meso};
 use starforce::game::{self, BuildError, Case, Mvp};
 use starforce::report::{Range, Solved};
 use starforce::view;
@@ -63,6 +63,8 @@ pub fn starforce_fields(answers: &str) -> Vec<Field> {
     let top = tables.max_star(level).unwrap_or_else(|| tables.highest_star());
     let sure = is_on(&pairs, "sure_success");
     let hint = |key: &str| view::amount_hint(answer(&pairs, key).unwrap_or_default());
+    // an amount that reads is shown with separators, as the result writes amounts
+    let written = |key: &str| parse_meso(answer(&pairs, key).unwrap_or_default()).map(|m| num(m as u64));
     let destroyed_asked = !tables.attempts[start.min(tables.attempts.len() - 1)].destroy_ratio.is_zero();
     let star_list = |key: &str, label: &str, range: std::ops::Range<usize>, open: &dyn Fn(usize) -> bool| {
         let choices = range.map(|s| Choice::new(view::star_label(s), s.to_string()).open_when(open(s)));
@@ -82,8 +84,11 @@ pub fn starforce_fields(answers: &str) -> Vec<Field> {
         star_list("target", view::TARGET, 1..tables.highest_star() + 1, &|s| s > start && s <= top)
             .starting_at(view::TARGET_DEFAULT.clamp((start + 1).min(top), top).to_string())
             .half(),
-        Field::decimal("spare", view::SPARE, String::new()).half().hinted(hint("spare")),
-        Field::decimal("budget", view::BUDGET, String::new()).half().hinted(hint("budget")),
+        Field::decimal("spare", view::SPARE, String::new()).half().hinted(hint("spare")).written_as(written("spare")),
+        Field::decimal("budget", view::BUDGET, String::new())
+            .half()
+            .hinted(hint("budget"))
+            .written_as(written("budget")),
         Field::pick("destroyed", view::DESTROYED, flags(&view::FLAG_CHOICES)).asked_when(destroyed_asked),
         Field::heading("events", view::EVENTS).spaced_when(true),
     ];
