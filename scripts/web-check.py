@@ -31,7 +31,9 @@ PAGES = ["jh", "chuop", "ability", "starforce"]  # web/src/main.ts
 WIDTHS = {"wide": 1280, "narrow": 420}
 TEXT_WIDTH = "wide"  # the width the page text is read at
 READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
-# A page that solves after drawing (starforce) marks its result busy until the answer is in.
+# A page that solves only when its button is pressed (starforce) gets it pressed once, before
+# any action; it marks its result busy until the answer is in.
+PRESS = "document.querySelector('.calculate')?.click()"
 SETTLED = "return document.querySelector('.result.busy') === null"
 # The web font comes from a CDN after the page has drawn; a screenshot taken before it arrives
 # shows the fallback font. Its style sheet is switched on when it arrives (web/index.html), and
@@ -130,6 +132,7 @@ def look(client: Marionette, pages: list[str], action: str | None) -> None:
                 time.sleep(0.1)
             else:
                 sys.exit(f"{page}: the page did not draw")
+            client.script(PRESS)
             if action:
                 client.script(action)
             for _ in range(300):

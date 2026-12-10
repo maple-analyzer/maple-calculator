@@ -2,9 +2,17 @@
 // result comes from wasm (crates/maple-wasm/src/starforce_page.rs).
 //
 // The result always has the same panels in the same order, whatever is answered: a missing
-// budget dims its panel instead of removing it, so nothing below moves.
+// budget dims its panel instead of removing it, so nothing below moves. Solving a case can
+// take a second, so nothing is worked out until the button under the form is pressed; a
+// result whose answers have changed since is dimmed, with a note.
 
-import { StarforceItem, type StarforceReport, starforce_busy, starforce_fields } from "../wasm/maple_wasm.js";
+import {
+  StarforceItem,
+  type StarforceReport,
+  starforce_busy,
+  starforce_fields,
+  starforce_words,
+} from "../wasm/maple_wasm.js";
 import {
   type Answers,
   allAnswerLines,
@@ -17,7 +25,9 @@ import {
   note,
   pairs,
   panel,
+  type Question,
   showResult,
+  takeWaiting,
   table,
   textTable,
 } from "../ui.ts";
@@ -83,49 +93,83 @@ function layOut(host: HTMLElement, report: StarforceReport): void {
 
 export function starforcePage(host: HTMLElement, answers: Answers): () => void {
   const { form, result } = calculator(host);
+  const words = starforce_words();
+  const { calculate: label, waiting, stale } = words;
+  words.free();
+  // Under the form, in its box: the result is worked out only when it is pressed.
+  const button = el("button", "calculate", [label], { type: "button" });
+  form.after(button);
+  result.replaceChildren(panel("", [el("p", "waiting", [waiting])]));
+
+  let asked: Question[] = [];
   let item: StarforceItem | undefined;
   let itemKey = "";
-  let pending = 0; // the timer of work waiting for the page to show that it is busy
+  let shownKey: string | undefined; // the answers of the result shown, if any
+  let pending = 0; // the timer of a solve waiting for the page to show that it is busy
 
-  /** Say the page is busy, then do `work` once the page has shown it. */
-  const later = (work: () => void): void => {
-    clearTimeout(pending);
-    result.classList.add("busy");
-    if (!result.querySelector(".busy-note")) result.prepend(el("p", "busy-note", [starforce_busy()]));
-    pending = window.setTimeout(work, 30);
+  /** The answers that make the case (all but the budget), and all of them. */
+  const keys = () => ({
+    item: answerLines(
+      asked.filter((field) => field.key !== BUDGET_KEY),
+      answers,
+    ),
+    all: answerLines(asked, answers),
+  });
+
+  /** Dim the result, with a note over it, while the answers differ from its own. */
+  const markStale = (): void => {
+    const changed = shownKey !== undefined && keys().all !== shownKey && !result.classList.contains("busy");
+    result.classList.toggle("stale", changed);
+    const shown = result.querySelector(".stale-note");
+    if (changed && !shown) result.prepend(el("p", "stale-note", [stale]));
+    if (!changed) shown?.remove();
   };
 
-  const report = (): void =>
-    showResult(result, (hold) => {
-      result.classList.remove("busy");
-      layOut(result, hold(item!.report(answers[BUDGET_KEY] ?? "")));
-    });
+  const report = (all: string): void => {
+    showResult(result, (hold) => layOut(result, hold(item!.report(answers[BUDGET_KEY] ?? ""))));
+    result.classList.remove("busy");
+    shownKey = all;
+    markStale();
+  };
+
+  const calculate = (): void => {
+    takeWaiting(); // a typed answer whose box this press took focus from
+    const { item: key, all } = keys();
+    clearTimeout(pending);
+    if (item && key === itemKey) {
+      report(all); // the same case: only the budget's answer is read again
+      return;
+    }
+    // A large case takes a moment: say so first, then solve once the page has shown it.
+    result.classList.remove("stale");
+    result.querySelector(".stale-note")?.remove();
+    result.classList.add("busy");
+    if (!result.querySelector(".busy-note")) result.prepend(el("p", "busy-note", [starforce_busy()]));
+    pending = window.setTimeout(() => {
+      item?.free();
+      item = undefined; // a failed solve must not leave the freed one in use
+      showResult(result, () => {
+        item = new StarforceItem(key);
+        itemKey = key;
+      });
+      if (item) report(all);
+      else {
+        result.classList.remove("busy");
+        shownKey = all;
+      }
+    }, 30);
+  };
+
+  button.addEventListener("click", calculate);
+  // Enter in a box calculates too, once the box's change has been taken
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) setTimeout(calculate);
+  });
 
   const draw = (): void =>
     keepFocus(host, () => {
-      const asked = ask(form, () => starforce_fields(allAnswerLines(answers)), answers, draw);
-      const key = answerLines(
-        asked.filter((field) => field.key !== BUDGET_KEY),
-        answers,
-      );
-      if (item && key === itemKey) {
-        // back to the case already solved: a solve still waiting is for answers since undone
-        clearTimeout(pending);
-        result.querySelector(".busy-note")?.remove();
-        report();
-        return;
-      }
-      // A large case takes a moment: say so first, then solve once the page has shown it.
-      later(() => {
-        item?.free();
-        item = undefined; // a failed solve must not leave the freed one in use
-        showResult(result, () => {
-          item = new StarforceItem(key);
-          itemKey = key;
-        });
-        if (item) report();
-        else result.classList.remove("busy");
-      });
+      asked = ask(form, () => starforce_fields(allAnswerLines(answers)), answers, draw);
+      markStale();
     });
 
   draw();

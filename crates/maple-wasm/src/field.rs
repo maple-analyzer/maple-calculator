@@ -64,6 +64,8 @@ pub struct Field {
     pub spaced: bool,
     pub hint: Option<String>,
     pub written: Option<String>,
+    /// A typed amount grouped in threes while it is typed (`grouped_typing`).
+    pub grouped: bool,
 }
 
 impl Field {
@@ -82,6 +84,7 @@ impl Field {
             spaced: false,
             hint: None,
             written: None,
+            grouped: false,
         }
     }
 
@@ -138,6 +141,11 @@ impl Field {
     /// The same typed question, its answer to be shown as `text` (None leaves it as typed).
     pub fn written_as(self, text: Option<String>) -> Self {
         Self { written: text, ..self }
+    }
+
+    /// The same typed question, grouped in threes while it is typed.
+    pub fn grouped(self) -> Self {
+        Self { grouped: true, ..self }
     }
 
     /// The same question with `value` as its default.

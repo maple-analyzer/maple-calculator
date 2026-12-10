@@ -1,7 +1,7 @@
 // What every calculator page is built from: elements, the form, and the result pieces.
 // The words and numbers come from wasm; this file only lays them out.
 
-import type { Field, Pair, TextTable } from "./wasm/maple_wasm.js";
+import { type Field, type Pair, type TextTable, grouped_typing } from "./wasm/maple_wasm.js";
 
 type Child = Node | string;
 type Attributes = Record<string, string>;
@@ -167,6 +167,8 @@ export type Question = {
   hint?: string;
   /** A typed answer as the calculator writes it; the answer is replaced by it. */
   written?: string;
+  /** A typed amount grouped in threes while it is typed. */
+  grouped: boolean;
 };
 
 /** One of `choices` is the answer. */
@@ -184,9 +186,9 @@ export function questions(fields: Field[]): Question[] {
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced, hint, written } = field;
+    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced, hint, written, grouped } = field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced, hint, written };
+    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced, hint, written, grouped };
   });
 }
 
@@ -264,8 +266,8 @@ export function ask(form: HTMLElement, fields: () => Field[], answers: Answers, 
 let pressing = false;
 const waiting: (() => void)[] = [];
 /** Take the typed answers that waited. Every answer does this first, so the one a click gives
- * comes after what was typed before it. */
-const takeWaiting = () => waiting.splice(0).forEach((act) => act());
+ * comes after what was typed before it; so does a page's own button that reads the answers. */
+export const takeWaiting = () => waiting.splice(0).forEach((act) => act());
 const released = () => {
   pressing = false;
   if (waiting.length) setTimeout(takeWaiting); // after the click that follows
@@ -275,6 +277,46 @@ window.addEventListener("pointerup", released, true);
 window.addEventListener("pointercancel", released, true);
 
 const afterPress = (act: () => void) => (pressing ? waiting.push(act) : act());
+
+/** Group a typed amount in threes as it is typed, the cursor staying after the same digit.
+ * Deleting a separator deletes the digit next to it instead, as the separator would only
+ * come back. */
+function groupWhileTyping(input: HTMLInputElement): void {
+  const digitsIn = (text: string) => text.replace(/\D/g, "").length;
+  const put = (text: string, digitsBefore: number) => {
+    const grouped = grouped_typing(text);
+    if (grouped === undefined) return false;
+    input.value = grouped;
+    let at = 0;
+    for (let seen = 0; at < grouped.length && seen < digitsBefore; at++) if (/\d/.test(grouped[at])) seen++;
+    input.setSelectionRange(at, at);
+    return true;
+  };
+  input.addEventListener("beforeinput", (event) => {
+    const { value, selectionStart: at, selectionEnd: end } = input;
+    if (at === null || at !== end) return;
+    const back = event.inputType === "deleteContentBackward";
+    const forward = event.inputType === "deleteContentForward";
+    if (back && value[at - 1] === "," && at >= 2) {
+      // "1,|234" -> "|234": the digit before the separator goes
+      if (put(value.slice(0, at - 2) + value.slice(at - 1), digitsIn(value.slice(0, at)) - 1)) {
+        event.preventDefault();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    } else if (forward && value[at] === ",") {
+      // "1|,234" -> "1|,34" -> "1|34"
+      if (put(value.slice(0, at + 1) + value.slice(at + 2), digitsIn(value.slice(0, at)))) {
+        event.preventDefault();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  });
+  input.addEventListener("input", () => {
+    const { value, selectionStart: at } = input;
+    if (at === null || grouped_typing(value) === value) return;
+    put(value, digitsIn(value.slice(0, at)));
+  });
+}
 
 /** One question on the page: its row, its controls, and how to show another answer in it.
  * `show` is also given the question as it is now, for what may change while the row is kept
@@ -305,7 +347,7 @@ function row(field: Question, set: (value: string) => void): Row {
     const input = el("input", "", [], {
       id,
       type: "text",
-      inputmode: count ? "numeric" : "decimal",
+      inputmode: count || field.grouped ? "numeric" : "decimal",
       autocomplete: "off",
     });
     input.addEventListener("change", () => {
@@ -313,6 +355,7 @@ function row(field: Question, set: (value: string) => void): Row {
       afterPress(() => set(typed));
     });
     input.addEventListener("focus", () => input.select());
+    if (field.grouped) groupWhileTyping(input);
     const node = framed("label", count ? el("div", "with-unit", [input, field.unit]) : input);
     const hint = field.hint === undefined ? undefined : el("p", "field-hint", []);
     if (hint) node.append(hint);
@@ -391,6 +434,7 @@ export function drawForm(
       field.narrow,
       field.spaced,
       field.hint !== undefined,
+      field.grouped,
     ]);
     const kept = form.rows.get(field.key);
     const answer = (value: string) => {

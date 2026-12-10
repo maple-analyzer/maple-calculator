@@ -27,7 +27,18 @@ fn round(x: f64, toward: Toward) -> f64 {
 
 /// Whole number with thousands separators, e.g. 216811 -> "216,811".
 pub fn num(value: u64) -> String {
-    let digits = value.to_string();
+    group(&value.to_string())
+}
+
+/// An amount being typed, grouped as it goes: "3500000" -> "3,500,000". Digits are kept as
+/// typed (a leading 0 too), so the cursor can be put back after the same digit. None when
+/// it is empty or holds anything but digits and separators: it is left as typed.
+pub fn typing(text: &str) -> Option<String> {
+    let digits = text.replace(',', "");
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then(|| group(&digits))
+}
+
+fn group(digits: &str) -> String {
     let mut grouped = String::new();
     for (i, ch) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
@@ -160,6 +171,11 @@ mod tests {
         assert_eq!(parse_meso("3.5"), None);
         assert_eq!(parse_meso("abc"), None);
         assert_eq!(parse_meso("99999999999999999999"), None);
+        assert_eq!(typing("3500000").as_deref(), Some("3,500,000"));
+        assert_eq!(typing("3,5000,00").as_deref(), Some("3,500,000"));
+        assert_eq!(typing("0012").as_deref(), Some("0,012"));
+        assert_eq!(typing("12a"), None);
+        assert_eq!(typing(""), None);
         assert_eq!(full_meso(30_017_903_212), "300억 1790만 3212메소");
         assert_eq!(full_meso(300_000_000), "3억 메소");
         assert_eq!(full_meso(0), "0메소");

@@ -673,14 +673,40 @@ td.off {
   opacity: 0.4;
 }
 
-/* While a case is solved the old result stays, faded, under a note. */
-.result.busy > :not(.busy-note) {
+/* The button under the form: the result is worked out only when it is pressed. */
+.calculate {
+  width: 100%;
+  margin-top: 20px;
+  padding: 10px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--crust);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.calculate:hover {
+  filter: brightness(1.1);
+}
+
+.result .waiting {
+  margin: 0;
+  color: var(--subtext0);
+}
+
+/* While a case is solved, or once its answers have changed, the old result stays, faded,
+   under a note. */
+.result.busy > :not(.busy-note),
+.result.stale > :not(.stale-note) {
   opacity: 0.45;
 }
 
 /* Over the result's top right corner (`.result` is its containing block), taking no room,
    so nothing moves while it shows. */
-.busy-note {
+.busy-note,
+.stale-note {
   position: absolute;
   top: 12px;
   right: 16px;

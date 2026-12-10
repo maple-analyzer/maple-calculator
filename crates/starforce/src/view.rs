@@ -120,9 +120,16 @@ pub fn amount_hint(text: &str) -> String {
     parse_meso(text).map_or_else(|| NOT_A_NUMBER.to_string(), full_meso)
 }
 
+/// The button under the form: the result is worked out only when it is pressed.
+pub const CALCULATE: &str = "계산하기";
+
 // The result.
 /// Shown while a case is being solved.
 pub const BUSY: &str = "계산 중이에요…";
+/// Shown before the first calculation.
+pub const WAITING: &str = "값을 고르고 계산하기를 눌러 주세요.";
+/// Shown over a result whose answers have changed since.
+pub const STALE: &str = "값이 바뀌었어요. 계산하기를 누르면 다시 계산해요.";
 pub const SUMMARY_TITLE: &str = "기대값";
 pub const SUCCESS_TITLE: &str = "예산 안에 성공할 확률";
 pub const NO_BUDGET: &str = "예산을 넣으면 보여줘요";

@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use starforce::data::Tables;
-use starforce::format::{num, parse_meso};
+use starforce::format::{self, num, parse_meso};
 use starforce::game::{self, BuildError, Case, Mvp};
 use starforce::report::{Range, Solved};
 use starforce::view;
@@ -54,6 +54,26 @@ pub fn starforce_busy() -> String {
     view::BUSY.into()
 }
 
+/// The words around the result: the button, before the first calculation, and over a result
+/// whose answers have changed.
+#[wasm_bindgen(getter_with_clone)]
+pub struct StarforceWords {
+    pub calculate: String,
+    pub waiting: String,
+    pub stale: String,
+}
+
+#[wasm_bindgen]
+pub fn starforce_words() -> StarforceWords {
+    StarforceWords { calculate: view::CALCULATE.into(), waiting: view::WAITING.into(), stale: view::STALE.into() }
+}
+
+/// An amount being typed, grouped in threes; None leaves it as typed.
+#[wasm_bindgen]
+pub fn grouped_typing(text: &str) -> Option<String> {
+    format::typing(text)
+}
+
 /// The questions in order, given the answers so far as `key=value` lines.
 #[wasm_bindgen]
 pub fn starforce_fields(answers: &str) -> Vec<Field> {
@@ -84,9 +104,14 @@ pub fn starforce_fields(answers: &str) -> Vec<Field> {
         star_list("target", view::TARGET, 1..tables.highest_star() + 1, &|s| s > start && s <= top)
             .starting_at(view::TARGET_DEFAULT.clamp((start + 1).min(top), top).to_string())
             .half(),
-        Field::decimal("spare", view::SPARE, String::new()).half().hinted(hint("spare")).written_as(written("spare")),
+        Field::decimal("spare", view::SPARE, String::new())
+            .half()
+            .grouped()
+            .hinted(hint("spare"))
+            .written_as(written("spare")),
         Field::decimal("budget", view::BUDGET, String::new())
             .half()
+            .grouped()
             .hinted(hint("budget"))
             .written_as(written("budget")),
         Field::pick("destroyed", view::DESTROYED, flags(&view::FLAG_CHOICES)).asked_when(destroyed_asked),
