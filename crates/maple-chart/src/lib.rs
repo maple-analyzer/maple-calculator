@@ -1,10 +1,16 @@
 //! SVG figures for the calculators, written as text: the plot area and its data frame, round
-//! ticks, the grid and axes, labels, lines, dots, curves and a legend. A calculator's own
+//! ticks, the grid and axes, a heading, labels, lines, dots, curves and a legend. A calculator's own
 //! `chart` module decides what is drawn and with which words; this crate only places it.
 //!
 //! Colours are CSS colour strings, so a figure shown only inside the page can take the page's
 //! own variables (`css("blue")` is `var(--blue)`, from `theme/mocha.css`) and one saved to a
 //! file can take hex values. Floats are fine here: nothing is compared, only drawn.
+//!
+//! There is no font to measure text with (a saved file is drawn with the reader's fonts), so
+//! nothing is laid out by a text's width: the legend has no box, its numbers sit flush in a
+//! column of fixed width, its other texts are anchored at the corner it sits in, and text over
+//! lines gets an outline in the background colour. The one estimate (`text_width`) only
+//! decides whether a long heading is set smaller.
 
 use std::fmt::Write as _;
 
@@ -88,7 +94,13 @@ impl Palette {
     }
 }
 
-/// What the axes say: their titles, and the ticks as (value, label).
+/// Roughly how wide `text` is drawn: Hangul a full square, the rest about half of one.
+fn text_width(text: &str, size: f64) -> f64 {
+    text.chars().map(|ch| if ch.is_ascii() { if ch == ' ' { 0.3 } else { 0.56 } } else { 1.0 }).sum::<f64>() * size
+}
+
+/// What the axes say: their titles, and the ticks as (value, label); a tick with an empty
+/// label gets its grid line only.
 pub struct Axes<'a> {
     pub x_title: &'a str,
     pub y_title: &'a str,
@@ -96,10 +108,18 @@ pub struct Axes<'a> {
     pub y_ticks: Vec<(f64, String)>,
 }
 
-/// One entry of a legend: a sample of its line's colour, then its text.
+/// One entry of a legend: a sample of its line's colour, an optional number, then its text.
 pub struct Entry {
     pub colour: String,
+    pub number: Option<String>,
     pub text: String,
+}
+
+/// The corner of the plot area a legend sits in: where the lines of its figure are not.
+#[derive(Debug, Clone, Copy)]
+pub enum Corner {
+    TopLeft,
+    BottomRight,
 }
 
 /// A figure being written.
@@ -137,12 +157,16 @@ impl Svg {
         for (at, label) in &axes.x_ticks {
             let x = frame.px(*at);
             svg.line((x, p.top), (x, p.bottom), &grid, "none", 1.0);
-            svg.label(label, (x, p.bottom + 18.0), "middle", &ticks, false);
+            if !label.is_empty() {
+                svg.label(label, (x, p.bottom + 18.0), "middle", &ticks, false);
+            }
         }
         for (at, label) in &axes.y_ticks {
             let y = frame.py(*at);
             svg.line((p.left, y), (p.right, y), &grid, "none", 1.0);
-            svg.label(label, (p.left - 8.0, y + 4.5), "end", &ticks, false);
+            if !label.is_empty() {
+                svg.label(label, (p.left - 8.0, y + 4.5), "end", &ticks, false);
+            }
         }
         let axis = svg.palette.axis.clone();
         svg.line((p.left, p.top), (p.left, p.bottom), &axis, "none", 1.0);
@@ -156,6 +180,20 @@ impl Svg {
             escape(axes.y_title)
         );
         svg
+    }
+
+    /// A line of text centred above the plot area, 16 units over its top (leave room for it
+    /// with `Plot::top`), set smaller when it is too long to fit the drawing's width.
+    pub fn heading(&mut self, text: &str, fill: &str) {
+        let Plot { width, top, .. } = self.frame.plot;
+        let size = FONT_SIZE.min(FONT_SIZE * (width - 32.0) / text_width(text, FONT_SIZE));
+        let _ = writeln!(
+            self.text,
+            r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="{size:.1}" style="fill:{fill}">{}</text>"#,
+            width / 2.0,
+            top - 16.0,
+            escape(text)
+        );
     }
 
     /// `halo` outlines the text in the background colour, so it reads over lines under it.
@@ -199,19 +237,36 @@ impl Svg {
         );
     }
 
-    /// A legend in the plot area's bottom right corner, where rising curves are not: per
-    /// entry a colour sample, then its text, flush right against the sample.
-    pub fn legend(&mut self, entries: &[Entry], fill: &str) {
+    /// A legend in `corner`: an optional title, then per entry a colour sample, its number and
+    /// its text. The numbers share a column of fixed width and are set flush against its far
+    /// side, so they line up; every other text is anchored at the corner's side.
+    pub fn legend(&mut self, corner: Corner, title: Option<&str>, entries: &[Entry], fill: &str) {
         const ROW: f64 = 20.0;
         const SAMPLE: f64 = 26.0;
         const GAP: f64 = 8.0;
+        /// Wide enough for a number of five digits ("10,000").
+        const NUMBERS: f64 = 46.0;
         let p = self.frame.plot;
-        let edge = p.right - 14.0;
-        let mut baseline = p.bottom - 14.0 - (entries.len() as f64 - 1.0) * ROW;
+        let rows = entries.len() + usize::from(title.is_some());
+        // `edge` is the side the legend lines up on, `toward` the direction it grows in from there
+        let (edge, toward, outer, inner, first) = match corner {
+            Corner::TopLeft => (p.left + 14.0, 1.0, "start", "end", p.top + 22.0),
+            Corner::BottomRight => (p.right - 14.0, -1.0, "end", "start", p.bottom - 14.0 - (rows as f64 - 1.0) * ROW),
+        };
+        let numbers = if entries.iter().any(|entry| entry.number.is_some()) { NUMBERS + GAP } else { 0.0 };
+        let mut baseline = first;
+        if let Some(title) = title {
+            self.label(title, (edge, baseline), outer, fill, true);
+            baseline += ROW;
+        }
         for entry in entries {
             let middle = baseline - 4.5;
-            self.line((edge - SAMPLE, middle), (edge, middle), &entry.colour, "none", 2.0);
-            self.label(&entry.text, (edge - SAMPLE - GAP, baseline), "end", fill, true);
+            self.line((edge, middle), (edge + toward * SAMPLE, middle), &entry.colour, "none", 2.0);
+            let after_sample = edge + toward * (SAMPLE + GAP);
+            if let Some(number) = &entry.number {
+                self.label(number, (after_sample + toward * NUMBERS, baseline), inner, fill, true);
+            }
+            self.label(&entry.text, (after_sample + toward * numbers, baseline), outer, fill, true);
             baseline += ROW;
         }
     }

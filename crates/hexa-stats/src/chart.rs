@@ -2,7 +2,7 @@
 //! as SVG text for the page with `maple_chart`. Colours are the page's own variables; every
 //! word comes from `view`, every number's text from `format`.
 
-use maple_chart::{Axes, Entry, Frame, Palette, Plot, Svg, css, round_ticks};
+use maple_chart::{Axes, Corner, Entry, Frame, Palette, Plot, Svg, css, round_ticks};
 
 use crate::chance::Within;
 use crate::format::{fragment_tick, whole_percent};
@@ -54,9 +54,13 @@ pub fn chance_chart(solved: &Solved, within: &[Within; 3], held: Option<i64>) ->
         // the mean as a dot on the curve; its number is in the legend, as the dots sit close together
         let mean = solved.outcome(kind).fragments;
         svg.dot((frame.px(mean), frame.py(w.chance(mean))), &colour);
-        entries.push(Entry { colour, text: format!("{} · {}", view::kind_name(kind), view::mean_mark(mean)) });
+        entries.push(Entry {
+            colour,
+            number: None,
+            text: format!("{} · {}", view::kind_name(kind), view::mean_mark(mean)),
+        });
     }
-    svg.legend(&entries, &css("text"));
+    svg.legend(Corner::BottomRight, None, &entries, &css("text"));
 
     // the fragments held; past the axis, at its right edge with the chances they give there
     if let Some(held) = held.map(|h| h as f64) {

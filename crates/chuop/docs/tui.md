@@ -66,12 +66,13 @@ uses times the price, in 조 / 억 with one decimal, whole 만 below 1억.
 
 ## Figures
 
-Two figures, drawn from the report as SVG text by `src/chart.rs` (`chart::charts`), with no
-dependency and no file access. The website shows the text as it is, under the tables; the
+Two figures, drawn from the report as SVG text by `src/chart.rs` (`chart::charts`) on the
+shared `crates/maple-chart`, with no file access. The website shows the text as it is, under the tables; the
 TUI saves it. Both therefore show the same figure. They replace the matplotlib figures of
 `plot/` (removed 2026-12-08); `tests/reference.rs` holds numbers recorded from those.
 
-- Words come from `view`, number text from `format`; `chart.rs` places and colours them.
+- Words come from `view`, number text from `format`; `chart.rs` decides what is drawn and its
+  colours, and `maple_chart` places it.
 - Colours come only from the `mocha` module in `chart.rs`, which takes them from
   `theme/mocha.css` through `crates/maple-theme`, like the rest of the project. Each source
   has a fixed colour (`SOURCE_COLOURS`, user decision 2026-12-08): 타오르는 = red, 검은 = blue,
