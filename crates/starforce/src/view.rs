@@ -4,7 +4,7 @@
 //! Numbers of the game in a label (a discount, a star) are read from `data/*.csv`.
 
 use crate::data::Tables;
-use crate::format::{Toward, chance, count, full_meso, meso, parse_eok, percent};
+use crate::format::{self, Toward, chance, count, full_meso, meso, parse_meso, percent};
 use crate::game::{Case, Mvp};
 use crate::ratio::Ratio;
 use crate::report::{Choice, Range, Shape, Solved};
@@ -14,16 +14,12 @@ pub const LEVEL: &str = "아이템 레벨";
 pub const START: &str = "현재 스타포스";
 pub const TARGET: &str = "목표 스타포스";
 pub const DESTROYED: &str = "지금 파괴된 상태";
-pub const SPARE: &str = "노작 가격 (억 메소)";
-/// Under the spare price while it is empty.
-pub const SPARE_EMPTY: &str = "비우면 0으로 계산해요";
+pub const SPARE: &str = "노작 가격 (메소)";
 /// The item the page opens with.
 pub const LEVEL_DEFAULT: u32 = 200;
 pub const START_DEFAULT: usize = 12;
 pub const TARGET_DEFAULT: usize = 22;
-pub const BUDGET: &str = "예산 (억 메소)";
-/// Under the budget while it is empty.
-pub const BUDGET_EMPTY: &str = "비우면 확률을 생략해요";
+pub const BUDGET: &str = "예산 (메소)";
 pub const EVENTS: &str = "이벤트";
 pub const DISCOUNTS: &str = "할인";
 pub const MVP: &str = "MVP 등급";
@@ -37,8 +33,9 @@ pub const PROTECT_CHOICES: [(&str, &str); 3] = [("자동", "auto"), ("항상", "
 pub const RECOVER_CHOICES: [(&str, &str); 3] = [("자동", "auto"), ("항상", "on"), ("안 함", "off")];
 pub const CHOICES_NOTE: &str = "자동은 기대 비용이 가장 적은 쪽을 골라요.";
 
-fn whole_percent(r: Ratio) -> String {
-    format!("{}%", (r.to_f64() * 100.0).round())
+/// A rule's share as a label writes it: "30%".
+fn share(r: Ratio) -> String {
+    format::whole_percent(r.to_f64())
 }
 
 pub fn level_choices(tables: &Tables) -> Vec<(String, u32)> {
@@ -58,24 +55,24 @@ pub fn event_labels(tables: &Tables) -> Vec<(&'static str, String)> {
     let sure: Vec<String> =
         tables.attempts.iter().enumerate().filter(|(_, row)| row.sure_event).map(|(s, _)| s.to_string()).collect();
     vec![
-        ("discount", format!("강화 비용 {} 할인", whole_percent(tables.rule("discount_event")))),
+        ("discount", format!("강화 비용 {} 할인", share(tables.rule("discount_event")))),
         (
             "sunday",
             format!(
                 "{}성 이하 파괴 {} 감소",
                 tables.rule_star("sunday_max_star"),
-                whole_percent(Ratio::ONE - tables.rule("sunday_destroy_factor"))
+                share(Ratio::ONE - tables.rule("sunday_destroy_factor"))
             ),
         ),
         ("plus_one", format!("{}성 이하 1+1", tables.rule_star("plus_one_max_star"))),
         ("sure_success", format!("{}성 100% 성공", sure.join("·"))),
-        ("recovery_discount", format!("복구 비용 {} 할인", whole_percent(tables.rule("recovery_discount_event")))),
+        ("recovery_discount", format!("복구 비용 {} 할인", share(tables.rule("recovery_discount_event")))),
     ]
 }
 
 /// The MVP grades: (label, grade).
 pub fn mvp_choices(tables: &Tables) -> Vec<(String, Mvp)> {
-    let grade = |name: &str, key: &str| format!("{name} ({})", whole_percent(tables.rule(key)));
+    let grade = |name: &str, key: &str| format!("{name} ({})", share(tables.rule(key)));
     vec![
         ("없음".to_string(), Mvp::None),
         (grade("실버", "mvp_silver"), Mvp::Silver),
@@ -85,7 +82,7 @@ pub fn mvp_choices(tables: &Tables) -> Vec<(String, Mvp)> {
 }
 
 pub fn pc_room_label(tables: &Tables) -> String {
-    format!("{PC_ROOM} ({})", whole_percent(tables.rule("pc_room")))
+    format!("{PC_ROOM} ({})", share(tables.rule("pc_room")))
 }
 
 pub fn discounts_note(tables: &Tables) -> String {
@@ -111,14 +108,14 @@ pub fn bad_amount(what: &str, text: &str) -> String {
 
 const NOT_A_NUMBER: &str = "숫자가 아니에요";
 
-/// Under an amount typed in 억: the meso it means, written out ("300억 1790만 3212메소"),
-/// or `empty` while nothing is typed.
-pub fn amount_hint(text: &str, empty: &str) -> String {
+/// Under an amount of meso typed in: the amount written out ("300억 1790만 3212메소"); empty
+/// while nothing is typed.
+pub fn amount_hint(text: &str) -> String {
     let text = text.trim();
     if text.is_empty() {
-        return empty.to_string();
+        return String::new();
     }
-    parse_eok(text).map_or_else(|| NOT_A_NUMBER.to_string(), full_meso)
+    parse_meso(text).map_or_else(|| NOT_A_NUMBER.to_string(), full_meso)
 }
 
 // The result.

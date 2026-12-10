@@ -37,13 +37,16 @@ impl Choice {
 /// - "list": a pick that is always a drop-down, whatever its choices.
 /// - "count": a whole number typed in, from 0 to `max`, starting at `initial`, followed by `unit`.
 /// - "decimal": a decimal typed in, starting at `initial`; the calculator checks it.
-/// - "heading": not a question: `label` is written above the questions that follow.
+/// - "heading": not a question: `label` is written above the questions that follow; a
+///   `spaced` one is set apart from those above by a rule, as a new section.
 /// - "note": not a question: `label` is a remark written between the questions.
 ///
 /// `disabled` questions are shown, so the form keeps its shape, but cannot be answered and
 /// their answers are not sent. `half` questions sit two to a row. A `narrow` question sits at
 /// the end of the row of the question before it, which takes the rest. `spaced` questions
-/// begin a group: they stand apart from the question above.
+/// begin a group: they stand apart from the question above. A question with a `hint` has a
+/// line under its control for it, kept even while the hint is empty, so the form keeps its
+/// shape as the hint comes and goes.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Field {
@@ -58,6 +61,7 @@ pub struct Field {
     pub half: bool,
     pub narrow: bool,
     pub spaced: bool,
+    pub hint: Option<String>,
 }
 
 impl Field {
@@ -74,6 +78,7 @@ impl Field {
             half: false,
             narrow: false,
             spaced: false,
+            hint: None,
         }
     }
 
@@ -122,6 +127,11 @@ impl Field {
         Self { spaced, ..self }
     }
 
+    /// The same question with `text` on a line under it.
+    pub fn hinted(self, text: String) -> Self {
+        Self { hint: Some(text), ..self }
+    }
+
     /// The same question with `value` as its default.
     pub fn starting_at(self, value: String) -> Self {
         Self { initial: value, ..self }
@@ -137,8 +147,9 @@ pub struct Pair {
     pub dim: bool,
 }
 
-/// One cell of a `TextTable`. `role` names how it is read: "label", "number", "emphasis" or
-/// "note".
+/// One cell of a `TextTable`. `role` names how it is read: "label", "number", "emphasis",
+/// "note", "star" (a star count, in the game's star colour) or "off" (a choice not taken,
+/// drawn like a control that is switched off).
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct TextCell {

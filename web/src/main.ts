@@ -4,6 +4,7 @@ import { type Answers, el } from "./ui.ts";
 import { abilityPage } from "./pages/ability.ts";
 import { chuopPage } from "./pages/chuop.ts";
 import { jhPage } from "./pages/jh.ts";
+import { starforcePage } from "./pages/starforce.ts";
 
 /** A calculator: its tab and the function that fills the page. `mount` is given the page's
  * answers, which are kept while the site is open, so a page comes back as it was left. It may
@@ -14,6 +15,7 @@ const pages: Page[] = [
   { path: "jh", title: "주문의 흔적", mount: jhPage },
   { path: "chuop", title: "추가옵션", mount: chuopPage },
   { path: "ability", title: "어빌리티", mount: abilityPage },
+  { path: "starforce", title: "스타포스", mount: starforcePage },
 ];
 
 const app = document.querySelector<HTMLDivElement>("#app")!;

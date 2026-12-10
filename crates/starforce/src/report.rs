@@ -32,10 +32,11 @@ impl Range {
         Range { estimate: x, lo: x, hi: x }
     }
 
-    /// `estimate` clamped into `[lo, hi]`: the estimate is read from a curve, the range from
-    /// several, so it may fall a hair outside.
+    /// `estimate` kept inside `[lo, hi]`: the estimate is read from a curve, the range from
+    /// several, so it may fall a hair outside. Bounds from different curves may also cross by
+    /// a rounding error, which `f64::clamp` would panic on.
     fn new(estimate: f64, lo: f64, hi: f64) -> Range {
-        Range { estimate: estimate.clamp(lo, hi), lo, hi }
+        Range { estimate: estimate.min(hi).max(lo), lo, hi: hi.max(lo) }
     }
 }
 
@@ -133,7 +134,8 @@ impl Solved {
 
     /// Points to draw the success curve through, up to `right` meso: (budget, estimate), read
     /// from the longest curve drawn so far, without refinement, and kept inside its range, as
-    /// `success` keeps it. The figure never draws a longer curve of its own.
+    /// `success` keeps it. The figure never draws a longer curve of its own, so the points stop
+    /// where that curve ends: past it the curve would only repeat its last value.
     pub fn curve_points(&self, right: f64, samples: usize) -> Vec<(f64, f64)> {
         let xs = (0..=samples).map(|k| right * k as f64 / samples as f64);
         match &self.shape {
@@ -146,11 +148,13 @@ impl Solved {
             }
             Shape::Spread { first, rad, longer } => {
                 let curve = longer.borrow().clone().unwrap_or_else(|| Rc::clone(first));
-                xs.map(|x| {
-                    let (lo, hi) = coupled_range(&curve, rad, x);
-                    (x, estimate(&curve, x.round() as i64).clamp(lo, hi))
-                })
-                .collect()
+                let end = (curve.offset + curve.start.len() as i64 * curve.unit) as f64;
+                xs.take_while(|&x| x <= end)
+                    .map(|x| {
+                        let (lo, hi) = coupled_range(&curve, rad, x);
+                        (x, estimate(&curve, x.round() as i64).clamp(lo, hi))
+                    })
+                    .collect()
             }
         }
     }

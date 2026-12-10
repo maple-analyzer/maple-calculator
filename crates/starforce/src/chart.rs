@@ -103,6 +103,8 @@ fn ticks(high: f64) -> Vec<(f64, String)> {
 /// budget the quantile table gives for the last chance, where the axis ends unless the
 /// entered budget is farther.
 pub fn success_chart(solved: &Solved, ninety_nine: f64, budget: Option<(i64, Range)>) -> String {
+    // an infinite 99% budget (no budget guaranteed) cannot end an axis
+    let ninety_nine = if ninety_nine.is_finite() { ninety_nine } else { 0.0 };
     let farthest = budget.map_or(0.0, |(b, _)| b as f64).max(ninety_nine).max(solved.summary.cost);
     let frame = Frame { right: farthest * (1.0 + MARGIN) };
     let mut svg = format!(

@@ -163,6 +163,8 @@ export type Question = {
   narrow: boolean;
   /** Begins a group: stands apart from the question above. */
   spaced: boolean;
+  /** A line under the control; its room is kept while it is empty. Absent for no line. */
+  hint?: string;
 };
 
 /** One of `choices` is the answer. */
@@ -180,9 +182,9 @@ export function questions(fields: Field[]): Question[] {
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced } = field;
+    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced, hint } = field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced };
+    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced, hint };
   });
 }
 
@@ -286,7 +288,7 @@ const forms = new WeakMap<HTMLElement, Form>();
 
 function row(field: Question, set: (value: string) => void): Row {
   if (!isQuestion(field)) {
-    const node = field.kind === "note" ? note(field.label) : el("h2", "", [field.label]);
+    const node = field.kind === "note" ? note(field.label) : el("h2", field.spaced ? "spaced" : "", [field.label]);
     return { node, controls: [], show: () => {} };
   }
 
@@ -309,11 +311,15 @@ function row(field: Question, set: (value: string) => void): Row {
       afterPress(() => set(typed));
     });
     input.addEventListener("focus", () => input.select());
+    const node = framed("label", count ? el("div", "with-unit", [input, field.unit]) : input);
+    const hint = field.hint === undefined ? undefined : el("p", "field-hint", []);
+    if (hint) node.append(hint);
     return {
-      node: framed("label", count ? el("div", "with-unit", [input, field.unit]) : input),
+      node,
       controls: [input],
-      show: (value) => {
+      show: (value, now) => {
         if (input.value !== value) input.value = value; // setting it would drop the selection
+        if (hint) hint.textContent = now.hint || "\u00a0";
       },
     };
   }
@@ -374,7 +380,16 @@ export function drawForm(
   for (const field of fields) {
     // What a row is built from, apart from the answer; a row is kept while this stays the same.
     const choices = field.choices.map((choice) => [choice.label, choice.value]);
-    const shape = JSON.stringify([field.kind, field.label, field.unit, choices, field.half, field.narrow, field.spaced]);
+    const shape = JSON.stringify([
+      field.kind,
+      field.label,
+      field.unit,
+      choices,
+      field.half,
+      field.narrow,
+      field.spaced,
+      field.hint !== undefined,
+    ]);
     const kept = form.rows.get(field.key);
     const answer = (value: string) => {
       takeWaiting();

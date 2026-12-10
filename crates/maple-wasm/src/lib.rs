@@ -14,6 +14,7 @@ pub mod ability_page;
 pub mod chuop_page;
 pub mod field;
 pub mod jh_page;
+pub mod starforce_page;
 
 use std::fmt::Write as _;
 

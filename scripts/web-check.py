@@ -27,10 +27,12 @@ OUT = ROOT / "target" / "web-check"
 SITE_PORT = 41573  # web/vite.config.ts
 SITE = f"http://127.0.0.1:{SITE_PORT}/maple-calculator/"
 MARIONETTE_PORT = 41828  # set in the profile below; Firefox binds it to loopback only
-PAGES = ["jh", "chuop", "ability"]  # web/src/main.ts
+PAGES = ["jh", "chuop", "ability", "starforce"]  # web/src/main.ts
 WIDTHS = {"wide": 1280, "narrow": 420}
 TEXT_WIDTH = "wide"  # the width the page text is read at
 READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"
+# A page that solves after drawing (starforce) marks its result busy until the answer is in.
+SETTLED = "return document.querySelector('.result.busy') === null"
 # The web font comes from a CDN after the page has drawn; a screenshot taken before it arrives
 # shows the fallback font. Its style sheet is switched on when it arrives (web/index.html), and
 # reading a size then lays the page out, which is what starts the font's download. Without a
@@ -130,6 +132,12 @@ def look(client: Marionette, pages: list[str], action: str | None) -> None:
                 sys.exit(f"{page}: the page did not draw")
             if action:
                 client.script(action)
+            for _ in range(300):
+                if client.script(SETTLED):
+                    break
+                time.sleep(0.1)
+            else:
+                sys.exit(f"{page}: the result was still being solved after 30 s")
             client.script(FONTS_READY)
             if name == TEXT_WIDTH:
                 text = client.script("return document.body.innerText")

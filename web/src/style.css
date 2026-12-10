@@ -177,6 +177,14 @@ main {
   cursor: not-allowed;
 }
 
+/* What a typed amount means, under it; the line keeps its room while it is empty. */
+.field-hint {
+  margin: 0;
+  color: var(--note);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .field > .field-label {
   color: var(--label);
   font-size: 0.9rem;
@@ -254,7 +262,8 @@ a:focus-visible {
 /* A question that begins a group stands apart from the one above, and so does the `narrow`
    question on its row. */
 .field.spaced,
-.field.spaced + .field.narrow {
+.field.spaced + .field.narrow,
+.form > h2.spaced {
   margin-top: 8px;
   padding-top: 14px;
   border-top: 1px solid var(--surface0);
@@ -600,4 +609,88 @@ tr.emphasis > td {
   width: 100%;
   min-width: 560px;
   height: auto;
+}
+
+/* --- 스타포스 ---------------------------------------------------------------------------- */
+
+/* Two panels side by side, the same width whatever they hold. */
+.pair-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.chance-value {
+  color: var(--emphasis);
+  font-size: 1.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.chance-detail {
+  margin-top: 4px;
+  color: var(--value);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chance sits in the middle of its panel, as tall as the expectations beside it. */
+.chance-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.chance-panel > .chance {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.chance.dim .chance-value {
+  color: var(--note);
+  font-size: 1rem;
+  font-weight: 500;
+  /* the same height as a chance, so the panel does not change size */
+  line-height: 2.7rem;
+}
+
+/* Room for every event, so switching one on does not push the panels below down. */
+.event-lines {
+  min-height: calc(var(--lines) * 1lh);
+}
+
+/* A star count, in the colour of the game's stars. */
+.star {
+  color: var(--yellow);
+  font-weight: 700;
+}
+
+/* A choice the policy does not take, drawn like a control that is switched off. */
+td.off {
+  opacity: 0.4;
+}
+
+/* While a case is solved the old result stays, faded, under a note. */
+.result.busy > :not(.busy-note) {
+  opacity: 0.45;
+}
+
+/* Over the result's top right corner, taking no room, so nothing moves while it shows. */
+.result {
+  position: relative;
+}
+
+.busy-note {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  background: var(--surface0);
+  color: var(--accent);
+  font-weight: 600;
 }

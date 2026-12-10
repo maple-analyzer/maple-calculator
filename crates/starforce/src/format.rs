@@ -44,14 +44,17 @@ fn one_decimal(amount: f64, unit: i64, name: &str, toward: Toward) -> String {
     format!("{}.{}{name}", num(tenths / 10), tenths % 10)
 }
 
-/// Meso in the largest of 조 / 억 with one decimal, or whole 만 below 1억.
+/// Meso in the largest of 조 / 억 with one decimal, or whole 만 below 1억. The unit is chosen
+/// after rounding, so 99,995,000 is "1.0억", not "10,000만".
 pub fn meso(amount: f64, toward: Toward) -> String {
-    if amount >= JO as f64 {
-        one_decimal(amount, JO, "조", toward)
-    } else if amount >= EOK as f64 {
+    let man = round(amount / MAN as f64, toward).max(0.0);
+    if man < (EOK / MAN) as f64 {
+        return format!("{}만", num(man as u64));
+    }
+    if round(amount * 10.0 / EOK as f64, toward) < (10 * JO / EOK) as f64 {
         one_decimal(amount, EOK, "억", toward)
     } else {
-        format!("{}만", num(round(amount / MAN as f64, toward).max(0.0) as u64))
+        one_decimal(amount, JO, "조", toward)
     }
 }
 
@@ -73,7 +76,16 @@ pub fn full_meso(amount: i64) -> String {
 
 /// A count that is an expectation, with one decimal below 100 ("2.4개") and whole above.
 pub fn count(value: f64, unit: &str) -> String {
-    if value < 100.0 { format!("{value:.1}{unit}") } else { format!("{}{unit}", num(value.round() as u64)) }
+    if (value * 10.0).round() < 1000.0 {
+        format!("{value:.1}{unit}")
+    } else {
+        format!("{}{unit}", num(value.round() as u64))
+    }
+}
+
+/// A share as a whole percent, as an event or a discount is named: "30%".
+pub fn whole_percent(share: f64) -> String {
+    format!("{}%", (share * 100.0).round())
 }
 
 /// A chance with one decimal: "87.3%".
@@ -89,12 +101,14 @@ pub fn chance(chance: f64) -> String {
     format!("{}%", text.strip_suffix(".0").unwrap_or(&text))
 }
 
-/// An amount the player types in 억, back in meso: "3.5" -> 350,000,000. None when it is not
-/// a nonnegative number.
-pub fn parse_eok(text: &str) -> Option<i64> {
-    let value: f64 = text.trim().replace(',', "").parse().ok()?;
-    (value.is_finite() && value >= 0.0 && value * (EOK as f64) < i64::MAX as f64)
-        .then(|| (value * EOK as f64).round() as i64)
+/// An amount of meso the player types, separators allowed: "30,017,903,212". None when it is
+/// not a whole nonnegative number.
+pub fn parse_meso(text: &str) -> Option<i64> {
+    let digits = text.trim().replace(',', "");
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 /// A meso tick on a figure's axis: in 억 with as many decimals as the step between ticks
@@ -130,14 +144,22 @@ mod tests {
         assert_eq!(meso(1_231_000_000.0, Toward::Up), "12.4억");
         assert_eq!(meso(96_880_841.0, Toward::Down), "9,688만");
         assert_eq!(meso(2.5 * JO as f64, Toward::Nearest), "2.5조");
+        assert_eq!(meso(99_995_000.0, Toward::Nearest), "1.0억");
+        assert_eq!(meso(99_999_999.0, Toward::Up), "1.0억");
+        assert_eq!(meso(99_999_999.0, Toward::Down), "9,999만");
+        assert_eq!(meso(999_996_000_000.0, Toward::Nearest), "1.0조");
+        assert_eq!(count(99.96, "번"), "100번");
+        assert_eq!(whole_percent(0.3), "30%");
     }
 
     #[test]
     fn typed_amounts() {
-        assert_eq!(parse_eok("3.5"), Some(350_000_000));
-        assert_eq!(parse_eok(" 1,200 "), Some(120_000_000_000));
-        assert_eq!(parse_eok("-1"), None);
-        assert_eq!(parse_eok("abc"), None);
+        assert_eq!(parse_meso("350000000"), Some(350_000_000));
+        assert_eq!(parse_meso(" 30,017,903,212 "), Some(30_017_903_212));
+        assert_eq!(parse_meso("-1"), None);
+        assert_eq!(parse_meso("3.5"), None);
+        assert_eq!(parse_meso("abc"), None);
+        assert_eq!(parse_meso("99999999999999999999"), None);
         assert_eq!(full_meso(30_017_903_212), "300억 1790만 3212메소");
         assert_eq!(full_meso(300_000_000), "3억 메소");
         assert_eq!(full_meso(0), "0메소");
