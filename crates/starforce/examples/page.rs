@@ -51,11 +51,9 @@ fn main() {
             println!("  {} {}: {about} ({exact}), {:.2?}", view::SUCCESS_TITLE, b / EOK, tic.elapsed());
         }
         let top = tables.max_star(case.level).expect("level");
-        let choices = solved.choices(&tables, 15..top);
-        for (cells, dim) in view::choice_rows(&choices, top) {
-            if cells[1] != "-" || cells[2] != "-" {
-                println!("  {} {} {}{}", cells[0], cells[1], cells[2], if dim { " (dim)" } else { "" });
-            }
+        for row in view::choice_rows(&solved.choices(&tables), top) {
+            let [star, protect, recover] = row.cells;
+            println!("  {star} {protect} {recover}{}", if row.dim { " (dim)" } else { "" });
         }
         let tic = Instant::now();
         let ninety_nine = rows.last().map_or(0.0, |(_, r)| r.estimate);

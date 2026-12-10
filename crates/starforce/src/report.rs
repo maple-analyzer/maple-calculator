@@ -65,6 +65,8 @@ pub struct Solved {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Choice {
     pub star: usize,
+    /// The row stands for this star and every one above it.
+    pub and_above: bool,
     pub protect: Option<bool>,
     pub recover: Option<bool>,
 }
@@ -129,39 +131,43 @@ impl Solved {
         Range::new(estimate(&r.curve, budget), r.lo, r.hi)
     }
 
-    /// Points to draw the success curve through, up to `right` meso: (budget, estimate, lo,
-    /// hi), the range read from the longest curve drawn so far, without refinement. Past its
-    /// end the range is only wider, so the figure never draws a longer curve of its own.
-    pub fn curve_points(&self, right: f64, samples: usize) -> Vec<(f64, f64, f64, f64)> {
+    /// Points to draw the success curve through, up to `right` meso: (budget, estimate), read
+    /// from the longest curve drawn so far, without refinement, and kept inside its range, as
+    /// `success` keeps it. The figure never draws a longer curve of its own.
+    pub fn curve_points(&self, right: f64, samples: usize) -> Vec<(f64, f64)> {
         let xs = (0..=samples).map(|k| right * k as f64 / samples as f64);
         match &self.shape {
             Shape::Fixed(cost) => {
                 // the step, drawn as two points at the cost
                 let c = *cost as f64;
-                let mut points: Vec<_> = xs.filter(|&x| x < c).map(|x| (x, 0.0, 0.0, 0.0)).collect();
-                points.push((c, 0.0, 0.0, 0.0));
-                points.push((c, 1.0, 1.0, 1.0));
-                points.push((right.max(c), 1.0, 1.0, 1.0));
+                let mut points: Vec<_> = xs.filter(|&x| x < c).map(|x| (x, 0.0)).collect();
+                points.extend([(c, 0.0), (c, 1.0), (right.max(c), 1.0)]);
                 points
             }
             Shape::Spread { first, rad, longer } => {
                 let curve = longer.borrow().clone().unwrap_or_else(|| Rc::clone(first));
                 xs.map(|x| {
                     let (lo, hi) = coupled_range(&curve, rad, x);
-                    (x, estimate(&curve, x.round() as i64).clamp(lo, hi), lo, hi)
+                    (x, estimate(&curve, x.round() as i64).clamp(lo, hi))
                 })
                 .collect()
             }
         }
     }
 
-    /// The policy's choice at each of `stars`: whether it protects an attempt there (at the
-    /// stars protection is offered at, while the attempt could destroy), and whether it
-    /// recovers an item destroyed there. A choice the player fixed counts too.
-    pub fn choices(&self, tables: &Tables, stars: std::ops::Range<usize>) -> Vec<Choice> {
+    /// The policy's choices the page lists: one row per star from the first protected one to
+    /// `recovery_max_star`, then one row for every star above it. Above it the choice is the
+    /// same at each star (a recovery returns to `recovery_max_star` for the same cost, a
+    /// restart to the same star), so the first one stands for them all.
+    ///
+    /// At each: whether the policy protects an attempt there (at the stars protection is
+    /// offered at, while the attempt could destroy), and whether it recovers an item destroyed
+    /// there. A choice the player fixed counts too.
+    pub fn choices(&self, tables: &Tables) -> Vec<Choice> {
         let m = &self.model;
         let offered = tables.rule_star("protect_min_star")..=tables.rule_star("protect_max_star");
-        stars
+        let last = tables.rule_star("recovery_max_star") + 1;
+        (*offered.start()..=last)
             .map(|star| {
                 let attempted = m.actions.get(star).is_some_and(|options| !options.is_empty());
                 let chosen = attempted.then(|| action_for(m, star, self.policy));
@@ -170,7 +176,7 @@ impl Solved {
                     .map(|a| a.protect);
                 let destroyed = m.exits.get(star).is_some_and(|exits| !exits.is_empty());
                 let recover = destroyed.then(|| exit_for(m, star, self.policy).recover);
-                Choice { star, protect, recover }
+                Choice { star, and_above: star == last, protect, recover }
             })
             .collect()
     }

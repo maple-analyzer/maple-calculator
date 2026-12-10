@@ -4,7 +4,7 @@
 //! Numbers of the game in a label (a discount, a star) are read from `data/*.csv`.
 
 use crate::data::Tables;
-use crate::format::{Toward, chance, count, meso, percent};
+use crate::format::{Toward, chance, count, full_meso, meso, parse_eok, percent};
 use crate::game::{Case, Mvp};
 use crate::ratio::Ratio;
 use crate::report::{Choice, Range, Shape, Solved};
@@ -14,26 +14,27 @@ pub const LEVEL: &str = "아이템 레벨";
 pub const START: &str = "현재 스타포스";
 pub const TARGET: &str = "목표 스타포스";
 pub const DESTROYED: &str = "지금 파괴된 상태";
-pub const SPARE: &str = "노작 1개 가격 (억 메소)";
-/// What a spare item costs when the page opens. A market price, not a game number: the
-/// player is expected to type their own.
-pub const SPARE_DEFAULT: &str = "3";
+pub const SPARE: &str = "노작 가격 (억 메소)";
+/// Under the spare price while it is empty.
+pub const SPARE_EMPTY: &str = "비우면 0으로 계산해요";
 /// The item the page opens with.
 pub const LEVEL_DEFAULT: u32 = 200;
 pub const START_DEFAULT: usize = 12;
 pub const TARGET_DEFAULT: usize = 22;
-pub const BUDGET: &str = "예산 (억 메소, 비우면 생략)";
+pub const BUDGET: &str = "예산 (억 메소)";
+/// Under the budget while it is empty.
+pub const BUDGET_EMPTY: &str = "비우면 확률을 생략해요";
 pub const EVENTS: &str = "이벤트";
 pub const DISCOUNTS: &str = "할인";
 pub const MVP: &str = "MVP 등급";
 pub const PC_ROOM: &str = "PC방";
 pub const CHOICES: &str = "선택 고정";
-pub const RECOVER: &str = "파괴되면";
+pub const RECOVER: &str = "흔적 복구";
 /// The answers to an on/off question: (label, on).
 pub const FLAG_CHOICES: [(&str, bool); 2] = [("X", false), ("O", true)];
 /// A choice fixed by the player, or left to the policy: (label, key).
 pub const PROTECT_CHOICES: [(&str, &str); 3] = [("자동", "auto"), ("항상", "on"), ("안 함", "off")];
-pub const RECOVER_CHOICES: [(&str, &str); 3] = [("자동", "auto"), ("복구", "on"), ("노작", "off")];
+pub const RECOVER_CHOICES: [(&str, &str); 3] = [("자동", "auto"), ("항상", "on"), ("안 함", "off")];
 pub const CHOICES_NOTE: &str = "자동은 기대 비용이 가장 적은 쪽을 골라요.";
 
 fn whole_percent(r: Ratio) -> String {
@@ -108,6 +109,18 @@ pub fn bad_amount(what: &str, text: &str) -> String {
     format!("{what}: {text:?}는 숫자가 아니에요")
 }
 
+const NOT_A_NUMBER: &str = "숫자가 아니에요";
+
+/// Under an amount typed in 억: the meso it means, written out ("300억 1790만 3212메소"),
+/// or `empty` while nothing is typed.
+pub fn amount_hint(text: &str, empty: &str) -> String {
+    let text = text.trim();
+    if text.is_empty() {
+        return empty.to_string();
+    }
+    parse_eok(text).map_or_else(|| NOT_A_NUMBER.to_string(), full_meso)
+}
+
 // The result.
 /// Shown while a case is being solved.
 pub const BUSY: &str = "계산 중이에요…";
@@ -117,21 +130,23 @@ pub const NO_BUDGET: &str = "예산을 넣으면 보여줘요";
 pub const QUANTILE_TITLE: &str = "성공까지 드는 비용";
 pub const QUANTILE_HEADERS: [&str; 3] = ["성공 확률", "비용", "정확하게는"];
 pub const CHOICE_TITLE: &str = "최적 선택";
-pub const CHOICE_HEADERS: [&str; 3] = ["별", "파괴 방지", "파괴되면"];
+pub const CHOICE_HEADERS: [&str; 3] = ["별", "파괴 방지", RECOVER];
 pub const CHART_TITLE: &str = "예산별 성공 확률";
 pub const CHART_X: &str = "예산 (메소)";
 pub const CHART_Y: &str = "성공 확률";
-pub const CHART_ESTIMATE: &str = "추정";
-pub const CHART_RANGE: &str = "보장 범위";
 pub const CHART_BUDGET: &str = "예산";
-pub const CHART_MEAN: &str = "기대 비용";
 pub const RANGE_NOTE: &str =
     "비용은 칸 단위로 반올림해 계산해요. \"정확하게는\"은 반올림 오차를 모두 감안해도 참값이 들어 있는 범위예요.";
 const NONE: &str = "-";
 /// In place of a range that is a single value.
 const EXACT: &str = "정확한 값이에요";
 
-/// The header: the item and the goal, then the events on.
+/// The dot on the figure at the expected cost.
+pub fn mean_mark(cost: f64) -> String {
+    format!("평균 {}", meso(cost, Toward::Nearest))
+}
+
+/// The header: the item and the goal, then the events on, one to a line.
 pub fn header(tables: &Tables, case: &Case) -> Vec<(String, String)> {
     let start = if case.destroyed { format!("{}성 (파괴됨)", case.start) } else { star_label(case.start) };
     let mut rows = vec![("목표".to_string(), format!("{}제 {start} → {}", case.level, star_label(case.target)))];
@@ -146,7 +161,7 @@ pub fn header(tables: &Tables, case: &Case) -> Vec<(String, String)> {
         })
         .map(|(_, label)| label)
         .collect();
-    rows.push((EVENTS.to_string(), if on.is_empty() { "없음".to_string() } else { on.join(", ") }));
+    rows.push((EVENTS.to_string(), if on.is_empty() { "없음".to_string() } else { on.join("\n") }));
     rows
 }
 
@@ -191,18 +206,31 @@ pub fn quantile_rows(rows: &[(f64, Range)]) -> Vec<[String; 3]> {
         .collect()
 }
 
-/// The choice table, one row per star; a row is dim when the item cannot be at that star.
-pub fn choice_rows(choices: &[Choice], top: usize) -> Vec<([String; 3], bool)> {
-    let word = |on: Option<bool>, yes: &str, no: &str| match on {
-        Some(true) => yes.to_string(),
-        Some(false) => no.to_string(),
+/// A row of the choice table: its words, and for the two choices whether the policy takes
+/// it (None where there is no choice). `dim` when there is nothing to choose there: the item
+/// cannot be at that star, or never attempts it.
+pub struct ChoiceRow {
+    pub cells: [String; 3],
+    pub on: [Option<bool>; 2],
+    pub dim: bool,
+}
+
+/// The choice table, one row per star (the last for that star and every one above).
+pub fn choice_rows(choices: &[Choice], top: usize) -> Vec<ChoiceRow> {
+    let word = |on: Option<bool>| match on {
+        Some(true) => "적용".to_string(),
+        Some(false) => "미적용".to_string(),
         None => NONE.to_string(),
     };
     choices
         .iter()
         .map(|c| {
-            let cells = [star_label(c.star), word(c.protect, "방지", "안 함"), word(c.recover, "복구", "노작")];
-            (cells, c.star >= top)
+            let star = if c.and_above { format!("{} 이상", star_label(c.star)) } else { star_label(c.star) };
+            ChoiceRow {
+                cells: [star, word(c.protect), word(c.recover)],
+                on: [c.protect, c.recover],
+                dim: c.star >= top || (c.protect.is_none() && c.recover.is_none()),
+            }
         })
         .collect()
 }

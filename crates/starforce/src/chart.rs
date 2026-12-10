@@ -29,8 +29,6 @@ const SAMPLES: usize = 400;
 const MARGIN: f64 = 0.05;
 /// Chances that get a guide line besides the round quarters.
 const MARKS: [f64; 2] = [0.9, 0.99];
-/// The share of the band's colour that shows.
-const BAND_OPACITY: f64 = 0.3;
 
 fn colour(name: &str) -> String {
     format!("var(--{name})")
@@ -75,6 +73,21 @@ fn line(svg: &mut String, from: (f64, f64), to: (f64, f64), stroke: &str, dashes
         to.1,
         colour(stroke)
     );
+}
+
+fn dot(svg: &mut String, (x, y): (f64, f64), fill: &str) {
+    let _ = writeln!(svg, r#"<circle cx="{x:.1}" cy="{y:.1}" r="4" style="fill:{}"/>"#, colour(fill));
+}
+
+/// The curve's height at `x`, between the points either side of it; at a step (a fixed
+/// cost), its top, as a budget of exactly the cost succeeds.
+fn at(points: &[(f64, f64)], x: f64) -> f64 {
+    let after = points.partition_point(|&(px, _)| px <= x);
+    match (after.checked_sub(1).map(|i| points[i]), points.get(after)) {
+        (Some((x0, y0)), Some(&(x1, y1))) if x1 > x0 => y0 + (y1 - y0) * (x - x0) / (x1 - x0),
+        (_, Some(&(_, y))) | (Some((_, y)), None) => y,
+        (None, None) => 0.0,
+    }
 }
 
 /// Round ticks from 0 to `high`, about seven of them.
@@ -133,24 +146,9 @@ pub fn success_chart(solved: &Solved, ninety_nine: f64, budget: Option<(i64, Ran
         escape(view::CHART_Y)
     );
 
-    // the mean, under the curve
-    let mean = frame.px(solved.summary.cost);
-    line(&mut svg, (mean, TOP), (mean, BOTTOM), "overlay1", "5 4", 1.0);
-
     let points = solved.curve_points(frame.right, SAMPLES);
-    let mut band = String::new();
-    for &(x, _, _, hi) in &points {
-        let _ = write!(band, "{}{:.1} {:.1}", if band.is_empty() { 'M' } else { 'L' }, frame.px(x), frame.py(hi));
-    }
-    for &(x, _, lo, _) in points.iter().rev() {
-        let _ = write!(band, "L{:.1} {:.1}", frame.px(x), frame.py(lo));
-    }
-    let _ = writeln!(
-        svg,
-        r#"<path d="{band}Z" clip-path="url(#starforce-plot)" style="fill:var(--blue);fill-opacity:{BAND_OPACITY};stroke:none"/>"#
-    );
     let mut curve = String::new();
-    for &(x, y, _, _) in &points {
+    for &(x, y) in &points {
         let _ = write!(curve, "{}{:.1} {:.1}", if curve.is_empty() { 'M' } else { 'L' }, frame.px(x), frame.py(y));
     }
     let _ = writeln!(
@@ -158,34 +156,21 @@ pub fn success_chart(solved: &Solved, ninety_nine: f64, budget: Option<(i64, Ran
         r#"<path d="{curve}" clip-path="url(#starforce-plot)" style="fill:none;stroke:var(--blue);stroke-width:2px;stroke-linejoin:round"/>"#
     );
 
+    // The mean, a dot on the curve with its label below and to the right, where a rising
+    // curve is not; the budget's label goes above and to the left, so the two never meet.
+    let cost = solved.summary.cost;
+    let (x, y) = (frame.px(cost), frame.py(at(&points, cost)));
+    dot(&mut svg, (x, y), "blue");
+    let (shift, anchor) = if x > LEFT + 0.85 * (RIGHT - LEFT) { (-8.0, "end") } else { (8.0, "start") };
+    label(&mut svg, &view::mean_mark(cost), (x + shift, y + 18.0), anchor, "blue", true);
+
     if let Some((b, range)) = budget {
         let (x, y) = (frame.px(b as f64), frame.py(range.estimate));
         line(&mut svg, (x, TOP), (x, BOTTOM), "peach", "5 4", 1.5);
-        let _ = writeln!(svg, r#"<circle cx="{x:.1}" cy="{y:.1}" r="4" style="fill:var(--peach)"/>"#);
-        let (shift, anchor) = if x > (LEFT + RIGHT) / 2.0 { (-8.0, "end") } else { (8.0, "start") };
+        dot(&mut svg, (x, y), "peach");
+        let (shift, anchor) = if x < LEFT + 0.15 * (RIGHT - LEFT) { (8.0, "start") } else { (-8.0, "end") };
         let text = format!("{} {}", view::CHART_BUDGET, percent(range.estimate, Toward::Nearest));
-        label(&mut svg, &text, (x + shift, y + 18.0), anchor, "peach", true);
-    }
-
-    // the legend, bottom right, where a rising curve is not
-    let rows: [(&str, &str, &str); 3] = [
-        ("blue", "none", view::CHART_ESTIMATE),
-        ("overlay1", "5 4", view::CHART_MEAN),
-        ("peach", "5 4", view::CHART_BUDGET),
-    ];
-    let edge = RIGHT - 14.0;
-    let mut baseline = BOTTOM - 14.0 - 3.0 * 20.0;
-    let _ = writeln!(
-        svg,
-        r#"<rect x="{:.1}" y="{:.1}" width="26" height="10" style="fill:var(--blue);fill-opacity:{BAND_OPACITY}"/>"#,
-        edge - 26.0,
-        baseline - 9.5
-    );
-    label(&mut svg, view::CHART_RANGE, (edge - 34.0, baseline), "end", "text", true);
-    for (stroke, dashes, name) in rows {
-        baseline += 20.0;
-        line(&mut svg, (edge, baseline - 4.5), (edge - 26.0, baseline - 4.5), stroke, dashes, 2.0);
-        label(&mut svg, name, (edge - 34.0, baseline), "end", "text", true);
+        label(&mut svg, &text, (x + shift, (y - 10.0).max(TOP + 12.0)), anchor, "peach", true);
     }
     svg.push_str("</svg>\n");
     svg

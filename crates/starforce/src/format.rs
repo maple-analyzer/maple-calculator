@@ -55,6 +55,22 @@ pub fn meso(amount: f64, toward: Toward) -> String {
     }
 }
 
+/// Meso written out in full, unit by unit, the zero ones left out: "300억 1790만 3212메소", "3억 메소".
+pub fn full_meso(amount: i64) -> String {
+    let mut parts = Vec::new();
+    let mut rest = amount.max(0);
+    for (unit, name) in [(JO, "조"), (EOK, "억"), (MAN, "만")] {
+        if rest >= unit {
+            parts.push(format!("{}{name}", rest / unit));
+            rest %= unit;
+        }
+    }
+    // a bare number takes 메소 straight after it, a unit word a space before it
+    let tail = if rest > 0 || parts.is_empty() { format!("{rest}메소") } else { "메소".to_string() };
+    parts.push(tail);
+    parts.join(" ")
+}
+
 /// A count that is an expectation, with one decimal below 100 ("2.4개") and whole above.
 pub fn count(value: f64, unit: &str) -> String {
     if value < 100.0 { format!("{value:.1}{unit}") } else { format!("{}{unit}", num(value.round() as u64)) }
@@ -122,6 +138,10 @@ mod tests {
         assert_eq!(parse_eok(" 1,200 "), Some(120_000_000_000));
         assert_eq!(parse_eok("-1"), None);
         assert_eq!(parse_eok("abc"), None);
+        assert_eq!(full_meso(30_017_903_212), "300억 1790만 3212메소");
+        assert_eq!(full_meso(300_000_000), "3억 메소");
+        assert_eq!(full_meso(0), "0메소");
+        assert_eq!(full_meso(1_000_000_050_000), "1조 5만 메소");
     }
 
     #[test]
