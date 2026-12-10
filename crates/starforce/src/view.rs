@@ -3,11 +3,12 @@
 //!
 //! Numbers of the game in a label (a discount, a star) are read from `data/*.csv`.
 
+use crate::budget::STOP;
 use crate::data::Tables;
 use crate::format::{self, Toward, chance, count, full_meso, meso, parse_meso, percent};
 use crate::game::{Case, Mvp};
 use crate::ratio::Ratio;
-use crate::report::{Choice, Range, Shape, Solved};
+use crate::report::{Chance, Choice, Range, Shape, Solved};
 
 // The questions.
 pub const LEVEL: &str = "아이템 레벨";
@@ -186,20 +187,26 @@ pub fn summary(solved: &Solved) -> Vec<(String, String, bool)> {
 
 /// The budget panel's two lines: the chance within the budget typed, if it could be read, or
 /// what is wrong with it, or what to do to see it.
-pub fn success_lines(budget_text: &str, chance: Option<&Range>) -> (String, String) {
+pub fn success_lines(budget_text: &str, chance: Option<&Chance>) -> (String, String) {
     match chance {
-        Some(range) => success_text(range),
+        Some(c) => success_text(c),
         None if budget_text.trim().is_empty() => (NO_BUDGET.to_string(), String::new()),
         None => (bad_amount(BUDGET, budget_text.trim()), String::new()),
     }
 }
 
-/// "약 87.3%" and "정확하게는 86.9–87.6%".
-pub fn success_text(range: &Range) -> (String, String) {
+/// The chance past the first curve's end: "99% 이상".
+pub fn beyond() -> String {
+    format!("{} 이상", chance(STOP))
+}
+
+/// "약 87.3%" and "정확하게는 86.9–87.6%"; past the first curve, "99% 이상" for the first.
+pub fn success_text(c: &Chance) -> (String, String) {
+    let range = &c.range;
     if range.lo == range.hi {
         return (percent(range.estimate, Toward::Nearest), EXACT.to_string());
     }
-    let about = format!("약 {}", percent(range.estimate, Toward::Nearest));
+    let about = if c.beyond { beyond() } else { format!("약 {}", percent(range.estimate, Toward::Nearest)) };
     let exact = format!("정확하게는 {}–{}", percent(range.lo, Toward::Down), percent(range.hi, Toward::Up));
     (about, exact)
 }

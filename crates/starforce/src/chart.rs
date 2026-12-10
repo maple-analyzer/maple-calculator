@@ -8,7 +8,7 @@
 use std::fmt::Write as _;
 
 use crate::format::{Toward, chance, meso_tick, percent};
-use crate::report::{Range, Solved};
+use crate::report::{Chance, Range, Solved};
 use crate::view;
 
 const FONTS: &str =
@@ -100,11 +100,13 @@ fn ticks(high: f64) -> Vec<(f64, String)> {
 }
 
 /// The figure. `rows` is the quantile table: the axis ends at its last budget, unless
-/// `budget` (the entered budget and its chance, if any) is farther.
-pub fn success_chart(solved: &Solved, rows: &[(f64, Range)], budget: Option<(i64, Range)>) -> String {
+/// `budget` (the entered budget and its chance, if any) is farther. A budget past the curve
+/// (`beyond`) is marked at the right edge instead, as "예산 99% 이상".
+pub fn success_chart(solved: &Solved, rows: &[(f64, Range)], budget: Option<(i64, Chance)>) -> String {
     // the last row's estimate, or its lower end where no budget is guaranteed (infinite)
     let last = rows.last().map_or(0.0, |(_, r)| if r.estimate.is_finite() { r.estimate } else { r.lo });
-    let farthest = budget.map_or(0.0, |(b, _)| b as f64).max(last).max(solved.summary.cost);
+    let shown = budget.filter(|(_, c)| !c.beyond).map_or(0.0, |(b, _)| b as f64);
+    let farthest = shown.max(last).max(solved.summary.cost);
     let frame = Frame { right: farthest * (1.0 + MARGIN) };
     let mut svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" font-family="{FONTS}" font-size="{FONT_SIZE}">"#
@@ -165,13 +167,17 @@ pub fn success_chart(solved: &Solved, rows: &[(f64, Range)], budget: Option<(i64
     let (shift, anchor) = if x > LEFT + 0.85 * (RIGHT - LEFT) { (-8.0, "end") } else { (8.0, "start") };
     label(&mut svg, &view::mean_mark(cost), (x + shift, y + 18.0), anchor, "blue", true);
 
-    if let Some((b, range)) = budget {
-        let (x, y) = (frame.px(b as f64), frame.py(range.estimate));
+    if let Some((b, c)) = budget {
+        let x = if c.beyond { RIGHT } else { frame.px(b as f64) };
+        let y = frame.py(c.range.estimate);
         line(&mut svg, (x, TOP), (x, BOTTOM), "peach", "5 4", 1.5);
         dot(&mut svg, (x, y), "peach");
         let (shift, anchor) = if x < LEFT + 0.15 * (RIGHT - LEFT) { (8.0, "start") } else { (-8.0, "end") };
-        let text = format!("{} {}", view::CHART_BUDGET, percent(range.estimate, Toward::Nearest));
-        label(&mut svg, &text, (x + shift, (y - 10.0).max(TOP + 12.0)), anchor, "peach", true);
+        let chance = if c.beyond { view::beyond() } else { percent(c.range.estimate, Toward::Nearest) };
+        let text = format!("{} {chance}", view::CHART_BUDGET);
+        // at the right edge the curve has reached the top, so the label goes under it there
+        let y = if c.beyond { y + 18.0 } else { (y - 10.0).max(TOP + 12.0) };
+        label(&mut svg, &text, (x + shift, y), anchor, "peach", true);
     }
     svg.push_str("</svg>\n");
     svg

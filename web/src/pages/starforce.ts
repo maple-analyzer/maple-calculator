@@ -95,17 +95,11 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
     pending = window.setTimeout(work, 30);
   };
 
-  const report = (): void => {
-    const budget = answers[BUDGET_KEY] ?? "";
-    const show = () =>
-      showResult(result, (hold) => {
-        result.classList.remove("busy");
-        layOut(result, hold(item!.report(budget)));
-      });
-    // a budget past the first curve takes as long as a solve the first time
-    if (item!.slow(budget)) later(show);
-    else show();
-  };
+  const report = (): void =>
+    showResult(result, (hold) => {
+      result.classList.remove("busy");
+      layOut(result, hold(item!.report(answers[BUDGET_KEY] ?? "")));
+    });
 
   const draw = (): void =>
     keepFocus(host, () => {

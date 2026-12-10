@@ -225,17 +225,11 @@ impl StarforceItem {
         Ok(StarforceItem { case, solved, rows })
     }
 
-    /// The result for this budget takes as long as a solve (it reads past the first curve for
-    /// the first time), so the page says it is busy first.
-    pub fn slow(&self, budget: &str) -> bool {
-        parse_meso(budget).is_some_and(|b| self.solved.draws_longer(b))
-    }
-
     /// The result for a budget typed in meso (empty for none).
     pub fn report(&self, budget: &str) -> StarforceReport {
         let tables = tables();
         let chance = parse_meso(budget).map(|b| (b, self.solved.success(b)));
-        let (success_value, success_detail) = view::success_lines(budget, chance.as_ref().map(|(_, range)| range));
+        let (success_value, success_detail) = view::success_lines(budget, chance.as_ref().map(|(_, c)| c));
         let header = view::header(tables, &self.case);
         let top = tables.max_star(self.case.level).expect("a solved level");
         // a choice taken is emphasised, one not taken (or none to take) shown as switched off

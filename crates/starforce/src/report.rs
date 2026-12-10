@@ -4,22 +4,16 @@
 //!
 //! `Solved` keeps the curve and the radii, so a new budget costs only its own refinement.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::budget::{
-    Curve, Rounding, Until, cdf_with, choose_unit, estimate, first_curve, fixed_cost, quantile, roundings,
-};
+use crate::budget::{Curve, choose_unit, estimate, first_curve, fixed_cost, quantile, roundings};
 use crate::data::Tables;
 use crate::expect::{Policy, Summary, action_for, evaluate, exit_for, optimal};
-use crate::freedman::{Ladder, Radii, WIDTH, coupled_range, quantiles, radii, success};
+use crate::freedman::{Ladder, Radii, coupled_range, quantiles, radii, success};
 use crate::game::{BuildError, Case, Model, build};
 
 /// The chances the quantile table gives a budget for.
 pub const QUANTILES: [f64; 6] = [0.1, 0.25, 0.5, 0.75, 0.9, 0.99];
-/// A budget past the first curve reads a longer one, drawn until this little chance is left:
-/// then its lower end alone keeps the range within `WIDTH`.
-const LONG_STOP: f64 = 1.0 - WIDTH / 4.0;
 
 /// A guaranteed range and the point estimate inside it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,6 +36,15 @@ impl Range {
     }
 }
 
+/// The chance of success within a budget. `beyond` when the budget is past the first curve's
+/// end, where the curve reached `STOP`: the chance is at least that, and the page says only
+/// so (a longer curve would take as long as the solve for chances above 99%).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Chance {
+    pub range: Range,
+    pub beyond: bool,
+}
+
 /// How the total cost is distributed.
 #[derive(Debug)]
 pub enum Shape {
@@ -50,8 +53,6 @@ pub enum Shape {
     Spread {
         first: Rc<Curve>,
         rad: Radii,
-        /// Drawn on the first budget past `first`.
-        longer: RefCell<Option<Rc<Curve>>>,
         /// What refinement computed, for the next answers.
         ladder: Ladder,
     },
@@ -87,7 +88,7 @@ impl Solved {
                 let unit = choose_unit(&summary, roundings(&model, policy));
                 let ladder = Ladder::default();
                 let first = Rc::new(first_curve(&model, policy, unit, &ladder.paths));
-                Shape::Spread { first, rad: radii(&model, policy, unit), longer: RefCell::new(None), ladder }
+                Shape::Spread { first, rad: radii(&model, policy, unit), ladder }
             }
         };
         Ok(Solved { model, policy, summary, shape })
@@ -111,43 +112,24 @@ impl Solved {
         }
     }
 
-    /// A budget too far for the first curve (with its radii): it is read from a longer one.
-    fn past_first(first: &Curve, rad: &Radii, budget: f64) -> bool {
-        let reach = rad.a.iter().map(|&(_, a)| a).filter(|a| a.is_finite()).fold(0.0, f64::max);
-        budget + reach >= first.end()
-    }
-
-    /// `success(budget)` would first draw the longer curve: as long as solving the case
-    /// again, so the page says it is busy.
-    pub fn draws_longer(&self, budget: i64) -> bool {
-        let Shape::Spread { first, rad, longer, .. } = &self.shape else { return false };
-        longer.borrow().is_none() && Self::past_first(first, rad, budget as f64)
-    }
-
-    /// The chance of reaching the target within `budget` meso.
-    pub fn success(&self, budget: i64) -> Range {
-        let (first, rad, longer, ladder) = match &self.shape {
-            Shape::Fixed(cost) => return Range::exact(f64::from(u8::from(budget >= *cost))),
-            Shape::Spread { first, rad, longer, ladder } => (first, rad, longer, ladder),
-        };
-        let curve = if Self::past_first(first, rad, budget as f64) {
-            let mut longer = longer.borrow_mut();
-            let curve = longer.get_or_insert_with(|| {
-                let until = Until::Reach { stop: LONG_STOP, budget: 0 };
-                Rc::new(cdf_with(&self.model, self.policy, first.unit, Rounding::Split, until, true, &ladder.paths))
-            });
-            Rc::clone(curve)
-        } else {
-            Rc::clone(first)
-        };
-        let r = success(&self.model, self.policy, &curve, rad, ladder, &[budget]).remove(0);
-        Range::new(estimate(&r.curve, budget), r.lo, r.hi)
+    /// The chance of reaching the target within `budget` meso, read from the first curve. Near
+    /// its end the range reads past it (lower end: its last value, upper end: 1), so it stays
+    /// guaranteed, only wider.
+    pub fn success(&self, budget: i64) -> Chance {
+        match &self.shape {
+            Shape::Fixed(cost) => Chance { range: Range::exact(f64::from(u8::from(budget >= *cost))), beyond: false },
+            Shape::Spread { first, rad, ladder } => {
+                let r = success(&self.model, self.policy, first, rad, ladder, &[budget]).remove(0);
+                let range = Range::new(estimate(&r.curve, budget), r.lo, r.hi);
+                Chance { range, beyond: budget as f64 >= first.end() }
+            }
+        }
     }
 
     /// Points to draw the success curve through, up to `right` meso: (budget, estimate), read
-    /// from the longest curve drawn so far, without refinement, and kept inside its range, as
-    /// `success` keeps it. The figure never draws a longer curve of its own, so the points stop
-    /// where that curve ends: past it the curve would only repeat its last value.
+    /// from the first curve, without refinement, and kept inside its range, as `success` keeps
+    /// it. The points stop where the curve ends: past it the curve would only repeat its last
+    /// value.
     pub fn curve_points(&self, right: f64, samples: usize) -> Vec<(f64, f64)> {
         let xs = (0..=samples).map(|k| right * k as f64 / samples as f64);
         match &self.shape {
@@ -158,13 +140,12 @@ impl Solved {
                 points.extend([(c, 0.0), (c, 1.0), (right.max(c), 1.0)]);
                 points
             }
-            Shape::Spread { first, rad, longer, .. } => {
-                let curve = longer.borrow().clone().unwrap_or_else(|| Rc::clone(first));
-                let end = curve.end();
+            Shape::Spread { first, rad, .. } => {
+                let end = first.end();
                 xs.take_while(|&x| x <= end)
                     .map(|x| {
-                        let (lo, hi) = coupled_range(&curve, rad, x);
-                        (x, estimate(&curve, x.round() as i64).clamp(lo, hi))
+                        let (lo, hi) = coupled_range(first, rad, x);
+                        (x, estimate(first, x.round() as i64).clamp(lo, hi))
                     })
                     .collect()
             }

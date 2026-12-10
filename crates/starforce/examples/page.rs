@@ -46,8 +46,7 @@ fn main() {
         }
         if let Some(b) = budget {
             let tic = Instant::now();
-            let range = solved.success(b);
-            let (about, exact) = view::success_text(&range);
+            let (about, exact) = view::success_text(&solved.success(b));
             println!("  {} {}: {about} ({exact}), {:.2?}", view::SUCCESS_TITLE, b / EOK, tic.elapsed());
         }
         let top = tables.max_star(case.level).expect("level");
