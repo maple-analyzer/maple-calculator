@@ -34,10 +34,12 @@
 //!
 //! Mirrors `verify/freedman.py`; `tests/parity.rs` holds the two to the same numbers.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::budget::{
-    Curve, Graph, Rounding, Spend, TAIL, Until, cdf, chain_graph, expected_total, fine_step, identity, quantile, read,
+    Curve, Graph, PathPmfs, Rounding, Spend, TAIL, Until, cdf_with, chain_graph, expected_total, fine_step, identity,
+    quantile, read,
 };
 use crate::expect::{Policy, gauss};
 use crate::game::Model;
@@ -224,6 +226,44 @@ pub struct Refined {
     pub stop: Stop,
 }
 
+/// What refinement computes for one case, kept for the case's next answers: the easy paths'
+/// fine spend, and per halving its radii and the longest curve drawn. Reuse changes no
+/// number: `cdf` fills one cell at a time, so a curve cut to `n` cells is the curve drawn to
+/// `n` cells.
+#[derive(Debug, Default)]
+pub struct Ladder {
+    pub paths: PathPmfs,
+    /// Index `h - 1` for `h` halvings.
+    levels: RefCell<Vec<(Radii, Option<Rc<Curve>>)>>,
+}
+
+impl Ladder {
+    /// The radii `h` halvings down, at `unit`; the levels are reached one at a time.
+    fn radii(&self, model: &Model, policy: Policy, h: usize, unit: i64) -> Radii {
+        let mut levels = self.levels.borrow_mut();
+        if levels.len() < h {
+            levels.push((radii(model, policy, unit), None));
+        }
+        levels[h - 1].0.clone()
+    }
+
+    /// The split curve `h` halvings down, `steps` cells long.
+    fn curve(&self, model: &Model, policy: Policy, h: usize, unit: i64, steps: usize) -> Rc<Curve> {
+        if let Some(kept) = &self.levels.borrow()[h - 1].1 {
+            if kept.start.len() == steps {
+                return Rc::clone(kept);
+            }
+            if kept.start.len() > steps {
+                let start = kept.start[..steps].to_vec();
+                return Rc::new(Curve { unit: kept.unit, rounding: kept.rounding, offset: kept.offset, start });
+            }
+        }
+        let curve = Rc::new(cdf_with(model, policy, unit, Rounding::Split, Until::Steps(steps), true, &self.paths));
+        self.levels.borrow_mut()[h - 1].1 = Some(Rc::clone(&curve));
+        curve
+    }
+}
+
 /// `bounds(curve, rad, x)` for each `x`, refined while not `narrow`. Each level computes one
 /// split curve, as far as the farthest `reach` (meso) of the answers left plus the largest
 /// radius, unless that is more cells than `first` has.
@@ -233,6 +273,7 @@ fn refine(
     policy: Policy,
     first: &Rc<Curve>,
     rad: &Radii,
+    ladder: &Ladder,
     xs: &[f64],
     bounds: impl Fn(&Curve, &Radii, f64) -> (f64, f64),
     reach: impl Fn(f64, &Refined) -> f64,
@@ -255,7 +296,7 @@ fn refine(
             break;
         }
         (unit, halvings) = (unit / 2, halvings + 1);
-        let rad = radii(model, policy, unit);
+        let rad = ladder.radii(model, policy, halvings as usize, unit);
         let spread = rad.a.iter().map(|&(_, a)| a).filter(|a| a.is_finite()).fold(0.0, f64::max);
         let cells: Vec<f64> =
             todo.iter().map(|&i| (reach(xs[i], &out[i]) + spread - first.offset as f64) / unit as f64 + 2.0).collect();
@@ -270,7 +311,7 @@ fn refine(
             break;
         }
         let steps = fit.iter().map(|&(_, c)| c).fold(0.0, f64::max) as usize;
-        let curve = Rc::new(cdf(model, policy, unit, Rounding::Split, Until::Steps(steps), true));
+        let curve = ladder.curve(model, policy, halvings as usize, unit, steps);
         for &(i, _) in &fit {
             let (lo, hi) = bounds(&curve, &rad, xs[i]);
             let r = &mut out[i];
@@ -282,13 +323,27 @@ fn refine(
 }
 
 /// The chance of success within each budget, refined to `WIDTH`.
-pub fn success(model: &Model, policy: Policy, first: &Rc<Curve>, rad: &Radii, budgets: &[i64]) -> Vec<Refined> {
+pub fn success(
+    model: &Model,
+    policy: Policy,
+    first: &Rc<Curve>,
+    rad: &Radii,
+    ladder: &Ladder,
+    budgets: &[i64],
+) -> Vec<Refined> {
     let xs: Vec<f64> = budgets.iter().map(|&b| b as f64).collect();
-    refine(model, policy, first, rad, &xs, coupled_range, |b, _| b, |r| r.hi - r.lo <= WIDTH)
+    refine(model, policy, first, rad, ladder, &xs, coupled_range, |b, _| b, |r| r.hi - r.lo <= WIDTH)
 }
 
 /// The budget of each quantile, refined to `GAP` of its upper end.
-pub fn quantiles(model: &Model, policy: Policy, first: &Rc<Curve>, rad: &Radii, qs: &[f64]) -> Vec<Refined> {
+pub fn quantiles(
+    model: &Model,
+    policy: Policy,
+    first: &Rc<Curve>,
+    rad: &Radii,
+    ladder: &Ladder,
+    qs: &[f64],
+) -> Vec<Refined> {
     let gap_ok = |r: &Refined| r.hi.is_finite() && r.hi - r.lo <= GAP * r.hi;
-    refine(model, policy, first, rad, qs, quantile_range, |_, r| r.hi, gap_ok)
+    refine(model, policy, first, rad, ladder, qs, quantile_range, |_, r| r.hi, gap_ok)
 }

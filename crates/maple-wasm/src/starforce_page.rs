@@ -225,6 +225,12 @@ impl StarforceItem {
         Ok(StarforceItem { case, solved, rows })
     }
 
+    /// The result for this budget takes as long as a solve (it reads past the first curve for
+    /// the first time), so the page says it is busy first.
+    pub fn slow(&self, budget: &str) -> bool {
+        parse_meso(budget).is_some_and(|b| self.solved.draws_longer(b))
+    }
+
     /// The result for a budget typed in meso (empty for none).
     pub fn report(&self, budget: &str) -> StarforceReport {
         let tables = tables();

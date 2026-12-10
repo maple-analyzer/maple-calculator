@@ -12,7 +12,7 @@ use std::time::Instant;
 use starforce::budget::{choose_unit, first_curve, fixed_cost, quantile, roundings};
 use starforce::data::Tables;
 use starforce::expect::{evaluate, optimal};
-use starforce::freedman::{Stop, WIDTH, quantiles, radii, success};
+use starforce::freedman::{Ladder, Stop, WIDTH, quantiles, radii, success};
 use starforce::game::{Case, build};
 
 const EOK: i64 = 100_000_000;
@@ -49,13 +49,14 @@ fn main() {
         let t_policy = tic.elapsed();
 
         let tic = Instant::now();
-        let first = Rc::new(first_curve(&m, p, unit));
+        let ladder = Ladder::default();
+        let first = Rc::new(first_curve(&m, p, unit, &ladder.paths));
         let t_curve = tic.elapsed();
         let tic = Instant::now();
         let rad = radii(&m, p, unit);
         let t_radii = tic.elapsed();
         let tic = Instant::now();
-        let rows = quantiles(&m, p, &first, &rad, &QUANTILES);
+        let rows = quantiles(&m, p, &first, &rad, &ladder, &QUANTILES);
         let t_rows = tic.elapsed();
 
         let (lo, hi) = (quantile(&first, 0.05).expect("5%"), quantile(&first, 0.95).expect("95%"));
@@ -69,7 +70,7 @@ fn main() {
             })
             .collect();
         let tic = Instant::now();
-        let answers = success(&m, p, &first, &rad, &budgets);
+        let answers = success(&m, p, &first, &rad, &ladder, &budgets);
         let t_success = tic.elapsed();
         let widest = answers.iter().map(|r| r.hi - r.lo).fold(0.0, f64::max);
         let over = answers.iter().filter(|r| r.hi - r.lo > WIDTH).count();

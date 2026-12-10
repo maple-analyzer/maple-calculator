@@ -11,7 +11,7 @@ use starforce::budget::{
 };
 use starforce::data::Tables;
 use starforce::expect::{evaluate, optimal};
-use starforce::freedman::{Refined, quantiles, radii, success};
+use starforce::freedman::{Ladder, Refined, quantiles, radii, success};
 use starforce::game::{Case, Model, Mvp, build};
 
 struct Spec {
@@ -232,7 +232,7 @@ fn coupled_ranges_match_python() {
         let label = name(&f.case);
         let (s, _) = evaluate(&m, p);
         assert_eq!(choose_unit(&s, roundings(&m, p)), f.unit, "unit of {label}");
-        let first = Rc::new(first_curve(&m, p, f.unit));
+        let first = Rc::new(first_curve(&m, p, f.unit, &Default::default()));
         assert_eq!(first.start.len(), f.steps, "length of {label}");
         let rad = radii(&m, p, f.unit);
         assert_eq!(rad.a.len(), f.a.len(), "deltas of {label}");
@@ -243,11 +243,48 @@ fn coupled_ranges_match_python() {
         }
         assert!((rad.tail - f.tail).abs() < 1e-24, "tail of {label}");
         let budgets: Vec<i64> = f.success.iter().map(|a| a.0 as i64).collect();
-        worst = worst.max(same_answers("success", &success(&m, p, &first, &rad, &budgets), f.success, &label));
+        worst = worst.max(same_answers(
+            "success",
+            &success(&m, p, &first, &rad, &Ladder::default(), &budgets),
+            f.success,
+            &label,
+        ));
         let qs: Vec<f64> = f.quantiles.iter().map(|a| a.0).collect();
-        worst = worst.max(same_answers("quantile", &quantiles(&m, p, &first, &rad, &qs), f.quantiles, &label));
+        worst = worst.max(same_answers(
+            "quantile",
+            &quantiles(&m, p, &first, &rad, &Ladder::default(), &qs),
+            f.quantiles,
+            &label,
+        ));
     }
     println!("worst relative difference: radius {worst_a:e}, range ends {worst:e}");
+}
+
+/// A `Ladder` kept across answers (as the page keeps one per case) gives exactly what fresh
+/// ones give: the quantile table first, then each budget on its own, reading the kept curves.
+#[test]
+fn kept_curves_change_nothing() {
+    for f in FREE {
+        let m = model(&f.case);
+        let p = optimal(&m);
+        let label = name(&f.case);
+        let kept = Ladder::default();
+        let first = Rc::new(first_curve(&m, p, f.unit, &kept.paths));
+        let rad = radii(&m, p, f.unit);
+        let qs: Vec<f64> = f.quantiles.iter().map(|a| a.0).collect();
+        let same = |a: &Refined, b: &Refined, what: &str| {
+            assert!(a.lo == b.lo && a.hi == b.hi && a.halvings == b.halvings, "{what} of {label}");
+        };
+        let fresh = quantiles(&m, p, &first, &rad, &Ladder::default(), &qs);
+        for (a, b) in quantiles(&m, p, &first, &rad, &kept, &qs).iter().zip(&fresh) {
+            same(a, b, "quantile");
+        }
+        for &(budget, ..) in f.success {
+            let budget = budget as i64;
+            let fresh = success(&m, p, &first, &rad, &Ladder::default(), &[budget]);
+            same(&success(&m, p, &first, &rad, &kept, &[budget])[0], &fresh[0], "success");
+        }
+    }
 }
 
 #[test]

@@ -85,13 +85,27 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
   const { form, result } = calculator(host);
   let item: StarforceItem | undefined;
   let itemKey = "";
-  let pending = 0; // the timer of a solve waiting for the page to show that it is busy
+  let pending = 0; // the timer of work waiting for the page to show that it is busy
 
-  const report = (): void =>
-    showResult(result, (hold) => {
-      result.classList.remove("busy");
-      layOut(result, hold(item!.report(answers[BUDGET_KEY] ?? "")));
-    });
+  /** Say the page is busy, then do `work` once the page has shown it. */
+  const later = (work: () => void): void => {
+    clearTimeout(pending);
+    result.classList.add("busy");
+    if (!result.querySelector(".busy-note")) result.prepend(el("p", "busy-note", [starforce_busy()]));
+    pending = window.setTimeout(work, 30);
+  };
+
+  const report = (): void => {
+    const budget = answers[BUDGET_KEY] ?? "";
+    const show = () =>
+      showResult(result, (hold) => {
+        result.classList.remove("busy");
+        layOut(result, hold(item!.report(budget)));
+      });
+    // a budget past the first curve takes as long as a solve the first time
+    if (item!.slow(budget)) later(show);
+    else show();
+  };
 
   const draw = (): void =>
     keepFocus(host, () => {
@@ -108,10 +122,7 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
         return;
       }
       // A large case takes a moment: say so first, then solve once the page has shown it.
-      clearTimeout(pending);
-      result.classList.add("busy");
-      if (!result.querySelector(".busy-note")) result.prepend(el("p", "busy-note", [starforce_busy()]));
-      pending = window.setTimeout(() => {
+      later(() => {
         item?.free();
         item = undefined; // a failed solve must not leave the freed one in use
         showResult(result, () => {
@@ -120,7 +131,7 @@ export function starforcePage(host: HTMLElement, answers: Answers): () => void {
         });
         if (item) report();
         else result.classList.remove("busy");
-      }, 30);
+      });
     });
 
   draw();

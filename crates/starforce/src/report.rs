@@ -7,10 +7,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::budget::{Curve, Rounding, Until, cdf, choose_unit, estimate, first_curve, fixed_cost, quantile, roundings};
+use crate::budget::{
+    Curve, Rounding, Until, cdf_with, choose_unit, estimate, first_curve, fixed_cost, quantile, roundings,
+};
 use crate::data::Tables;
 use crate::expect::{Policy, Summary, action_for, evaluate, exit_for, optimal};
-use crate::freedman::{Radii, WIDTH, coupled_range, quantiles, radii, success};
+use crate::freedman::{Ladder, Radii, WIDTH, coupled_range, quantiles, radii, success};
 use crate::game::{BuildError, Case, Model, build};
 
 /// The chances the quantile table gives a budget for.
@@ -50,6 +52,8 @@ pub enum Shape {
         rad: Radii,
         /// Drawn on the first budget past `first`.
         longer: RefCell<Option<Rc<Curve>>>,
+        /// What refinement computed, for the next answers.
+        ladder: Ladder,
     },
 }
 
@@ -81,8 +85,9 @@ impl Solved {
             Some(cost) => Shape::Fixed(cost),
             None => {
                 let unit = choose_unit(&summary, roundings(&model, policy));
-                let first = first_curve(&model, policy, unit);
-                Shape::Spread { first: Rc::new(first), rad: radii(&model, policy, unit), longer: RefCell::new(None) }
+                let ladder = Ladder::default();
+                let first = Rc::new(first_curve(&model, policy, unit, &ladder.paths));
+                Shape::Spread { first, rad: radii(&model, policy, unit), longer: RefCell::new(None), ladder }
             }
         };
         Ok(Solved { model, policy, summary, shape })
@@ -94,8 +99,8 @@ impl Solved {
     pub fn quantiles(&self) -> Vec<(f64, Range)> {
         match &self.shape {
             Shape::Fixed(cost) => QUANTILES.iter().map(|&q| (q, Range::exact(*cost as f64))).collect(),
-            Shape::Spread { first, rad, .. } => {
-                let rows = quantiles(&self.model, self.policy, first, rad, &QUANTILES);
+            Shape::Spread { first, rad, ladder, .. } => {
+                let rows = quantiles(&self.model, self.policy, first, rad, ladder, &QUANTILES);
                 let point = |q: f64, curve: &Curve, hi: f64| quantile(curve, q).map_or(hi, |b| b as f64);
                 QUANTILES
                     .iter()
@@ -106,28 +111,36 @@ impl Solved {
         }
     }
 
-    /// The curve a budget is read from: the first one, or a longer one past its end.
-    fn curve_for(&self, budget: f64) -> Option<(Rc<Curve>, &Radii)> {
-        let Shape::Spread { first, rad, longer } = &self.shape else { return None };
+    /// A budget too far for the first curve (with its radii): it is read from a longer one.
+    fn past_first(first: &Curve, rad: &Radii, budget: f64) -> bool {
         let reach = rad.a.iter().map(|&(_, a)| a).filter(|a| a.is_finite()).fold(0.0, f64::max);
-        if budget + reach < first.end() {
-            return Some((Rc::clone(first), rad));
-        }
-        let mut longer = longer.borrow_mut();
-        let curve = longer.get_or_insert_with(|| {
-            let until = Until::Reach { stop: LONG_STOP, budget: 0 };
-            Rc::new(cdf(&self.model, self.policy, first.unit, Rounding::Split, until, true))
-        });
-        Some((Rc::clone(curve), rad))
+        budget + reach >= first.end()
+    }
+
+    /// `success(budget)` would first draw the longer curve: as long as solving the case
+    /// again, so the page says it is busy.
+    pub fn draws_longer(&self, budget: i64) -> bool {
+        let Shape::Spread { first, rad, longer, .. } = &self.shape else { return false };
+        longer.borrow().is_none() && Self::past_first(first, rad, budget as f64)
     }
 
     /// The chance of reaching the target within `budget` meso.
     pub fn success(&self, budget: i64) -> Range {
-        if let Shape::Fixed(cost) = self.shape {
-            return Range::exact(f64::from(u8::from(budget >= cost)));
-        }
-        let (curve, rad) = self.curve_for(budget as f64).expect("a spread cost has a curve");
-        let r = success(&self.model, self.policy, &curve, rad, &[budget]).remove(0);
+        let (first, rad, longer, ladder) = match &self.shape {
+            Shape::Fixed(cost) => return Range::exact(f64::from(u8::from(budget >= *cost))),
+            Shape::Spread { first, rad, longer, ladder } => (first, rad, longer, ladder),
+        };
+        let curve = if Self::past_first(first, rad, budget as f64) {
+            let mut longer = longer.borrow_mut();
+            let curve = longer.get_or_insert_with(|| {
+                let until = Until::Reach { stop: LONG_STOP, budget: 0 };
+                Rc::new(cdf_with(&self.model, self.policy, first.unit, Rounding::Split, until, true, &ladder.paths))
+            });
+            Rc::clone(curve)
+        } else {
+            Rc::clone(first)
+        };
+        let r = success(&self.model, self.policy, &curve, rad, ladder, &[budget]).remove(0);
         Range::new(estimate(&r.curve, budget), r.lo, r.hi)
     }
 
@@ -145,7 +158,7 @@ impl Solved {
                 points.extend([(c, 0.0), (c, 1.0), (right.max(c), 1.0)]);
                 points
             }
-            Shape::Spread { first, rad, longer } => {
+            Shape::Spread { first, rad, longer, .. } => {
                 let curve = longer.borrow().clone().unwrap_or_else(|| Rc::clone(first));
                 let end = curve.end();
                 xs.take_while(|&x| x <= end)

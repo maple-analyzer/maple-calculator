@@ -24,6 +24,9 @@
 //!
 //! Mirrors `verify/budget.py`; `tests/parity.rs` holds the two to the same numbers.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::expect::{Policy, Summary, action_for, edges, entry, gauss};
 use crate::game::{Action, Model};
 
@@ -219,20 +222,52 @@ pub struct Chain {
     pub start: (i64, usize),
 }
 
+/// The easy paths' spend on their fine lattice, by (node, fine step, rounding). It does not
+/// depend on the unit (the fine step stops changing once the unit is past `FINE_MESO`), so
+/// the curves of one case, at every halving, can share one.
+#[derive(Debug, Default)]
+pub struct PathPmfs(RefCell<Vec<(PathKey, Rc<Vec<f64>>)>>);
+
+/// (node, fine step, rounding).
+type PathKey = (usize, i64, Rounding);
+
+impl PathPmfs {
+    fn get(&self, key: PathKey, make: impl FnOnce() -> Vec<f64>) -> Rc<Vec<f64>> {
+        if let Some((_, pmf)) = self.0.borrow().iter().find(|(k, _)| *k == key) {
+            return Rc::clone(pmf);
+        }
+        let pmf = Rc::new(make());
+        self.0.borrow_mut().push((key, Rc::clone(&pmf)));
+        pmf
+    }
+}
+
 /// The lattice chain; `compress = false` rounds every attempt (for cross-checks).
 pub fn compile_chain(model: &Model, policy: Policy, unit: i64, rounding: Rounding, compress: bool) -> Chain {
+    compile_chain_with(model, policy, unit, rounding, compress, &PathPmfs::default())
+}
+
+fn compile_chain_with(
+    model: &Model,
+    policy: Policy,
+    unit: i64,
+    rounding: Rounding,
+    compress: bool,
+    paths: &PathPmfs,
+) -> Chain {
     let graph = chain_graph(model, policy, compress);
     let fine = fine_step(unit);
     let edges = graph
         .edges
         .iter()
-        .map(|out| {
+        .zip(&graph.states)
+        .map(|(out, &s)| {
             out.iter()
                 .map(|e| {
                     let pmf = match &e.spend {
                         Spend::Cost(meso) => lattice(&[*meso], &[1.0], unit, rounding),
                         Spend::Path(path) => {
-                            let spend = path_pmf(path, fine, rounding);
+                            let spend = paths.get((s, fine, rounding), || path_pmf(path, fine, rounding));
                             let cells: Vec<i64> = (0..spend.len() as i64).map(|k| k * fine).collect();
                             lattice(&cells, &spend, unit, rounding)
                         }
@@ -459,7 +494,20 @@ fn cumsum(x: &[f64]) -> Vec<f64> {
 /// Budgets are filled one at a time. Each node's kernel parts of one or more units are
 /// segments read from the history ring; the zero-unit parts go through `(I - A)^-1`.
 pub fn cdf(model: &Model, policy: Policy, unit: i64, rounding: Rounding, until: Until, compress: bool) -> Curve {
-    let chain = compile_chain(model, policy, unit, rounding, compress);
+    cdf_with(model, policy, unit, rounding, until, compress, &PathPmfs::default())
+}
+
+/// `cdf`, sharing the easy paths' fine spend with the other curves of the case.
+pub fn cdf_with(
+    model: &Model,
+    policy: Policy,
+    unit: i64,
+    rounding: Rounding,
+    until: Until,
+    compress: bool,
+    paths: &PathPmfs,
+) -> Curve {
+    let chain = compile_chain_with(model, policy, unit, rounding, compress, paths);
     let n = chain.states.len();
     let index = |s: usize| chain.states.iter().position(|&t| t == s).expect("node");
 
@@ -558,8 +606,8 @@ pub fn curves(model: &Model, policy: Policy, unit: i64, stop: f64, lead: Roundin
 }
 
 /// The split curve to its `STOP` point: what the page reads, and what `freedman` refines.
-pub fn first_curve(model: &Model, policy: Policy, unit: i64) -> Curve {
-    cdf(model, policy, unit, Rounding::Split, Until::Reach { stop: STOP, budget: 0 }, true)
+pub fn first_curve(model: &Model, policy: Policy, unit: i64, paths: &PathPmfs) -> Curve {
+    cdf_with(model, policy, unit, Rounding::Split, Until::Reach { stop: STOP, budget: 0 }, true, paths)
 }
 
 /// `F` at a meso budget: 0 before the lattice, `beyond` past it.
