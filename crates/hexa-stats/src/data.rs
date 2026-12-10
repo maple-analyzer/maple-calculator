@@ -43,6 +43,13 @@ pub struct Tables {
 }
 
 impl Tables {
+    /// The larger sub level every round that is pressed to its end reaches, whatever the main
+    /// level: the subs share at least `attempts - max_level` levels. A sub goal at or below it
+    /// is met by pressing on, so it is the same goal as none.
+    pub fn sure_sub(&self) -> usize {
+        self.attempts.saturating_sub(self.max_level).div_ceil(2)
+    }
+
     pub fn load() -> Tables {
         let mut main_chance = Vec::new();
         let mut fragments = Vec::new();

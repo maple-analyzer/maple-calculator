@@ -50,12 +50,18 @@ description of the game and the request, in Korean; leave it as it is.
   `reset_after`, columns = main level, cells = 계속 / 초기화 / "N↑" (press on when the larger
   sub is N or above). Attempts and main fix the subs' sum, so the larger sub is the only
   thing left; the optimal reset set is a threshold in it (`optimal_steps_are_thresholds`,
-  every goal, event, reset 0–1e11). `Step::PressAt` renders a non-threshold truthfully.
+  every goal, event, reset 0–1e11). On the page, the columns that are 완료 in every row
+  merge into one cell.
+- Sub goals 1 to `Tables::sure_sub()` (5) are not offered (user decision 2026-12-10): a
+  round pressed to its end reaches that larger sub whatever the main level, so such a goal
+  is the main goal plus a few presses in the same round (goal + finish totals are equal).
 - The chance counts fragments only, resets left out; the note under the figure gives the
   resets' share of the optimal total cost. Summed exactly per fragment unit (no grid) until
   the decay settles, then its geometric tail (agrees with the full sum to 1e-9).
 - The figure sits right under the cost table (the user wants it seen; tables get skipped).
-  A cost-table visualisation is deferred behind it.
+  No cost-table visualisation (user decision 2026-12-10): the 무지성 대비 비용 row already
+  says how much a strategy saves.
+- The page opens at main 7, sub 상관없음 (user decision 2026-12-10).
 - Number boxes take only digits (and one point for decimals), on every page (`numbersOnly`
   in `web/src/ui.ts`). "너무 큰 금액이에요" stays as an `i64` overflow guard.
 

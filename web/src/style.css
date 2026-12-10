@@ -435,6 +435,31 @@ tr.emphasis > td {
   cursor: default;
 }
 
+/* Every main level column equally wide, whether or not it is merged below; `--levels` is
+   their count, set by the page, so a narrow screen scrolls instead of squeezing them. */
+.plan {
+  table-layout: fixed;
+  min-width: calc(56px + var(--levels) * 46px);
+}
+
+.plan thead th:first-child {
+  width: 56px;
+}
+
+/* The columns that are 완료 in every row: one box over all of them, its word in the middle. */
+.plan td.done-block {
+  position: relative;
+}
+
+.plan td.done-block .step {
+  position: absolute;
+  inset: 3px;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .policy .widest {
   display: block;
   height: 0;

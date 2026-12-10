@@ -31,11 +31,13 @@ pub fn hexa_words() -> CalculateWords {
     CalculateWords::new(view::CALCULATE, view::WAITING, view::STALE)
 }
 
-/// The goal levels as answered, the defaults where missing.
+/// The goal levels as answered, the defaults where missing; a sub level the page does not
+/// offer (at or below `Tables::sure_sub`) reads as none.
 fn goal(pairs: &[(&str, &str)]) -> Goal {
+    let sub = parsed(pairs, "sub").unwrap_or(view::GOAL_SUB_DEFAULT);
     Goal {
         main: parsed(pairs, "main").unwrap_or(view::GOAL_MAIN_DEFAULT),
-        sub: parsed(pairs, "sub").unwrap_or(view::GOAL_SUB_DEFAULT),
+        sub: if sub <= tables().sure_sub() { 0 } else { sub },
     }
 }
 
@@ -46,8 +48,8 @@ pub fn hexa_fields(answers: &str) -> Vec<Field> {
     let pairs = answer_lines(answers);
     let goal = goal(&pairs);
     // a goal one round cannot meet cannot be picked
-    let levels = |key: &str, label: &str, initial: usize, goal_at: &dyn Fn(usize) -> Goal| {
-        let choices = (0..=tables.max_level).map(|level| {
+    let levels = |key: &str, label: &str, offered: &[usize], initial: usize, goal_at: &dyn Fn(usize) -> Goal| {
+        let choices = offered.iter().map(|&level| {
             Choice::new(view::goal_choice(level), level.to_string()).open_when(goal_at(level).fits(tables))
         });
         Field::list(key, label, choices).starting_at(initial.to_string()).half()
@@ -56,14 +58,17 @@ pub fn hexa_fields(answers: &str) -> Vec<Field> {
     let amount = |key: &str, label: &str, initial: String, hint: &dyn Fn(&str) -> String| {
         let text = answer(&pairs, key).unwrap_or_default();
         let written = parse_amount(text).ok().map(|m| num(m as u64));
-        Field::decimal(key, label, initial).half().grouped().hinted(hint(text)).written_as(written)
+        Field::decimal(key, label, initial).grouped().hinted(hint(text)).written_as(written)
     };
     let meso = |key: &str, label: &str, default: i64| {
-        amount(key, label, num(default as u64), &|text| view::amount_hint(text, default))
+        amount(key, label, num(default as u64), &|text| view::amount_hint(text, default)).half()
     };
+    let mains: Vec<usize> = (0..=tables.max_level).collect();
+    // no sub level a round pressed to its end reaches anyway
+    let subs: Vec<usize> = mains.iter().copied().filter(|&level| level == 0 || level > tables.sure_sub()).collect();
     vec![
-        levels("main", view::GOAL_MAIN, view::GOAL_MAIN_DEFAULT, &|main| Goal { main, ..goal }),
-        levels("sub", view::GOAL_SUB, view::GOAL_SUB_DEFAULT, &|sub| Goal { sub, ..goal }),
+        levels("main", view::GOAL_MAIN, &mains, view::GOAL_MAIN_DEFAULT, &|main| Goal { main, ..goal }),
+        levels("sub", view::GOAL_SUB, &subs, view::GOAL_SUB_DEFAULT, &|sub| Goal { sub, ..goal }),
         Field::note("sub_note", view::SUB_NOTE),
         meso("fragment", view::FRAGMENT, view::FRAGMENT_DEFAULT),
         meso("reset", view::RESET, tables.reset_meso as i64),

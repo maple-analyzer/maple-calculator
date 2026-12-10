@@ -28,6 +28,10 @@ import {
   textTable,
 } from "../ui.ts";
 
+type Cell = { text: string; role: string };
+/** The role of a cell whose goal is already met (`step_role` in hexa_page.rs). */
+const DONE = "done-action";
+
 /** The optimal strategy, laid out as the 주문의 흔적 page's policy table but read only: a
  * cell per number of attempts and main level, coloured by what to do there. */
 function planPanel(report: HexaReport): HTMLElement {
@@ -37,9 +41,20 @@ function planPanel(report: HexaReport): HTMLElement {
   const plain = plainCells(cells);
   const width = headers.length;
   const head = el("tr", "", headers.map((text) => el("th", "label", [text])));
-  const rows = Array.from({ length: plain.length / width }, (_, row) => {
-    const [label, ...steps] = plain.slice(row * width, (row + 1) * width);
-    const tds = steps.map(({ text, role }) => el("td", "", text ? [el("span", `step ${role}`, [text])] : []));
+  const lines = Array.from({ length: plain.length / width }, (_, row) => plain.slice(row * width, (row + 1) * width));
+  const step = ({ text, role }: Cell) => (text ? [el("span", `step ${role}`, [text])] : []);
+  // the last columns that are 완료 in every row become one cell, as the goal is met there whatever happens
+  const isDone = (cell: Cell) => cell.role === DONE;
+  let done = 0;
+  while (done < width - 1 && lines.every((line) => isDone(line[width - 1 - done]))) done += 1;
+  const rows = lines.map(([label, ...steps], row) => {
+    const tds = steps.slice(0, steps.length - done).map((cell) => el("td", "", step(cell)));
+    if (row === 0 && done > 0) {
+      const merged = el("td", "done-block", step(steps[steps.length - 1]));
+      merged.colSpan = done;
+      merged.rowSpan = lines.length;
+      tds.push(merged);
+    }
     return el("tr", "", [el("th", "", [label.text]), ...tds]);
   });
   const marks = plainCells(report.plan_marks);
@@ -50,6 +65,7 @@ function planPanel(report: HexaReport): HTMLElement {
     marks.flatMap((mark, index) => [el("dt", mark.role, [mark.text]), el("dd", "", [meanings[index]])]),
   );
   const table = el("table", "policy plan", [el("thead", "", [head]), el("tbody", "", rows)]);
+  table.style.setProperty("--levels", String(width - 1));
   return panel(title, [el("div", "scroll", [table]), legend, note(report.plan_note)]);
 }
 

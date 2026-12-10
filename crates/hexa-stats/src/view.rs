@@ -14,8 +14,8 @@ use crate::strategy::{KINDS, Kind, Step};
 pub const GOAL_MAIN: &str = "목표 메인 레벨";
 pub const GOAL_SUB: &str = "목표 서브 레벨";
 /// The goal the page opens with.
-pub const GOAL_MAIN_DEFAULT: usize = 10;
-pub const GOAL_SUB_DEFAULT: usize = 7;
+pub const GOAL_MAIN_DEFAULT: usize = 7;
+pub const GOAL_SUB_DEFAULT: usize = 0;
 pub const FRAGMENT: &str = "조각 1개 가격 (메소)";
 /// A fragment's price the page opens with: a market price, not a game number.
 pub const FRAGMENT_DEFAULT: i64 = 7_000_000;
