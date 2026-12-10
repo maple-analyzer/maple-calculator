@@ -135,6 +135,14 @@ impl Model {
         f64::from(self.fragments[s.main])
     }
 
+    /// The largest number of fragments every attempt's cost is a whole multiple of.
+    pub fn fragment_unit(&self) -> u32 {
+        fn gcd(a: u32, b: u32) -> u32 {
+            if b == 0 { a } else { gcd(b, a % b) }
+        }
+        self.fragments.iter().copied().fold(0, gcd)
+    }
+
     /// Meso the next attempt from `s` costs.
     pub fn attempt_meso(&self, s: State) -> f64 {
         self.fragments(s) * self.case.fragment_meso

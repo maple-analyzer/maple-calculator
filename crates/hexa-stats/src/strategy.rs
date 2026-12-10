@@ -41,14 +41,50 @@ impl Policy {
     pub fn resets_at(&self, model: &Model, s: State) -> bool {
         self.reset[model.index(s)]
     }
+
+    /// What the strategy does with `n` attempts used and the main at `main`. Those two fix the
+    /// sum of the subs, so the states left differ only in the larger sub.
+    pub fn step(&self, model: &Model, n: usize, main: usize) -> Step {
+        // the states of this layer and main level, the larger sub ascending
+        let states: Vec<State> = model.layers[n].iter().copied().filter(|s| s.main == main).collect();
+        if states.is_empty() {
+            return Step::None;
+        }
+        let goal = model.case.goal;
+        if states.iter().all(|&s| goal.met(s)) {
+            return Step::Done;
+        }
+        let kept: Vec<usize> = states.iter().filter(|&&s| !self.resets_at(model, s)).map(|s| s.big).collect();
+        match kept.first() {
+            None => Step::Reset,
+            Some(_) if kept.len() == states.len() => Step::Press,
+            Some(&from) => {
+                // the larger sub kept from a level up: `tests::optimal_steps_are_thresholds`
+                debug_assert_eq!(kept.len(), states.last().map_or(0, |s| s.big) - from + 1, "not a threshold");
+                Step::PressFrom(from)
+            }
+        }
+    }
+}
+
+/// What a strategy does at a number of attempts and a main level (`Policy::step`); the goal
+/// met counts as kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// No state has these attempts and this main level.
+    None,
+    /// Every state here meets the goal.
+    Done,
+    Press,
+    Reset,
+    /// Press on when the larger sub is at this level or above, reset below it.
+    PressFrom(usize),
 }
 
 /// What a strategy costs until the goal is met, and what pressing the rest of that round
 /// would add.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Outcome {
-    /// Chance that one round meets the goal.
-    pub round_success: f64,
     /// Expected meso until the goal: fragments at their price, plus resets.
     pub meso: f64,
     pub fragments: f64,
@@ -170,7 +206,6 @@ pub fn evaluate(model: &Model, policy: &Policy) -> Outcome {
     let case = model.case;
     let resets = fail / success;
     Outcome {
-        round_success: success,
         meso: fragments / success * case.fragment_meso + resets * case.reset_meso,
         fragments: fragments / success,
         resets,
@@ -256,7 +291,7 @@ mod tests {
     fn goal_met_from_the_start_costs_nothing() {
         let m = model(0, 0, 7_000_000.0, false);
         let out = solve(&m, Kind::Optimal).1;
-        assert_eq!((out.meso, out.resets, out.round_success), (0.0, 0.0, 1.0));
+        assert_eq!((out.meso, out.resets), (0.0, 0.0));
         // finishing is the whole naive round
         assert!((out.final_levels.iter().sum::<f64>() - m.attempts as f64).abs() < 1e-9);
         assert!(out.finish_fragments > 0.0);
@@ -271,6 +306,51 @@ mod tests {
             assert!((main + big + small - m.attempts as f64).abs() < 1e-9);
             assert!(main >= 7.0 && big >= 8.0 && small <= big);
         }
+    }
+
+    /// The optimal strategy resets below a level of the larger sub and presses on from it, for
+    /// every goal, with the event and without, and reset costs from free to dear.
+    #[test]
+    fn optimal_steps_are_thresholds() {
+        let tables = Tables::load();
+        for reset_meso in [0.0, 10_000_000.0, 1e9, 1e11] {
+            for event in [false, true] {
+                for main in 0..=tables.max_level {
+                    for sub in 0..=tables.max_level {
+                        let case = Case { goal: Goal { main, sub }, fragment_meso: 7_000_000.0, reset_meso, event };
+                        let Ok(m) = Model::new(&tables, case) else { continue };
+                        let (pol, _) = solve(&m, Kind::Optimal);
+                        for n in m.reset_after..m.attempts {
+                            for level in 0..=m.max_level {
+                                // along the larger sub, once kept always kept
+                                let resets: Vec<bool> = m.layers[n]
+                                    .iter()
+                                    .filter(|s| s.main == level && !m.case.goal.met(**s))
+                                    .map(|&s| pol.resets_at(&m, s))
+                                    .collect();
+                                let ok = resets.windows(2).all(|w| w[0] || !w[1]);
+                                assert!(ok, "{main}/{sub} {reset_meso} {event}: {n} {level}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn steps_of_a_known_goal() {
+        let m = model(10, 7, 7_000_000.0, false);
+        let (pol, _) = solve(&m, Kind::Optimal);
+        assert_eq!(pol.step(&m, 10, 3), Step::Reset);
+        assert_eq!(pol.step(&m, 10, 4), Step::PressFrom(4));
+        assert_eq!(pol.step(&m, 10, 5), Step::Press);
+        assert_eq!(pol.step(&m, 14, 5), Step::PressFrom(7));
+        assert_eq!(pol.step(&m, 19, 10), Step::PressFrom(6));
+        assert_eq!(pol.step(&m, 12, 13), Step::None);
+        // with the main at 0 after 10 attempts the larger sub is 5 or more: a sub goal of 3 is met
+        let easy = model(0, 3, 7_000_000.0, false);
+        assert_eq!(solve(&easy, Kind::Optimal).0.step(&easy, 10, 0), Step::Done);
     }
 
     /// A seeded simulation of the optimal strategy agrees with its expectation.

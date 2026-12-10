@@ -3,7 +3,9 @@
 Hexa stat (헥사스탯) cost calculator for MapleStory, website only (no TUI). Given a goal
 (main option at level X or above, and the larger sub option at level Y or above), the
 fragment price, the reset cost and the event, it reports the expected cost until the goal
-under three strategies side by side, and what pressing the rest of that round adds.
+under three strategies side by side, the chance of meeting the goal within a number of
+fragments (a figure, and a row for the fragments held), the optimal strategy as a table, and
+what pressing the rest of that round adds.
 
 Rust only: the model was sketched in Python during the design discussion (not kept); its
 numbers are pinned in `strategy::tests::matches_the_sketch`. `info.md` is the user's own
@@ -17,7 +19,9 @@ description of the game and the request, in Korean; leave it as it is.
 | `data/rules.csv` | attempts per round, reset threshold, level cap, event, default reset cost |
 | `src/game.rs` | the round as a Markov chain over (main, big sub, small sub) |
 | `src/strategy.rs` | the three strategies, their expectations (module doc: renewal, Dinkelbach) |
-| `src/report.rs` | one case solved for every strategy |
+| `src/report.rs` | one case solved for every strategy; the optimal plan table |
+| `src/chance.rs` | exact chance within n fragments (renewal sum, then its geometric tail) |
+| `src/chart.rs` | that chance as an SVG figure, drawn with the shared `crates/maple-chart` |
 | `src/format.rs`, `src/view.rs` | the page's numbers and words |
 | `examples/hexa_page.rs` | the result screen as text, and the solve time (~0.3 ms) |
 
@@ -42,8 +46,18 @@ description of the game and the request, in Korean; leave it as it is.
 - Fragment price default 7,000,000 meso (`view::FRAGMENT_DEFAULT`, a market price); the
   reset cost default comes from `rules.csv`.
 - The page calculates only when its button is pressed, as star force does.
-- The strategy table (when to reset, per attempt and state) is decided after the
-  calculator is in use; `Policy::resets_at` already answers it per state.
+- The strategy table shows the optimal strategy only: rows = attempts used from
+  `reset_after`, columns = main level, cells = 계속 / 초기화 / "N↑" (press on when the larger
+  sub is N or above). Attempts and main fix the subs' sum, so the larger sub is the only
+  thing left; the optimal reset set is a threshold in it (`optimal_steps_are_thresholds`,
+  every goal, event, reset 0–1e11). `Step::PressAt` renders a non-threshold truthfully.
+- The chance counts fragments only, resets left out; the note under the figure gives the
+  resets' share of the optimal total cost. Summed exactly per fragment unit (no grid) until
+  the decay settles, then its geometric tail (agrees with the full sum to 1e-9).
+- The figure sits right under the cost table (the user wants it seen; tables get skipped).
+  A cost-table visualisation is deferred behind it.
+- Number boxes take only digits (and one point for decimals), on every page (`numbersOnly`
+  in `web/src/ui.ts`). "너무 큰 금액이에요" stays as an `i64` overflow guard.
 
 ## Commands
 

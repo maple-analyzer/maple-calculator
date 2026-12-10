@@ -1,4 +1,5 @@
-// 헥사스탯: the goal and prices on the left, the three strategies side by side on the right.
+// 헥사스탯: the goal and prices on the left, the three strategies side by side on the right:
+// their costs, the chance against the fragments held, the optimal plan, and finishing a round.
 // Every word and number of the result comes from wasm (crates/maple-wasm/src/hexa_page.rs).
 //
 // A case solves in well under a millisecond, but as on the star force page nothing is worked
@@ -13,20 +14,61 @@ import {
   ask,
   calculateButton,
   calculator,
+  el,
+  figure,
   headerRows,
   keepFocus,
+  note,
   pairs,
   panel,
+  plainCells,
   type Question,
   showResult,
   takeWaiting,
   textTable,
 } from "../ui.ts";
 
+/** The optimal strategy, laid out as the 주문의 흔적 page's policy table but read only: a
+ * cell per number of attempts and main level, coloured by what to do there. */
+function planPanel(report: HexaReport): HTMLElement {
+  const source = report.plan;
+  const { title, headers, cells } = source; // each read copies out of wasm
+  source.free();
+  const plain = plainCells(cells);
+  const width = headers.length;
+  const head = el("tr", "", headers.map((text) => el("th", "label", [text])));
+  const rows = Array.from({ length: plain.length / width }, (_, row) => {
+    const [label, ...steps] = plain.slice(row * width, (row + 1) * width);
+    const tds = steps.map(({ text, role }) => el("td", "", text ? [el("span", `step ${role}`, [text])] : []));
+    return el("tr", "", [el("th", "", [label.text]), ...tds]);
+  });
+  const marks = plainCells(report.plan_marks);
+  const meanings = report.plan_meanings;
+  const legend = el(
+    "dl",
+    "legend",
+    marks.flatMap((mark, index) => [el("dt", mark.role, [mark.text]), el("dd", "", [meanings[index]])]),
+  );
+  const table = el("table", "policy plan", [el("thead", "", [head]), el("tbody", "", rows)]);
+  return panel(title, [el("div", "scroll", [table]), legend, note(report.plan_note)]);
+}
+
+/** The chance against the fragments held, right under the costs it pictures; none for a goal
+ * met from the start. */
+function chancePanel(report: HexaReport): HTMLElement[] {
+  const svg = report.chart;
+  if (!svg) return [];
+  const frame = figure(report.chart_title, svg);
+  frame.append(note(report.chart_note));
+  return [frame];
+}
+
 function layOut(host: HTMLElement, report: HexaReport): void {
   host.replaceChildren(
     panel("", [pairs(headerRows(report.header))]),
     textTable(report.costs, 1, [report.cost_note, ...report.kind_notes]),
+    ...chancePanel(report),
+    planPanel(report),
     textTable(report.finish, 1, [report.finish_note]),
   );
 }

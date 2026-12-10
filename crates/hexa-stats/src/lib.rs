@@ -3,8 +3,11 @@
 //!
 //! `data` -> `game` (the round as a Markov chain over option levels) -> `strategy` (naive,
 //! reset when the goal is out of reach, and the expected-cost optimum). `format` and `view`
-//! write it as text for the website.
+//! write it as text for the website, `chance` and
+//! `chart` the chance of meeting the goal within a number of fragments.
 
+pub mod chance;
+pub mod chart;
 pub mod data;
 pub mod format;
 pub mod game;

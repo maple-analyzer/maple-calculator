@@ -1,5 +1,5 @@
 //! How numbers are written for the player, as plain text, so a rounding rule lives here once.
-//! No colours, no layout. Meso amounts are written as on the star force page.
+//! No colours, no layout.
 
 const MAN: i64 = 10_000;
 const EOK: i64 = 100_000_000;
@@ -16,28 +16,6 @@ pub fn num(value: u64) -> String {
         grouped.push(ch);
     }
     grouped
-}
-
-/// Meso in the largest unit it reaches once rounded: 조 / 억 with one decimal, 만 and plain
-/// meso whole. "2.9조", "80.3억", "700만", "3,000메소"; 99,995,000 is "1.0억", not "10,000만".
-pub fn meso(amount: f64) -> String {
-    // (unit, name, whether it takes a decimal), largest first
-    const UNITS: [(i64, &str, bool); 4] = [(JO, "조", true), (EOK, "억", true), (MAN, "만", false), (1, "메소", false)];
-    let amount = amount.max(0.0);
-    for (unit, name, decimal) in UNITS {
-        let scale = if decimal { 10.0 } else { 1.0 };
-        let scaled = (amount * scale / unit as f64).round();
-        if scaled < scale && unit > 1 {
-            continue;
-        }
-        let scaled = scaled as u64;
-        return if decimal {
-            format!("{}.{}{name}", num(scaled / 10), scaled % 10)
-        } else {
-            format!("{}{name}", num(scaled))
-        };
-    }
-    unreachable!("the last unit takes any amount")
 }
 
 /// Meso written out in full, unit by unit, the zero ones left out: "1000만 메소", "700만 메소".
@@ -67,11 +45,11 @@ pub enum BadAmount {
 
 /// An amount the player types, `default` while the box is empty.
 pub fn amount_or(text: &str, default: i64) -> Result<i64, BadAmount> {
-    if text.trim().is_empty() { Ok(default) } else { parse_meso(text) }
+    if text.trim().is_empty() { Ok(default) } else { parse_amount(text) }
 }
 
-/// An amount of meso the player types, separators allowed: "7,000,000".
-pub fn parse_meso(text: &str) -> Result<i64, BadAmount> {
+/// An amount the player types (meso, fragments), separators allowed: "7,000,000".
+pub fn parse_amount(text: &str) -> Result<i64, BadAmount> {
     let digits = text.trim().replace(',', "");
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(BadAmount::NotNumber);
@@ -110,6 +88,42 @@ pub fn percent(chance: f64) -> String {
     format!("{p:.d$}%")
 }
 
+/// The chance of meeting the goal within a budget, with one decimal: "37.2%". What rounds to
+/// 100.0% or 0.0% without being certain or hopeless says so instead: "99.9% 이상", "0.1% 미만".
+pub fn chance(p: f64) -> String {
+    let tenths = (p * 1000.0).round();
+    if p >= 1.0 {
+        "100%".to_string()
+    } else if tenths >= 1000.0 {
+        "99.9% 이상".to_string()
+    } else if p > 0.0 && tenths < 1.0 {
+        "0.1% 미만".to_string()
+    } else {
+        format!("{:.1}%", tenths / 10.0)
+    }
+}
+
+/// A fragment count on a figure's axis: in 억 or 만 once the axis reaches them, with as many
+/// decimals as the step between ticks needs. "2,500", "40만", "1.5억".
+pub fn fragment_tick(value: f64, step: f64, high: f64) -> String {
+    let (unit, name) = if high >= 1e8 {
+        (1e8, "억")
+    } else if high >= 1e5 {
+        (1e4, "만")
+    } else {
+        (1.0, "")
+    };
+    if value <= 0.0 {
+        return "0".to_string();
+    }
+    let (value, step) = (value / unit, step / unit);
+    let decimals = if step >= 1.0 { 0 } else { (-step.log10().floor()) as usize };
+    if decimals == 0 {
+        return format!("{}{name}", num(value.round() as u64));
+    }
+    format!("{value:.decimals$}{name}")
+}
+
 /// A share as a whole percent, as an event is named: "20%".
 pub fn whole_percent(share: f64) -> String {
     format!("{}%", (share * 100.0).round())
@@ -121,20 +135,12 @@ mod tests {
 
     #[test]
     fn numbers() {
-        assert_eq!(meso(2_856_651_000_000.0), "2.9조");
-        assert_eq!(meso(8_032_000_000.0), "80.3억");
-        assert_eq!(meso(99_995_000.0), "1.0억");
-        assert_eq!(meso(7_000_000.0), "700만");
         assert_eq!(full_meso(10_000_000), "1000만 메소");
         assert_eq!(full_meso(7_000_500), "700만 500메소");
-        assert_eq!(meso(0.0), "0메소");
-        assert_eq!(meso(9_999_999_950_000.0), "10.0조");
-        assert_eq!(meso(3_000.0), "3,000메소");
-        assert_eq!(meso(5_000.0), "1만");
-        assert_eq!(parse_meso(" 7,000,000 "), Ok(7_000_000));
+        assert_eq!(parse_amount(" 7,000,000 "), Ok(7_000_000));
         assert_eq!(amount_or(" ", 5), Ok(5));
-        assert_eq!(parse_meso("-1"), Err(BadAmount::NotNumber));
-        assert_eq!(parse_meso("99999999999999999999"), Err(BadAmount::TooLarge));
+        assert_eq!(parse_amount("-1"), Err(BadAmount::NotNumber));
+        assert_eq!(parse_amount("99999999999999999999"), Err(BadAmount::TooLarge));
         assert_eq!(count(408_093.4, "개"), "408,093개");
         assert_eq!(count(2.43, "번"), "2.4번");
         assert_eq!(percent(0.35), "35.0%");
@@ -146,6 +152,15 @@ mod tests {
         assert_eq!(percent(0.0000023555), "0.000236%");
         assert_eq!(percent(1.0), "100.0%");
         assert_eq!(whole_percent(0.2), "20%");
+        assert_eq!(chance(0.3724), "37.2%");
+        assert_eq!(chance(0.99996), "99.9% 이상");
+        assert_eq!(chance(1.0), "100%");
+        assert_eq!(chance(0.00004), "0.1% 미만");
+        assert_eq!(chance(0.0), "0.0%");
+        assert_eq!(fragment_tick(2500.0, 500.0, 4000.0), "2,500");
+        assert_eq!(fragment_tick(0.0, 100_000.0, 2e6), "0");
+        assert_eq!(fragment_tick(400_000.0, 100_000.0, 2e6), "40만");
+        assert_eq!(fragment_tick(150_000_000.0, 50_000_000.0, 6e8), "1.5억");
         assert_eq!(level(7.26), "7.3");
     }
 }

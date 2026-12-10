@@ -417,7 +417,10 @@ tr.emphasis > td {
   padding-right: 10px;
 }
 
-.policy button {
+/* The 헥사스탯 plan's cells (`.plan .step`) look the same, but cannot be pressed. */
+.policy button,
+.plan .step {
+  display: block;
   width: 100%;
   min-width: 40px;
   padding: 6px 2px;
@@ -426,6 +429,10 @@ tr.emphasis > td {
   border: 1px solid var(--surface0);
   border-radius: 6px;
   cursor: pointer;
+}
+
+.plan .step {
+  cursor: default;
 }
 
 .policy .widest {

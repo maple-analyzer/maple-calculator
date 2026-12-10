@@ -36,6 +36,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 name = "chuop"
 version = "0.1.0"
 dependencies = [
+ "maple-chart",
  "maple-theme",
 ]
 
@@ -127,6 +128,9 @@ dependencies = [
 [[package]]
 name = "hexa-stats"
 version = "0.1.0"
+dependencies = [
+ "maple-chart",
+]
 
 [[package]]
 name = "jh"
@@ -172,6 +176,10 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "maple-chart"
+version = "0.1.0"
 
 [[package]]
 name = "maple-theme"
@@ -340,6 +348,9 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "starforce"
 version = "0.1.0"
+dependencies = [
+ "maple-chart",
+]
 
 [[package]]
 name = "syn"

@@ -1,7 +1,7 @@
 // What every calculator page is built from: elements, the form, and the result pieces.
 // The words and numbers come from wasm; this file only lays them out.
 
-import { type Field, type Pair, type TextTable, grouped_typing } from "./wasm/maple_wasm.js";
+import { type Field, type Pair, type TextCell, type TextTable, grouped_typing } from "./wasm/maple_wasm.js";
 
 type Child = Node | string;
 type Attributes = Record<string, string>;
@@ -123,16 +123,21 @@ export function note(text: string): HTMLElement {
 /** A table whose words and cell roles come from wasm, in a titled box with `notes` under it.
  * Columns after the first `leftColumns` are right-aligned. The table is copied out of wasm
  * and given back. */
+/** Text cells copied out of wasm, each freed. */
+export function plainCells(cells: TextCell[]): { text: string; role: string }[] {
+  return cells.map((cell) => {
+    const { text, role } = cell;
+    cell.free();
+    return { text, role };
+  });
+}
+
 export function textTable(source: TextTable, leftColumns: number, notes: string[] = []): HTMLElement {
   const { title, headers: titles, cells } = source; // each read copies out of wasm
   source.free();
   const width = titles.length;
   const side = (column: number) => (column < leftColumns ? "" : "right");
-  const plain = cells.map((cell, index) => {
-    const { text, role } = cell;
-    cell.free();
-    return { text, className: `${role} ${side(index % width)}` };
-  });
+  const plain = plainCells(cells).map(({ text, role }, index) => ({ text, className: `${role} ${side(index % width)}` }));
   const rows = Array.from({ length: plain.length / width }, (_, row) => ({
     cells: plain.slice(row * width, (row + 1) * width),
   }));
@@ -278,6 +283,55 @@ window.addEventListener("pointercancel", released, true);
 
 const afterPress = (act: () => void) => (pressing ? waiting.push(act) : act());
 
+/** Let a box take only what its number can be written with: digits, and for a decimal one
+ * point. A key that types anything else does nothing. Pasted text with anything else in it
+ * (a unit such as "700만", a point in a whole amount) is refused whole rather than joined into
+ * another number. An input method (Hangul) cannot be stopped while it composes, so what it
+ * composed is taken back out once it is done. A grouped amount keeps its separators, which grouping puts
+ * back in place anyway. Registered before `groupWhileTyping`, so grouping sees the clean text. */
+function numbersOnly(input: HTMLInputElement, decimal: boolean, grouped: boolean): void {
+  const strange = decimal ? /[^\d.,]/g : /[^\d,]/g;
+  const clean = (text: string): string => {
+    let kept = text.replace(strange, "");
+    if (!grouped) kept = kept.replace(/,/g, "");
+    if (decimal) {
+      const point = kept.indexOf(".");
+      if (point >= 0) kept = kept.slice(0, point + 1) + kept.slice(point + 1).replace(/\./g, "");
+    }
+    return kept;
+  };
+  const tidy = (): void => {
+    const { value, selectionStart: at } = input;
+    const kept = clean(value);
+    if (kept === value) return;
+    input.value = kept;
+    const caret = at === null ? kept.length : clean(value.slice(0, at)).length;
+    input.setSelectionRange(caret, caret);
+  };
+  // what a pasted number may hold besides what `clean` keeps: spaces and separators
+  const pastable = (text: string): boolean => clean(text.replace(/[\s,]/g, "")) === text.replace(/[\s,]/g, "");
+  input.addEventListener("beforeinput", (event) => {
+    const typed = event.inputType === "insertText" && event.data !== null && clean(event.data) !== event.data;
+    const pasted = event.inputType === "insertFromPaste" || event.inputType === "insertFromDrop";
+    const text = event.dataTransfer?.getData("text/plain") ?? event.data ?? "";
+    if (typed || (pasted && !pastable(text))) event.preventDefault();
+  });
+  input.addEventListener("input", (event) => {
+    if (!(event as InputEvent).isComposing) tidy();
+  });
+  let beforeComposing = { value: "", at: 0 };
+  input.addEventListener("compositionstart", () => {
+    beforeComposing = { value: input.value, at: input.selectionStart ?? input.value.length };
+  });
+  input.addEventListener("compositionend", () => {
+    if (clean(input.value) !== input.value) {
+      input.value = beforeComposing.value;
+      input.setSelectionRange(beforeComposing.at, beforeComposing.at);
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
 /** Group a typed amount in threes as it is typed, the cursor staying after the same digit.
  * Deleting a separator deletes the digit next to it instead, as the separator would only
  * come back. */
@@ -355,6 +409,7 @@ function row(field: Question, set: (value: string) => void): Row {
       afterPress(() => set(typed));
     });
     input.addEventListener("focus", () => input.select());
+    numbersOnly(input, !count && !field.grouped, field.grouped);
     if (field.grouped) groupWhileTyping(input);
     const node = framed("label", count ? el("div", "with-unit", [input, field.unit]) : input);
     const hint = field.hint === undefined ? undefined : el("p", "field-hint", []);
