@@ -1,5 +1,9 @@
 # 메이플스토리 계산기
 
+![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![WebAssembly](https://img.shields.io/badge/WebAssembly-654FF0?logo=webassembly&logoColor=white)
+
 메이플스토리 강화에 드는 비용을 미리 계산해 보는 프로그램 모음이에요.
 
 설치 없이 웹에서 바로 쓸 수 있어요: <https://maple-analyzer.github.io/maple-calculator/>
