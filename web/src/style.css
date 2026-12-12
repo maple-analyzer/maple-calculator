@@ -137,31 +137,55 @@ main {
 /* --- Form -------------------------------------------------------------------------------- */
 
 /* Six columns. A row takes them all unless it is a `half` question (two to a row), or a
-   `narrow` one, which ends the row of the question before it. */
-.form {
+   `narrow` one, which ends the row of the question before it. A layer of the form lays its
+   questions out the same way. */
+.form,
+.layers > .layer {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 
-.form > * {
+:is(.form, .layer) > * {
   grid-column: 1 / -1;
 }
 
-.form > .half {
+:is(.form, .layer) > .half {
   grid-column: span 3;
 }
 
-.form > :has(+ .narrow) {
+:is(.form, .layer) > :has(+ .narrow) {
   grid-column: span 4;
 }
 
-.form > .narrow {
+:is(.form, .layer) > .narrow {
   grid-column: span 2;
 }
 
-.form > h2 {
+:is(.form, .layer) > h2 {
   margin: 8px 0 0;
+}
+
+/* The layers of the form lie over each other in one place, as tall as the tallest. */
+.form > .layers {
+  display: grid;
+}
+
+.layers > .layer {
+  grid-area: 1 / 1;
+  align-content: start;
+}
+
+/* A question of the other mode, in a layer: unseen, but keeping its room. */
+.layer > .unseen {
+  visibility: hidden;
+}
+
+/* A rule between two sections of the form. */
+:is(.form, .layer) > hr.divider {
+  margin: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--surface0);
 }
 
 .field {
@@ -264,7 +288,7 @@ a:focus-visible {
    question on its row. */
 .field.spaced,
 .field.spaced + .field.narrow,
-.form > h2.spaced {
+:is(.form, .layer) > h2.spaced {
   margin-top: 8px;
   padding-top: 14px;
   border-top: 1px solid var(--surface0);

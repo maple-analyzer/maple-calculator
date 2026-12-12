@@ -20,24 +20,23 @@ pub fn num(value: f64) -> String {
 /// Thousandths in a typed decimal (a weight, a score): three places are kept.
 pub const THOUSANDTHS: i64 = 1000;
 
-/// Largest whole part a typed decimal may have.
+/// Largest value a typed decimal may have.
 pub const MAX_WHOLE: i64 = 1_000_000;
 
-/// A typed nonnegative decimal with at most three places, in thousandths: "3.5" -> 3500.
-/// Separators are allowed in the whole part. None when it is anything else.
+/// A typed nonnegative decimal with a whole part and at most three places, in thousandths:
+/// "3.5" -> 3500. Surrounding blanks and separators are dropped. None when it is anything else
+/// or above `MAX_WHOLE`. The same rule as `chuop::fixed::Milli::parse`.
 pub fn parse_decimal(text: &str) -> Option<i64> {
     let text = text.trim().replace(',', "");
     let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    if whole.is_empty() && part.is_empty() || !digits(whole) || !digits(part) || part.len() > 3 {
+    if whole.is_empty() || !digits(whole) || !digits(part) || part.len() > 3 {
         return None;
     }
-    let whole: i64 = if whole.is_empty() { 0 } else { whole.parse().ok()? };
-    if whole > MAX_WHOLE {
-        return None;
-    }
+    let whole: i64 = whole.parse().ok()?;
     let part: i64 = format!("{part:0<3}").parse().ok()?;
-    Some(whole * THOUSANDTHS + part)
+    let units = whole.checked_mul(THOUSANDTHS)?.checked_add(part)?;
+    (units <= MAX_WHOLE * THOUSANDTHS).then_some(units)
 }
 
 /// Thousandths written back as a decimal without trailing zeros: 3500 -> "3.5", 2000 -> "2".
@@ -103,7 +102,9 @@ mod tests {
     fn decimals() {
         assert_eq!(parse_decimal("3.5"), Some(3500));
         assert_eq!(parse_decimal(" 1,000 "), Some(1_000_000));
-        assert_eq!(parse_decimal(".25"), Some(250));
+        assert_eq!(parse_decimal(".25"), None);
+        assert_eq!(parse_decimal("1000000"), Some(1_000_000_000));
+        assert_eq!(parse_decimal("1000000.001"), None);
         assert_eq!(parse_decimal("2."), Some(2000));
         assert_eq!(parse_decimal("0.1234"), None);
         assert_eq!(parse_decimal("-1"), None);

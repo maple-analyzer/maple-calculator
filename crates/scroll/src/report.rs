@@ -1,9 +1,7 @@
 //! Everything the screen shows, computed once. Display code only formats this.
 
 use crate::chaos::{ChaosSolution, ChaosState, solve_chaos};
-use crate::config::{
-    ChaosConfig, ChaosError, ChaosGoal, ItemConfig, build_chaos, build_params, score_units, units_score,
-};
+use crate::config::{ChaosConfig, ChaosError, ChaosGoal, ItemConfig, build_chaos, build_params, score_units};
 use crate::solver::{Action, Actions, Components, Params, Solution, State, option_totals, solve_optimal};
 
 /// The state-independent work for one item. Kept by the TUI so changing only the state
@@ -70,9 +68,14 @@ impl SolvedChaos {
         Ok(Self { config, goal, solution })
     }
 
+    /// Score units -> thousandths.
+    pub fn score_of(&self, units: usize) -> i64 {
+        units as i64 * self.goal.unit
+    }
+
     /// The highest score (thousandths) `succ` successes can have below the target.
     pub fn reach_score(&self, succ: usize) -> i64 {
-        units_score(self.solution.reach(succ), self.goal.unit)
+        self.score_of(self.solution.reach(succ))
     }
 }
 
@@ -120,7 +123,9 @@ pub fn build_chaos_report(
         return Err(ChaosStateError::TooMany { n_slots: params.n_slots });
     }
     let units = score_units(score, item.goal.unit);
-    if units < params.target && units > item.solution.reach(succ) {
+    let possible =
+        if units >= params.target { item.solution.reaches_target(succ) } else { units <= item.solution.reach(succ) };
+    if !possible {
         return Err(ChaosStateError::ScoreTooHigh { best: item.reach_score(succ) });
     }
     let state = (succ, fail, units.min(params.target));

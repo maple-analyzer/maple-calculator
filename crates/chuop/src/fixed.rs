@@ -23,10 +23,12 @@ impl Milli {
         Milli(units * SCALE)
     }
 
-    /// Parse text such as "120", "0.03" or "1.". None when it is not a plain decimal with at
-    /// most `DECIMALS` places, or is above `MAX_WHOLE`.
+    /// Parse text such as "120", "0.03", "1." or " 1,000.5 ": surrounding blanks and
+    /// separators are dropped. None when the rest is not a plain decimal with a whole part and
+    /// at most `DECIMALS` places, or is above `MAX_WHOLE`.
     pub fn parse(text: &str) -> Option<Milli> {
-        let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
+        let text = text.trim().replace(',', "");
+        let (whole, frac) = text.split_once('.').unwrap_or((&text, ""));
         let all_digits = |part: &str| part.chars().all(|ch| ch.is_ascii_digit());
         if whole.is_empty() || !all_digits(whole) || !all_digits(frac) || frac.len() > DECIMALS {
             return None;
@@ -72,6 +74,7 @@ mod tests {
         }
         assert_eq!(Milli::parse("1."), Some(Milli(1_000)));
         assert_eq!(Milli::parse("1000000"), Some(Milli(1_000_000_000)));
+        assert_eq!(Milli::parse(" 1,000.5 "), Some(Milli(1_000_500)));
     }
 
     #[test]

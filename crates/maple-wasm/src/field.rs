@@ -40,9 +40,14 @@ impl Choice {
 /// - "heading": not a question: `label` is written above the questions that follow; a
 ///   `spaced` one is set apart from those above by a rule, as a new section.
 /// - "note": not a question: `label` is a remark written between the questions.
+/// - "divider": not a question: a rule across the form between two sections.
 ///
 /// `disabled` questions are shown, so the form keeps its shape, but cannot be answered and
-/// their answers are not sent. `half` questions sit two to a row. A `narrow` question sits at
+/// their answers are not sent. Questions with a `layer` are drawn in that layer, and every
+/// layer of the form lies over the same place, as tall as the tallest: the questions of one
+/// mode and of another take turns there, and what is below stays where it is. The questions
+/// of a layer not shown are `hidden` (unseen, keeping their room) and disabled; their answers
+/// are kept for when they come back. `half` questions sit two to a row. A `narrow` question sits at
 /// the end of the row of the question before it, which takes the rest. `spaced` questions
 /// begin a group: they stand apart from the question above. A question with a `hint` has a
 /// line under its control for it, kept even while the hint is empty, so the form keeps its
@@ -59,6 +64,8 @@ pub struct Field {
     pub max: u32,
     pub unit: String,
     pub disabled: bool,
+    pub hidden: bool,
+    pub layer: String,
     pub half: bool,
     pub narrow: bool,
     pub spaced: bool,
@@ -79,6 +86,8 @@ impl Field {
             max: 0,
             unit: String::new(),
             disabled: false,
+            hidden: false,
+            layer: String::new(),
             half: false,
             narrow: false,
             spaced: false,
@@ -113,9 +122,19 @@ impl Field {
         Self::new(key, label, "note")
     }
 
+    pub fn divider(key: &str) -> Self {
+        Self::new(key, "", "divider")
+    }
+
     /// The same question, shown but not asked unless `asked`.
     pub fn asked_when(self, asked: bool) -> Self {
-        Self { disabled: !asked, ..self }
+        Self { disabled: !asked || self.hidden, ..self }
+    }
+
+    /// The same question, drawn in the layer `name`, which is `shown` or hidden whole: a hidden
+    /// layer's questions are not asked either.
+    pub fn in_layer(self, name: &str, shown: bool) -> Self {
+        Self { layer: name.into(), hidden: !shown, disabled: self.disabled || !shown, ..self }
     }
 
     /// The same question, two to a row.
@@ -233,4 +252,11 @@ pub fn parsed<T: std::str::FromStr>(pairs: &[(&str, &str)], key: &str) -> Option
 /// Whether the on/off question `key` was answered with on.
 pub fn is_on(pairs: &[(&str, &str)], key: &str) -> bool {
     answer(pairs, key) == Some("true")
+}
+
+/// An amount being typed, grouped in threes, for any page's `grouped` question; None leaves it
+/// as typed. (The grouping rule is written once, in the star force crate's `format`.)
+#[wasm_bindgen]
+pub fn grouped_typing(text: &str) -> Option<String> {
+    starforce::format::typing(text)
 }

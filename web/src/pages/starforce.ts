@@ -18,7 +18,6 @@ import {
   allAnswerLines,
   answerLines,
   ask,
-  calculateButton,
   calculator,
   el,
   figure,
@@ -28,7 +27,7 @@ import {
   panel,
   type Question,
   showResult,
-  takeWaiting,
+  solveOnPress,
   table,
   textTable,
 } from "../ui.ts";
@@ -95,76 +94,32 @@ function layOut(host: HTMLElement, report: StarforceReport): void {
 export function starforcePage(host: HTMLElement, answers: Answers): () => void {
   const { form, result } = calculator(host);
   const words = starforce_words();
-  const { calculate: label, waiting, stale } = words;
+  const { calculate, waiting, stale } = words;
   words.free();
 
   let asked: Question[] = [];
-  let item: StarforceItem | undefined;
-  let itemKey = "";
-  let shownKey: string | undefined; // the answers of the result shown, if any
-  let pending = 0; // the timer of a solve waiting for the page to show that it is busy
-
-  /** The answers that make the case (all but the budget), and all of them. */
-  const keys = () => ({
-    item: answerLines(
-      asked.filter((field) => field.key !== BUDGET_KEY),
-      answers,
-    ),
-    all: answerLines(asked, answers),
-  });
-
-  /** Dim the result, with a note over it, while the answers differ from its own. */
-  const markStale = (): void =>
-    setStale(shownKey !== undefined && keys().all !== shownKey && !result.classList.contains("busy"));
-
-  const report = (all: string): void => {
-    showResult(result, (hold) => layOut(result, hold(item!.report(answers[BUDGET_KEY] ?? ""))));
-    result.classList.remove("busy");
-    shownKey = all;
-    markStale();
-  };
-
-  const calculate = (): void => {
-    takeWaiting(); // a typed answer whose box this press took focus from
-    const { item: key, all } = keys();
-    clearTimeout(pending);
-    if (item && key === itemKey) {
-      report(all); // the same case: only the budget's answer is read again
-      return;
-    }
-    // A large case takes a moment: say so first, then solve once the page has shown it.
-    result.classList.remove("stale");
-    result.querySelector(".stale-note")?.remove();
-    result.classList.add("busy");
-    if (!result.querySelector(".busy-note")) result.prepend(el("p", "busy-note", [starforce_busy()]));
-    pending = window.setTimeout(() => {
-      item?.free();
-      item = undefined; // a failed solve must not leave the freed one in use
-      showResult(result, () => {
-        item = new StarforceItem(key);
-        itemKey = key;
-      });
-      if (item) report(all);
-      else {
-        result.classList.remove("busy");
-        shownKey = all;
-      }
-    }, 30);
-  };
-
-  // the result is worked out only when the button under the form is pressed
-  const setStale = calculateButton(form, result, { calculate: label, waiting, stale }, calculate);
+  const solver = solveOnPress(
+    form,
+    result,
+    { calculate, waiting, stale, busy: starforce_busy() },
+    // the case is every answer but the budget, which is read per report; any answer dims
+    () => ({
+      item: answerLines(
+        asked.filter((field) => field.key !== BUDGET_KEY),
+        answers,
+      ),
+      shown: answerLines(asked, answers),
+    }),
+    (key) => new StarforceItem(key),
+    (item) => showResult(result, (hold) => layOut(result, hold(item.report(answers[BUDGET_KEY] ?? "")))),
+  );
 
   const draw = (): void =>
     keepFocus(host, () => {
       asked = ask(form, () => starforce_fields(allAnswerLines(answers)), answers, draw);
-      markStale();
+      solver.markStale();
     });
 
   draw();
-  return () => {
-    clearTimeout(pending);
-    item?.free();
-    item = undefined;
-  };
+  return solver.dispose;
 }

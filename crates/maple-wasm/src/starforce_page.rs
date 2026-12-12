@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use starforce::data::Tables;
-use starforce::format::{self, num, parse_meso};
+use starforce::format::{num, parse_meso};
 use starforce::game::{self, BuildError, Case, Mvp};
 use starforce::report::{Range, Solved};
 use starforce::view;
@@ -57,12 +57,6 @@ pub fn starforce_busy() -> String {
 #[wasm_bindgen]
 pub fn starforce_words() -> CalculateWords {
     CalculateWords::new(view::CALCULATE, view::WAITING, view::STALE)
-}
-
-/// An amount being typed, grouped in threes; None leaves it as typed.
-#[wasm_bindgen]
-pub fn grouped_typing(text: &str) -> Option<String> {
-    format::typing(text)
 }
 
 /// The questions in order, given the answers so far as `key=value` lines.

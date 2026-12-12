@@ -1,16 +1,20 @@
 //! Checks of the 놀긍작 solver (docs/chaos.md#checks).
 
+mod common;
+use common::SplitMix;
 use scroll::chaos::{ChaosParams, ChaosSolution, solve_chaos};
-use scroll::config::{CHAOS_STATS, ChaosConfig, ChaosError, build_chaos};
-use scroll::solver::{Action, Params, solve_optimal};
+use scroll::config::FULL_RATE;
+use scroll::config::{CHAOS_STATS, ChaosConfig, ChaosError, build_chaos, default_chaos_scroll};
+use scroll::solver::{Action, Params, WHITE_FREE, WHITE_PAID, solve_optimal};
 
 fn close(got: f64, want: f64, tolerance: f64) -> bool {
     (got - want).abs() <= tolerance * want.abs().max(1.0)
 }
 
-/// One stat's draw, from the data, as the solver gets it for weight 1.
+/// One stat's draw, from the data, as the solver gets it for weight 1 (a target past the top
+/// draw, so no gain is folded into the target's cell).
 fn one_stat() -> Vec<f64> {
-    let config = config("방어구", [1000, 0, 0, 0, 0, 0], 1000, 0, 0);
+    let config = config("방어구", [1000, 0, 0, 0, 0, 0], 7000, 0, 0);
     build_chaos(&config).expect("a reachable goal").params.gain
 }
 
@@ -21,7 +25,19 @@ fn config(
     free_whites: usize,
     free_innocents: usize,
 ) -> ChaosConfig {
-    ChaosConfig { part, half: false, ark: false, trace_price: 300, free_whites, free_innocents, weights, target }
+    let (rate, price) = default_chaos_scroll();
+    ChaosConfig {
+        part,
+        half: false,
+        ark: false,
+        rate,
+        price,
+        trace_price: 300,
+        free_whites,
+        free_innocents,
+        weights,
+        target,
+    }
 }
 
 fn params(n_slots: usize, gain: Vec<f64>, target: usize, free_whites: usize, free_innocents: usize) -> ChaosParams {
@@ -213,15 +229,31 @@ fn free_items_help() {
     assert!(solve_chaos(&free.params).total((0, 0, 0)) < solve_chaos(&plain.params).total((0, 0, 0)));
 }
 
-/// A small deterministic generator, so the check is the same on every run.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> f64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+#[test]
+fn sure_scroll_never_whites() {
+    // A 100% 놀긍 (typed as 100%, any price, 0 for a free one) never fails, so no white is
+    // ever used, and free whites change nothing.
+    let weights = [1000, 0, 0, 0, 3000, 0];
+    for price in [0, 300_000_000] {
+        let solve = |free_whites: usize| {
+            let config =
+                ChaosConfig { rate: FULL_RATE, price, ..config("방어구", weights, 100_000, free_whites, 0) };
+            solve_chaos(&build_chaos(&config).expect("a goal").params)
+        };
+        let (plain, with_whites) = (solve(0), solve(2));
+        for solution in [&plain, &with_whites] {
+            // Only states without a failure can happen.
+            for state in states(solution).into_iter().filter(|(_, fail, _)| *fail == 0) {
+                let components = solution.components(state);
+                assert_eq!(components[WHITE_FREE] + components[WHITE_PAID], 0.0, "price {price} {state:?}");
+            }
+        }
+        let (got, want) = (with_whites.total((0, 0, 0)), plain.total((0, 0, 0)));
+        assert!(close(got, want, 1e-9), "price {price}: {got} vs {want}");
+        // It matches brute force too, on an item small enough for it.
+        let small = ChaosParams { success_rate: 1.0, scroll_cost: price as f64, ..params(3, one_stat(), 12, 0, 1) };
+        let (got, want) = (solve_chaos(&small).total((0, 0, 0)), brute_force(&small));
+        assert!(close(got, want, 1e-7), "price {price} small: {got} vs {want}");
     }
 }
 
@@ -239,7 +271,7 @@ fn monte_carlo_reproduces_the_expectation() {
             sum
         })
         .collect();
-    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut rng = SplitMix(7);
     let runs = 40_000;
     let (mut sum, mut squares) = (0.0, 0.0);
     for _ in 0..runs {
@@ -248,8 +280,8 @@ fn monte_carlo_reproduces_the_expectation() {
             match solution.action((s, f, x)) {
                 Action::Attempt => {
                     paid += p.scroll_cost;
-                    if rng.next() < p.success_rate {
-                        let draw = rng.next();
+                    if rng.next_f64() < p.success_rate {
+                        let draw = rng.next_f64();
                         x += cumulative.iter().position(|c| draw < *c).unwrap_or(cumulative.len() - 1);
                         s += 1;
                     } else {
@@ -286,5 +318,38 @@ fn refused_goals() {
     assert_eq!(build_chaos(&config("방어구", weights, 180_000, 0, 0)), Err(ChaosError::TooUnlikely));
     // Units of 0.001: 40 is 40,000 of them.
     assert_eq!(build_chaos(&config("방어구", [1000, 1, 0, 0, 0, 0], 40_000, 0, 0)), Err(ChaosError::TooFine));
+    for rate in [0, FULL_RATE + 1] {
+        let config = ChaosConfig { rate, ..config("방어구", weights, 50_000, 0, 0) };
+        assert_eq!(build_chaos(&config), Err(ChaosError::BadRate), "rate {rate}");
+    }
     assert_eq!(CHAOS_STATS.len(), weights.len());
+}
+
+/// A weight far above another once built a gain vector as long as the top gain (billions of
+/// cells for 0.001 against 1,000,000); folded into the target's cell it stays target + 1 long.
+#[test]
+fn far_apart_weights_stay_small() {
+    let goal = build_chaos(&config("방어구", [1, 0, 0, 0, 1_000_000_000, 0], 1000, 0, 0)).expect("a reachable goal");
+    assert_eq!(goal.params.target, 1000);
+    assert_eq!(goal.params.gain.len(), goal.params.target + 1);
+    assert!(close(goal.params.gain.iter().sum(), 1.0, 1e-12));
+}
+
+/// A typed score past what the successes can have is refused, the target's too: 0 successes
+/// have scored nothing.
+#[test]
+fn score_past_the_successes_is_refused() {
+    use scroll::report::{ChaosStateError, SolvedChaos, build_chaos_report};
+    let target = 60_000;
+    let item = SolvedChaos::new(config("방어구", [1000, 0, 0, 0, 3000, 0], target, 0, 0)).expect("a reachable goal");
+    let too_high = |succ: usize, score: i64| {
+        matches!(build_chaos_report(&item, succ, 0, score), Err(ChaosStateError::ScoreTooHigh { .. }))
+    };
+    assert!(too_high(0, 1000));
+    assert!(too_high(0, target));
+    assert!(too_high(0, 2 * target));
+    let first = (0..=8).find(|&succ| item.solution.reaches_target(succ)).expect("the goal is reachable");
+    assert!(too_high(first - 1, target));
+    assert!(!too_high(first, target));
+    assert!(build_chaos_report(&item, first, 0, target).expect("a state it can be at").reached());
 }

@@ -161,6 +161,7 @@ pub fn ability_fields(answers: &str) -> Vec<Field> {
         fields.push(
             Field::count(&format!("rate_{currency}"), &view::rate_question(currency), MAX_RATE, &view::rate_unit())
                 .starting_at(default.round().to_string())
+                .grouped()
                 .asked_when(needed.iter().any(|(asked, _)| *asked == currency)),
         );
     }
@@ -328,6 +329,7 @@ impl AbilityGuide {
         for &(currency, default) in rate_currencies(goal.reset_type()) {
             let rate = match get(&format!("rate_{currency}")) {
                 Some(text) => text
+                    .replace(',', "")
                     .parse::<usize>()
                     .ok()
                     .filter(|rate| *rate <= MAX_RATE)

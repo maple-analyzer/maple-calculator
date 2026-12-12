@@ -1,7 +1,7 @@
 //! What the result screen says, as plain text: every label, title and formatted number, once.
 //! The TUI and the website both lay these out and colour them; neither writes its own words.
 
-use crate::config::{CHAOS_STATS, ChaosError, MIN_ROUND_CHANCE, Method, kind_labels, units_score};
+use crate::config::{CHAOS_STATS, ChaosError, MIN_ROUND_CHANCE, Method, kind_labels};
 use crate::data;
 use crate::format::{count, decimal, meso, num, percent};
 use crate::report::{ChaosReport, ChaosStateError, Report, SolvedChaos};
@@ -59,7 +59,7 @@ pub fn succ_label(succ: usize) -> String {
 
 /// `left`: upgrade slots still open after this many failures.
 pub fn fail_label(fail: usize, left: usize) -> String {
-    format!("{fail}실패 (남은 강화 횟수 {left})")
+    format!("{fail}실패 ({left}회 남음)")
 }
 
 pub const SUMMARY_TITLE: &str = "기대 소모량 (주문의 흔적, 최적 전략)";
@@ -88,8 +88,12 @@ pub fn policy_cell_label(succ: usize, fail: usize, action: Action) -> String {
 
 /// The text of a policy table cell; the cell of the current state carries the mark.
 pub fn policy_cell(action: Action, current: bool) -> String {
-    let mark = if current { format!("{CURRENT_MARK} ") } else { String::new() };
-    format!("{mark}{}", action_short(action))
+    marked(action_short(action), current)
+}
+
+/// A policy table cell's text, with the current state's mark when `current`.
+fn marked(word: &str, current: bool) -> String {
+    if current { format!("{CURRENT_MARK} {word}") } else { word.to_string() }
 }
 
 /// Said for an answer that is not one of `known` (`what` names the question).
@@ -143,11 +147,11 @@ pub fn state_text(report: &Report) -> String {
     format!("{succ}/{fail}/{}", report.params.n_slots - succ - fail)
 }
 
-/// The item and its prices, as (label, value) rows. `trace_price`: meso per trace, when given.
-pub fn header(report: &Report, trace_price: Option<u64>) -> Vec<(String, String)> {
+/// The item and its prices, as (label, value) rows.
+pub fn header(report: &Report) -> Vec<(String, String)> {
     let (cfg, params) = (&report.config, &report.params);
     let ark = innocent_name(cfg.ark);
-    let mut rows = vec![
+    vec![
         ("아이템".to_string(), format!("{} Lv.{} (강화 {}회)", cfg.part, cfg.level, params.n_slots)),
         ("주문서".to_string(), format!("{}작 (성공 확률 {:.0}%)", cfg.kind, params.success_rate * 100.0)),
         ("추가 확률".to_string(), format!("+{}%p", cfg.bonus)),
@@ -156,21 +160,11 @@ pub fn header(report: &Report, trace_price: Option<u64>) -> Vec<(String, String)
         ("순백 비용".to_string(), num(params.white_cost)),
         (format!("{ark} 비용"), num(params.innocent_cost)),
         ("무료 아이템".to_string(), format!("순백 {}장 · {ark} {}장", params.free_whites, params.free_innocents)),
-    ];
-    if let Some(price) = trace_price {
-        rows.push((TRACE_PRICE_ROW.to_string(), trace_price_text(price)));
-    }
-    rows
+    ]
 }
 
 fn innocent_name(ark: bool) -> &'static str {
     if ark { "아크 이노" } else { "이노" }
-}
-
-const TRACE_PRICE_ROW: &str = "주흔 가격";
-
-fn trace_price_text(price: u64) -> String {
-    format!("1개 {}메소", num(price as f64))
 }
 
 pub struct SummaryRow {
@@ -180,30 +174,23 @@ pub struct SummaryRow {
     pub emphasis: bool,
 }
 
-/// `trace_price`: meso per trace, when given; the expectation is then also written in meso.
-pub fn summary(report: &Report, trace_price: Option<u64>) -> Vec<SummaryRow> {
+pub fn summary(report: &Report) -> Vec<SummaryRow> {
     let comp = &report.current_components;
     let counts = [comp[WHITE_FREE], comp[WHITE_PAID], comp[INNOCENT_FREE], comp[INNOCENT_PAID]];
     let width = counts.iter().map(|c| format!("{c:.2}").len()).max().unwrap_or(0);
     let pair = |free: f64, paid: f64| format!("{free:>width$.2} / {paid:>width$.2}");
     let row = |label: String, value: String| SummaryRow { label, value, emphasis: false };
-    let mut rows = vec![
+    vec![
         row(format!("처음(0/0/{})부터 완성까지", report.params.n_slots), num(report.start_total)),
         SummaryRow {
             label: format!("현재({})부터 완성까지", state_text(report)),
             value: num(report.current_total),
             emphasis: true,
         },
-    ];
-    if let Some(price) = trace_price {
-        rows.push(row("  └ 메소로".to_string(), meso(report.current_total * price as f64)));
-    }
-    rows.extend([
         row("  └ 기본 주문의 흔적".to_string(), num(comp[SCROLL])),
         row("  └ 순백 (무료 / 유료 장수)".to_string(), pair(counts[0], counts[1])),
         row("  └ 이노 (무료 / 유료 장수)".to_string(), pair(counts[2], counts[3])),
-    ]);
-    rows
+    ]
 }
 
 pub fn options_title(report: &Report) -> String {
@@ -239,7 +226,8 @@ fn option_rows(
         return Vec::new();
     }
     let mut options = found.to_vec();
-    options.sort_by(|a, b| a.1.total_cmp(&b.1));
+    // the best first even when another ties it, then the cheapest
+    options.sort_by(|a, b| (a.0 != best_action).cmp(&(b.0 != best_action)).then(a.1.total_cmp(&b.1)));
     let legal = options.iter().map(|(action, total)| {
         let best = *action == best_action;
         OptionRow {
@@ -268,15 +256,26 @@ pub fn policy_title(report: &Report) -> String {
     format!("{}작 최적 행동표 (행: 실패, 열: 성공)", report.config.kind)
 }
 
-/// Whether the free-items footnote under the policy table applies.
-pub fn has_free_items(report: &Report) -> bool {
-    report.params.free_whites > 0 || report.params.free_innocents > 0
+/// The footnote under the policy table, for either method; empty without free items.
+pub fn free_items_note(free_whites: usize, free_innocents: usize) -> &'static str {
+    if free_whites > 0 || free_innocents > 0 { FREE_ITEMS_NOTE } else { "" }
 }
 
 // --- 강화 방식 -------------------------------------------------------------------------------
 
 pub const METHOD: &str = "강화 방식";
 pub const TRACE_PRICE: &str = "주흔 1개 가격 (메소)";
+pub const CHAOS_RATE: &str = "놀긍 성공 확률 (%)";
+pub const CHAOS_PRICE: &str = "놀긍 1장 가격 (메소)";
+
+// The calculate button and what the result says around it.
+pub const CALCULATE: &str = "계산하기";
+/// Shown while an item is being solved.
+pub const BUSY: &str = "계산 중이에요…";
+/// The result before the first calculation.
+pub const WAITING: &str = "값을 고르고 계산하기를 눌러 주세요.";
+/// Over a result whose answers have changed since.
+pub const STALE: &str = "값이 바뀌었어요. 계산하기를 누르면 다시 계산해요.";
 
 pub fn method_label(method: Method) -> &'static str {
     match method {
@@ -299,7 +298,7 @@ pub const NEED_TRACE_PRICE: &str = "주흔 1개 가격을 넣어 주세요. 놀�
 
 // --- 놀긍작 ----------------------------------------------------------------------------------
 
-pub const WEIGHTS: &str = "스탯 효율 (놀긍작)";
+pub const WEIGHTS: &str = "스탯 효율";
 pub const TARGET: &str = "목표 점수";
 pub const SCORE: &str = "현재 점수";
 
@@ -332,6 +331,7 @@ fn score_text(thousandths: i64) -> String {
 /// Why the goal of `config` is not worked out.
 pub fn chaos_error(error: &ChaosError, config_target: i64, n_slots: usize) -> String {
     match error {
+        ChaosError::BadRate => "놀긍 성공 확률은 0%보다 크고 100% 이하로 넣어 주세요.".to_string(),
         ChaosError::NoWeight => "스탯 효율을 하나 이상 넣어 주세요.".to_string(),
         ChaosError::NoTarget => "목표 점수를 넣어 주세요.".to_string(),
         ChaosError::Unreachable { best } => format!(
@@ -385,13 +385,10 @@ pub fn chaos_header(item: &SolvedChaos) -> Vec<(String, String)> {
     let traces = |amount: f64, cost: f64| format!("흔적 {}개 · {}", num(amount), meso(cost));
     vec![
         ("아이템".to_string(), format!("{} (강화 {}회)", cfg.part, params.n_slots)),
-        (
-            "주문서".to_string(),
-            format!("놀긍 (성공 확률 {:.0}%, 1장 {})", params.success_rate * 100.0, meso(params.scroll_cost)),
-        ),
+        ("주문서".to_string(), format!("놀긍 (성공 확률 {}%, 1장 {})", decimal(cfg.rate), meso(params.scroll_cost))),
         ("스탯 효율".to_string(), weights_text(item)),
         (TARGET.to_string(), score_text(cfg.target)),
-        (TRACE_PRICE_ROW.to_string(), format!("{} · 반값 {}", trace_price_text(cfg.trace_price), on_off(cfg.half))),
+        ("주흔 가격".to_string(), format!("1개 {}메소 · 반값 {}", num(cfg.trace_price as f64), on_off(cfg.half))),
         ("순백 비용".to_string(), traces(goal.white_traces, params.white_cost)),
         (format!("{ark} 비용"), traces(goal.innocent_traces, params.innocent_cost)),
         ("무료 아이템".to_string(), format!("순백 {}장 · {ark} {}장", params.free_whites, params.free_innocents)),
@@ -462,25 +459,20 @@ pub fn chaos_policy_cell(item: &SolvedChaos, succ: usize, fail: usize, current: 
     } else if from == 0 {
         (goes_on, false, action_short(goes_on).to_string())
     } else {
-        (goes_on, true, threshold_text(units_score_of(item, from)))
+        (goes_on, true, threshold_text(item.score_of(from)))
     };
-    let mark = |on: bool| if on { format!("{CURRENT_MARK} {word}") } else { word.clone() };
     let label = if threshold {
         format!(
             "{} {fail}실패: {} 이상이면 {}, 아래면 {}",
             succ_label(succ),
-            score_text(units_score_of(item, from)),
+            score_text(item.score_of(from)),
             action_short(goes_on),
             action_short(Action::Innocent)
         )
     } else {
         format!("{} {fail}실패: {}", succ_label(succ), action_short(action))
     };
-    ChaosCell { action, threshold, text: mark(current), marked: mark(true), label }
-}
-
-fn units_score_of(item: &SolvedChaos, units: usize) -> i64 {
-    units_score(units, item.goal.unit)
+    ChaosCell { action, threshold, text: marked(&word, current), marked: marked(&word, true), label }
 }
 
 /// The 놀긍작 legend: (the action it is coloured as, None for a threshold; the mark; meaning).
@@ -489,10 +481,12 @@ pub fn chaos_legend() -> Vec<(Option<Action>, String, String)> {
         .into_iter()
         .map(|(action, meaning)| (Some(action), action_short(action).to_string(), meaning.to_string()))
         .collect();
+    // an example score, in thousandths
+    let example = 37_000;
     rows.push((
         None,
-        threshold_text(37_000),
-        "현재 점수가 37점 이상이면 강화(남은 횟수가 0이면 순백), 아래면 이노".to_string(),
+        threshold_text(example),
+        format!("현재 점수가 {} 이상이면 강화(남은 횟수가 0이면 순백), 아래면 이노", score_text(example)),
     ));
     rows
 }

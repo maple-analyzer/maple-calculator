@@ -162,6 +162,12 @@ export type Question = {
   unit: string;
   /** Shown, so the form keeps its shape, but not asked: its answer is not sent. */
   disabled: boolean;
+  /** Not shown at all, and not asked; its answer is kept for when it comes back. */
+  hidden: boolean;
+  /** The layer it is drawn in, empty for none: the form's layers lie over the same place, as
+   * tall as the tallest, so one mode's questions take the place of another's without moving
+   * what is below. A hidden question in a layer still takes its room there. */
+  layer: string;
   /** Two to a row. */
   half: boolean;
   /** At the end of the row of the question before it, which takes the rest. */
@@ -179,8 +185,8 @@ export type Question = {
 /** One of `choices` is the answer. */
 const isPick = (field: Question) => field.kind === "pick" || field.kind === "list";
 
-/** A heading or a note is a line of the form, not a question. */
-const isQuestion = (field: Question) => field.kind !== "heading" && field.kind !== "note";
+/** A heading, a note or a divider is a line of the form, not a question. */
+const isQuestion = (field: Question) => !["heading", "note", "divider"].includes(field.kind);
 
 /** Copy the questions out of wasm and give the wasm side back: every read of a field there
  * copies it again. */
@@ -191,9 +197,27 @@ export function questions(fields: Field[]): Question[] {
       choice.free();
       return plain;
     });
-    const { key, label, kind, initial, max, unit, disabled, half, narrow, spaced, hint, written, grouped } = field;
+    const { key, label, kind, initial, max, unit, disabled, hidden, layer, half, narrow, spaced, hint, written, grouped } =
+      field;
     field.free();
-    return { key, label, kind, choices, initial, max, unit, disabled, half, narrow, spaced, hint, written, grouped };
+    return {
+      key,
+      label,
+      kind,
+      choices,
+      initial,
+      max,
+      unit,
+      disabled,
+      hidden,
+      layer,
+      half,
+      narrow,
+      spaced,
+      hint,
+      written,
+      grouped,
+    };
   });
 }
 
@@ -221,8 +245,9 @@ function settle(fields: Question[], answers: Answers): boolean {
       const open = field.choices.filter((choice) => !choice.disabled);
       next = open.some((choice) => choice.value === current) ? current : field.initial || open[0].value;
     } else if (field.kind === "count") {
-      const number = Math.trunc(Number(current ?? field.initial));
-      next = String(Number.isFinite(number) ? Math.min(Math.max(number, 0), field.max) : field.initial);
+      const number = Math.trunc(Number((current ?? field.initial).replace(/,/g, "")));
+      const kept = Number.isFinite(number) ? String(Math.min(Math.max(number, 0), field.max)) : field.initial;
+      next = field.grouped ? (grouped_typing(kept) ?? kept) : kept;
     } else {
       next = current === undefined ? field.initial : (field.written ?? current.trim());
     }
@@ -380,13 +405,38 @@ type Row = {
   controls: (HTMLInputElement | HTMLButtonElement | HTMLSelectElement)[];
   show: (value: string, now: Question) => void;
 };
-/** A drawn form: its rows by field key, and who to tell about an answer. */
-type Form = { rows: Map<string, Row & { shape: string }>; change: (key: string, value: string) => void };
+/** A drawn form: its rows by field key, who to tell about an answer, and its layers by name
+ * with the box they lie over each other in. */
+type Form = {
+  rows: Map<string, Row & { shape: string }>;
+  change: (key: string, value: string) => void;
+  layers: Map<string, HTMLElement>;
+  stack: HTMLElement;
+};
+
+/** Put `nodes` in `parent` in order, moving only those out of place, and drop the rest. */
+function arrange(parent: HTMLElement, nodes: HTMLElement[]): void {
+  let next = parent.firstElementChild;
+  for (const node of nodes) {
+    if (node === next) next = next.nextElementSibling;
+    else parent.insertBefore(node, next);
+  }
+  while (next) {
+    const extra = next;
+    next = next.nextElementSibling;
+    extra.remove();
+  }
+}
 const forms = new WeakMap<HTMLElement, Form>();
 
 function row(field: Question, set: (value: string) => void): Row {
   if (!isQuestion(field)) {
-    const node = field.kind === "note" ? note(field.label) : el("h2", field.spaced ? "spaced" : "", [field.label]);
+    const node =
+      field.kind === "note"
+        ? note(field.label)
+        : field.kind === "divider"
+          ? el("hr", "divider")
+          : el("h2", field.spaced ? "spaced" : "", [field.label]);
     return { node, controls: [], show: () => {} };
   }
 
@@ -404,9 +454,17 @@ function row(field: Question, set: (value: string) => void): Row {
       inputmode: count || field.grouped ? "numeric" : "decimal",
       autocomplete: "off",
     });
+    let shown = ""; // the answer the box shows, as `show` last put it
     input.addEventListener("change", () => {
       const typed = input.value; // a drawing before the press is over would put the old answer back
-      afterPress(() => set(typed));
+      if (typed !== shown) afterPress(() => set(typed));
+    });
+    // Tab takes the typed answer before it moves on, so it moves through the form as that answer
+    // leaves it: a box the answer switches on is reached, one it switches off is passed over.
+    // Moving on is what the key does after this, so the browser picks where to go from the form
+    // drawn anew.
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Tab" && input.value !== shown) set(input.value);
     });
     input.addEventListener("focus", () => input.select());
     numbersOnly(input, !count && !field.grouped, field.grouped);
@@ -418,6 +476,7 @@ function row(field: Question, set: (value: string) => void): Row {
       node,
       controls: [input],
       show: (value, now) => {
+        shown = value;
         if (input.value !== value) input.value = value; // setting it would drop the selection
         if (hint) hint.textContent = now.hint || "\u00a0";
       },
@@ -463,8 +522,8 @@ function row(field: Question, set: (value: string) => void): Row {
 /**
  * Draw `fields` into `host` with `answers` filled in. `change` is called with the key and new
  * value when the player answers; the caller settles the answers and draws again. A question
- * that is still there keeps its control, asked or not, so focus and a click in progress stay
- * where they are.
+ * that is still there keeps its control, asked, shown or not, so focus and a click in progress
+ * stay where they are.
  */
 export function drawForm(
   host: HTMLElement,
@@ -472,9 +531,16 @@ export function drawForm(
   answers: Answers,
   change: (key: string, value: string) => void,
 ): void {
-  const form = forms.get(host) ?? { rows: new Map(), change };
+  const form = forms.get(host) ?? { rows: new Map(), change, layers: new Map(), stack: el("div", "layers") };
   forms.set(host, form);
   form.change = change;
+  // Where each row goes: the form itself, or a layer, which is put in the stack of layers,
+  // which is put in the form where the first question of a layer is.
+  const placed = new Map<HTMLElement, HTMLElement[]>([[host, []]]);
+  const place = (parent: HTMLElement, node: HTMLElement): void => {
+    if (!placed.has(parent)) placed.set(parent, []);
+    placed.get(parent)!.push(node);
+  };
 
   const rows: Form["rows"] = new Map();
   for (const field of fields) {
@@ -498,28 +564,24 @@ export function drawForm(
     };
     const current = kept?.shape === shape ? kept : { shape, ...row(field, answer) };
     current.node.classList.toggle("disabled", field.disabled);
-    for (const control of current.controls) {
-      // A typed box that is not asked can still be reached, only not typed in: Tab picks where
-      // it goes before the answer just typed has switched a later box on or off.
-      if (control instanceof HTMLInputElement) control.readOnly = field.disabled;
-      else control.disabled = field.disabled;
+    if (field.layer) {
+      // hidden in a layer, it keeps its room, so the layer is as tall as it can be
+      current.node.classList.toggle("unseen", field.hidden);
+      let layer = form.layers.get(field.layer);
+      if (!layer) form.layers.set(field.layer, (layer = el("div", "layer")));
+      if (!placed.has(form.stack)) place(host, form.stack);
+      if (!placed.has(layer)) place(form.stack, layer);
+      place(layer, current.node);
+    } else {
+      place(host, current.node);
     }
+    // A control that is not asked cannot be reached either, by Tab or a click.
+    for (const control of current.controls) control.disabled = field.disabled;
     current.show(answers[field.key], field);
     rows.set(field.key, current);
   }
   form.rows = rows;
-
-  // Put the rows in order, moving only those out of place.
-  let next = host.firstElementChild;
-  for (const { node } of rows.values()) {
-    if (node === next) next = next.nextElementSibling;
-    else host.insertBefore(node, next);
-  }
-  while (next) {
-    const extra = next;
-    next = next.nextElementSibling;
-    extra.remove();
-  }
+  for (const [parent, nodes] of placed) arrange(parent, nodes);
 }
 
 /**
@@ -547,5 +609,89 @@ export function calculateButton(
     const shown = result.querySelector(".stale-note");
     if (changed && !shown) result.prepend(el("p", "stale-note", [words.stale]));
     if (!changed) shown?.remove();
+  };
+}
+
+/** What `solveOnPress` keeps: the solved item, and its handles for the page. */
+export type Solver<T> = {
+  /** The item solved last, if the last solve worked. */
+  item: () => T | undefined;
+  /** Lay the item out again with the answers now; `fresh` says when that is right. */
+  report: () => void;
+  /** The result shown is the item's, up to date with the answers that make it, and not busy. */
+  fresh: () => boolean;
+  /** Dim the result, or undim it, after the answers have changed. */
+  markStale: () => void;
+  /** Cancel a waiting solve and free the item: the page is left. */
+  dispose: () => void;
+};
+
+/**
+ * A result worked out only when the button under the form is pressed (`calculateButton`),
+ * solving again only when the answers that make the item have changed.
+ *
+ * keys().item: the answers that make the item; keys().shown: the answers the result shown
+ * stands for, which dim it once they change. solve: the item for `keys().item` (a throw shows
+ * as the error). show: lay the item out with the answers now.
+ *
+ * A solve can take a moment, so the result first shows `words.busy`, and the solve runs once
+ * the page has shown it.
+ */
+export function solveOnPress<T extends { free(): void }>(
+  form: HTMLElement,
+  result: HTMLElement,
+  words: { calculate: string; waiting: string; stale: string; busy: string },
+  keys: () => { item: string; shown: string },
+  solve: (key: string) => T,
+  show: (item: T) => void,
+): Solver<T> {
+  let item: T | undefined;
+  let itemKey = ""; // the answers `item` was solved for
+  let shownKey: string | undefined; // the answers the result shown stands for, if any
+  let pending = 0; // the timer of a solve waiting for the page to show that it is busy
+
+  const busy = (): boolean => result.classList.contains("busy");
+  const markStale = (): void => setStale(shownKey !== undefined && keys().shown !== shownKey && !busy());
+  /** Show the result for `shown`: the item laid out, or what is there (an error) as it is. */
+  const settle = (shown: string): void => {
+    if (item) show(item);
+    result.classList.remove("busy");
+    shownKey = shown;
+    markStale(); // drawing the result took the note away
+  };
+
+  const press = (): void => {
+    takeWaiting(); // a typed answer whose box this press took focus from
+    const { item: key, shown } = keys();
+    clearTimeout(pending);
+    if (item && key === itemKey) {
+      settle(shown); // the same item: only the rest is read again
+      return;
+    }
+    setStale(false);
+    result.classList.add("busy");
+    if (!result.querySelector(".busy-note")) result.prepend(el("p", "busy-note", [words.busy]));
+    pending = window.setTimeout(() => {
+      item?.free();
+      item = undefined; // a failed solve must not leave the freed one in use
+      showResult(result, () => {
+        item = solve(key);
+        itemKey = key;
+      });
+      settle(shown);
+    }, 30);
+  };
+
+  const setStale = calculateButton(form, result, words, press);
+  return {
+    item: () => item,
+    report: () => settle(keys().shown),
+    fresh: () => item !== undefined && !busy() && keys().shown === shownKey,
+    markStale,
+    dispose: () => {
+      clearTimeout(pending);
+      item?.free();
+      item = undefined;
+    },
   };
 }

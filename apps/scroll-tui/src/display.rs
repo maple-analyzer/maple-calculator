@@ -18,7 +18,7 @@ fn action_style(action: Action) -> Style {
 }
 
 fn header(report: &Report) -> Vec<String> {
-    let cells: Vec<(Cell, Cell)> = view::header(report, None)
+    let cells: Vec<(Cell, Cell)> = view::header(report)
         .into_iter()
         .map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE)))
         .collect();
@@ -26,7 +26,7 @@ fn header(report: &Report) -> Vec<String> {
 }
 
 fn summary_table(report: &Report) -> Table {
-    let rows = view::summary(report, None)
+    let rows = view::summary(report)
         .into_iter()
         .map(|row| {
             let (label, value) = if row.emphasis { (EMPHASIS, EMPHASIS) } else { (LABEL, NUMBER) };
@@ -115,7 +115,8 @@ pub fn print_policy_grid(report: &Report) {
         .chain([(Cell::new(view::CURRENT_MARK, EMPHASIS), Cell::new(view::CURRENT_MEANING, NOTE))])
         .collect();
     print_lines(grid(&legend));
-    if view::has_free_items(report) {
-        println!("{}", paint(view::FREE_ITEMS_NOTE, NOTE));
+    let note = view::free_items_note(report.params.free_whites, report.params.free_innocents);
+    if !note.is_empty() {
+        println!("{}", paint(note, NOTE));
     }
 }

@@ -24,9 +24,8 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use ability::guide::{self as ability_guide, Session};
 use chuop::config::{Kind, weight_components};
 use scroll::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
-use scroll::report::SolvedItem;
 
-// --- 주문의 흔적 -----------------------------------------------------------------------------
+// --- 주문서 ---------------------------------------------------------------------------------
 
 /// The `&'static str` in `known` equal to `text`: a string from JavaScript cannot be stored
 /// in a config, the crate's own copy can.
@@ -60,66 +59,6 @@ fn scroll_config(
         return Err(scroll::view::too_many_free_items(MAX_FREE_ITEMS));
     }
     Ok(ItemConfig { part, level, kind, fever, half, ark, bonus, free_whites, free_innocents })
-}
-
-fn scroll_text(item: &SolvedItem, succ: usize, fail: usize) -> Result<String, String> {
-    use scroll::format::num;
-    let n_slots = item.solution.params.n_slots;
-    if succ + fail > n_slots {
-        return Err(format!("{succ}성공 {fail}실패: 강화 횟수 {n_slots}회를 넘음"));
-    }
-    let report = scroll::report::build_report(item, (succ, fail));
-    let params = &report.params;
-    let mut out = String::new();
-    let cfg = &report.config;
-    let _ = writeln!(
-        out,
-        "scroll {} Lv.{} {} fever={} half={} ark={} bonus={} free={}/{} state={succ}/{fail}",
-        cfg.part, cfg.level, cfg.kind, cfg.fever, cfg.half, cfg.ark, cfg.bonus, cfg.free_whites, cfg.free_innocents
-    );
-    let _ = writeln!(
-        out,
-        "slots={n_slots} rate={:.0}% scroll={} white={} innocent={}",
-        params.success_rate * 100.0,
-        num(params.scroll_cost),
-        num(params.white_cost),
-        num(params.innocent_cost)
-    );
-    let _ = writeln!(out, "start={} current={}", num(report.start_total), num(report.current_total));
-    let parts: Vec<String> = report.current_components.0.iter().map(|value| format!("{value:.2}")).collect();
-    let _ = writeln!(out, "components={}", parts.join(" "));
-    let mut options = report.options.clone();
-    options.sort_by(|a, b| a.1.total_cmp(&b.1));
-    for (action, total) in options {
-        let _ = writeln!(out, "option {action:?} {} +{}", num(total), num(total - report.current_total));
-    }
-    for fail in 0..=n_slots {
-        let row: Vec<String> = (0..=n_slots)
-            .map(|succ| report.policy.get(&(succ, fail)).map_or("-".to_string(), |action| format!("{action:?}")))
-            .collect();
-        let _ = writeln!(out, "policy {fail}: {}", row.join(" "));
-    }
-    Ok(out)
-}
-
-/// Everything the 주문의 흔적 result screen shows for one item and state.
-#[wasm_bindgen]
-#[allow(clippy::too_many_arguments)]
-pub fn scroll_dump(
-    part: &str,
-    level: u32,
-    kind: &str,
-    fever: bool,
-    half: bool,
-    ark: bool,
-    bonus: u32,
-    free_whites: usize,
-    free_innocents: usize,
-    succ: usize,
-    fail: usize,
-) -> Result<String, String> {
-    let config = scroll_config(part, level, kind, fever, half, ark, bonus, free_whites, free_innocents)?;
-    scroll_text(&SolvedItem::new(config), succ, fail)
 }
 
 // --- 추가옵션 --------------------------------------------------------------------------------
@@ -316,8 +255,12 @@ fn scroll_report_text(report: &scroll_page::ScrollReport) -> String {
 
 fn sweep_chaos() -> String {
     let mut out = String::new();
-    for part in scroll::data::part_names().into_iter().filter(|part| scroll::data::load_part(part).chaos) {
-        let n_slots = scroll::data::load_part(part).n_slots;
+    for part in scroll::data::part_names() {
+        let loaded = scroll::data::load_part(part);
+        if !loaded.chaos {
+            continue;
+        }
+        let n_slots = loaded.n_slots;
         // (weights as typed, target)
         for (weights, target) in [
             ("str=1 attack=3", "60"),
@@ -327,10 +270,17 @@ fn sweep_chaos() -> String {
             ("str=1 attack=3", "500"),
             ("", "50"),
         ] {
-            for (half, ark, whites, innocents) in [(false, false, 0, 0), (true, true, 2, 1)] {
+            // (half, ark, free whites, free innocents, 놀긍 rate and price as typed; empty is
+            // the data's)
+            for (half, ark, whites, innocents, rate, price) in [
+                (false, false, 0, 0, "", ""),
+                (true, true, 2, 1, "62.5", "300,000"),
+                (false, true, 1, 1, "100", "0"),
+                (false, false, 0, 0, "100.5", "1"),
+            ] {
                 let mut answers = format!(
-                    "method=chaos\npart={part}\nhalf={half}\nark={ark}\ntrace_price=1,234\n\
-                     free_whites={whites}\nfree_innocents={innocents}\ntarget={target}\n"
+                    "method=chaos\npart={part}\nhalf={half}\nark={ark}\nchaos_rate={rate}\nchaos_price={price}\n\
+                     trace_price=1,234\nfree_whites={whites}\nfree_innocents={innocents}\ntarget={target}\n"
                 );
                 for weight in weights.split_whitespace() {
                     answers.push_str(weight);
@@ -338,7 +288,8 @@ fn sweep_chaos() -> String {
                 }
                 let _ = writeln!(
                     out,
-                    "chaos {part} {weights} target={target} half={half} ark={ark} free={whites}/{innocents}"
+                    "chaos {part} {weights} target={target} half={half} ark={ark} free={whites}/{innocents} \
+                     rate={rate} price={price}"
                 );
                 let item = match scroll_page::ScrollItem::new(&answers) {
                     Ok(item) => item,
@@ -363,10 +314,12 @@ fn sweep_chaos() -> String {
     out
 }
 
+/// 주흔작 through the page's own path, as `sweep_chaos` does 놀긍작.
 fn sweep_scroll() -> String {
     let mut out = String::new();
     let cap = scroll::data::bonus_cap_total();
     for part in scroll::data::part_names() {
+        let n_slots = scroll::data::load_part(part).n_slots;
         for level in scroll::data::levels(&scroll::data::load_part(part)) {
             for kind in kind_labels() {
                 // (fever, half, ark, bonus, free whites, free innocents)
@@ -376,12 +329,26 @@ fn sweep_scroll() -> String {
                     (true, false, true, cap / 2, 2, 1),
                     (false, true, true, 1, 0, 3),
                 ] {
-                    let config = scroll_config(part, level, kind, fever, half, ark, bonus, whites, innocents)
-                        .expect("enumerated from the data");
-                    let item = SolvedItem::new(config);
-                    let n_slots = item.solution.params.n_slots;
-                    for (succ, fail) in [(0, 0), (1, 1), (n_slots / 2, n_slots - n_slots / 2), (n_slots - 1, 0)] {
-                        out.push_str(&scroll_text(&item, succ, fail).expect("a state inside the slots"));
+                    let answers = format!(
+                        "method=trace\npart={part}\nlevel={level}\nkind={kind}\nfever={fever}\nhalf={half}\n\
+                         ark={ark}\ndexterity={bonus}\nguild=0\nfree_whites={whites}\nfree_innocents={innocents}\n"
+                    );
+                    let _ = writeln!(
+                        out,
+                        "trace {part} Lv.{level} {kind} fever={fever} half={half} ark={ark} bonus={bonus} \
+                         free={whites}/{innocents}"
+                    );
+                    let item = scroll_page::ScrollItem::new(&answers).expect("enumerated from the data");
+                    // the last is past the slots: the state's error
+                    for (succ, fail) in
+                        [(0, 0), (1, 1), (n_slots / 2, n_slots - n_slots / 2), (n_slots - 1, 0), (n_slots, 1)]
+                    {
+                        match item.report(succ, fail, "") {
+                            Ok(report) => out.push_str(&scroll_report_text(&report)),
+                            Err(error) => {
+                                let _ = writeln!(out, "state error {error}");
+                            }
+                        }
                     }
                 }
             }

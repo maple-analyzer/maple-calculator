@@ -3,6 +3,13 @@
 The game rules and the assumptions the user settled are in [info.md](info.md#놀긍작). This is
 how [src/chaos.rs](../src/chaos.rs) turns them into an optimal strategy.
 
+## Inputs
+
+The 놀긍's success chance and price are typed by the player (a 100% scroll, a free one at 0
+meso), starting at the row of `chaos.csv`; `ChaosConfig::rate` keeps the chance in thousandths of
+a percent. A chance of 0% or over 100% is refused (`ChaosError::BadRate`). At 100% nothing fails,
+so no white is ever used; `sure_scroll_never_whites` checks it.
+
 ## Score
 
 The player gives a weight (스탯 효율) to each of STR, DEX, INT, LUK, 공격력 and 마력, with up to
@@ -12,7 +19,9 @@ three decimals, and a target score. A success raises each stat by an independent
 Weights are kept in thousandths and divided by their greatest common divisor `g`, so a score
 is a whole number of *units* (`g` each): weights 1 and 3.5 give units of 0.5. The target in
 units is `ceil(target / g)`; a typed current score is `floor(score / g)` units. The gain of one
-success in units is the convolution of each weighted stat's draw.
+success in units is the convolution of each weighted stat's draw. A gain at or past the
+target is kept in the target's own cell: the run ends there whatever came before, and the
+vector stays no longer than the goal, however the weights compare.
 
 ## States and actions
 
@@ -36,9 +45,16 @@ score does not enter it.
 - Successes only grow, so one pass with s descending, then f descending, finds what each action
   needs, except two loops.
 - **Paid white**: white then attempt, returning on failure, is solved in closed form.
-- **Paid innocent**: it returns to the start of the same level. A fixed policy's value is linear
-  in that start's value, which a second pass with a marker reads off. Policy iteration then
-  improves the policy until the start's total stops falling.
+- **Paid innocent**: it returns to the start of the same level. Under a fixed policy every
+  state's value is linear in what resetting costs, V = A + c·R, with c the chance of resetting
+  before the target. One pass with a marker in the free-innocent component (empty on a level
+  whose innocents are paid) reads A and c at once; the start's own value then fixes R, and every
+  state follows without another pass. Policy iteration improves the policy until it stops
+  changing (or, against ties, the start's total stops falling).
+- **Ties**: an option replaces an earlier one only when cheaper by more than rounding (1e-9 of
+  the total), so options equal in exact arithmetic keep the order attempt, white, innocent
+  however the sums were added. Ties are real when 놀긍 cost nothing: resetting a doomed item
+  now or after going on costs the same.
 - **Levels**: solved row by row. A level needs the level with one white fewer in full, and only
   the start of the level with one innocent fewer, so two levels are kept at a time.
 - Costs are kept per component (놀긍, free and paid whites, free and paid innocents), so the same
@@ -69,3 +85,5 @@ sweep of inputs, because the table relies on it.
 - **Shape**: the threshold shape above, over a sweep of inputs.
 - **Options**: the chosen option's total is the state's value.
 - **Sure-success limit**: a 100% scroll that gains a fixed amount matches a closed form.
+- **100% 놀긍**: no white in any state without a failure, free whites change nothing, and a small
+  item matches brute force, at a price and at 0 meso.

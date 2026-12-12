@@ -1,27 +1,32 @@
 //! 주문서 for the website: 주흔작 and 놀긍작, the questions, and the result screen as text from
 //! `scroll::view`. The page lays it out; every word and number is written on the Rust side.
 //!
-//! Both methods ask the same questions, so the form keeps its shape when the method changes;
-//! those that do not apply to the method are disabled.
+//! The form has four sections: what both methods ask, where the item stands now, then the
+//! questions of the method picked. Those of the other method are hidden (a user decision,
+//! 2026-12-12); the two methods' questions are layers over the same place, as tall as the
+//! longer, so the button under the form stays put when the method changes. The state section
+//! keeps its shape: the score is shown disabled for 주흔작.
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use scroll::config::{CHAOS_STATS, ChaosConfig, MAX_CHAOS_FREE_ITEMS, MAX_FREE_ITEMS, Method, default_chaos_weight};
+use scroll::config::{
+    CHAOS_STATS, ChaosConfig, MAX_CHAOS_FREE_ITEMS, MAX_FREE_ITEMS, Method, default_chaos_scroll, default_chaos_weight,
+};
 use scroll::format::{decimal, num, parse_decimal, parse_meso};
 use scroll::report::{SolvedChaos, SolvedItem, build_chaos_report, build_report};
 use scroll::solver::Action;
 use scroll::view::{self, OptionRow, SummaryRow};
 
-use crate::field::{Choice, Field, Pair, answer, answer_lines, flags, is_on, parsed};
+use crate::field::{CalculateWords, Choice, Field, Pair, answer, answer_lines, flags, is_on, parsed};
 use crate::{known_text, scroll_config};
 
-/// The name the page styles an action by.
+/// The name the page styles an action by ("done" is a page-wide class already).
 fn action_key(action: Action) -> &'static str {
     match action {
         Action::Attempt => "attempt",
         Action::White => "white",
         Action::Innocent => "innocent",
-        Action::Done => "done",
+        Action::Done => "done-action",
     }
 }
 
@@ -39,6 +44,22 @@ fn number<T: std::str::FromStr + Default>(pairs: &[(&str, &str)], key: &str) -> 
 
 fn method(pairs: &[(&str, &str)]) -> Method {
     answer(pairs, "method").and_then(Method::from_key).unwrap_or(Method::Trace)
+}
+
+/// Shown while an item is being solved.
+#[wasm_bindgen]
+pub fn scroll_busy() -> String {
+    view::BUSY.into()
+}
+
+#[wasm_bindgen]
+pub fn scroll_words() -> CalculateWords {
+    CalculateWords::new(view::CALCULATE, view::WAITING, view::STALE)
+}
+
+/// A typed meso amount as the result writes it, when it reads.
+fn written_meso(pairs: &[(&str, &str)], key: &str) -> Option<String> {
+    parse_meso(answer(pairs, key).unwrap_or_default()).map(|price| num(price as f64))
 }
 
 /// The questions in order. Some lists depend on earlier answers: the parts open on the method,
@@ -60,9 +81,9 @@ pub fn scroll_fields(answers: &str) -> Vec<Field> {
     let succ = parsed(&pairs, "succ").filter(|succ| *succ <= n_slots).unwrap_or(0);
     let top = n_slots - succ;
     let free_max = if chaos { MAX_CHAOS_FREE_ITEMS } else { MAX_FREE_ITEMS };
-    // A price that reads is shown with separators, as the result writes amounts.
-    let written = parse_meso(answer(&pairs, "trace_price").unwrap_or_default()).map(|price| num(price as f64));
+    let (rate, price) = default_chaos_scroll();
     let mut fields = vec![
+        // what both methods ask
         Field::pick(
             "method",
             view::METHOD,
@@ -73,43 +94,56 @@ pub fn scroll_fields(answers: &str) -> Vec<Field> {
             view::PART,
             parts.iter().map(|name| Choice::new(name.to_string(), name.to_string()).open_when(open(name))),
         ),
-        Field::pick(
-            "level",
-            view::LEVEL,
-            view::level_choices(&loaded).into_iter().map(|(label, level)| (label, level.to_string())),
-        )
-        .asked_when(!chaos),
-        Field::pick(
-            "kind",
-            view::KIND,
-            view::kind_choices().into_iter().map(|(label, kind)| (label, kind.to_string())),
-        )
-        .asked_when(!chaos),
-        Field::pick("fever", view::FEVER, flags(&view::flag_choices())).asked_when(!chaos),
         Field::pick("half", view::HALF, flags(&view::flag_choices())),
         Field::pick(
             "ark",
             view::RESET_SCROLL,
             view::RESET_SCROLLS.into_iter().map(|(label, ark)| (label.to_string(), ark.to_string())),
         ),
-        Field::pick("dexterity", view::DEXTERITY, bonus("dexterity")).asked_when(!chaos),
-        Field::pick("guild", view::GUILD, bonus("guild")).asked_when(!chaos),
-        Field::decimal("trace_price", view::TRACE_PRICE, String::new()).grouped().written_as(written),
         Field::count("free_whites", view::FREE_WHITES, free_max, view::FREE_UNIT),
         Field::count("free_innocents", view::FREE_INNOCENTS, free_max, view::FREE_UNIT),
-        Field::heading("weights", view::WEIGHTS).spaced_when(true),
+        // where the item stands
+        Field::divider("state"),
+        // How many slots and failures fit depends on the part and the successes, so these are
+        // never laid out as buttons.
+        Field::list("succ", view::SUCC, (0..=n_slots).map(|s| Choice::new(view::succ_label(s), s.to_string()))).half(),
+        Field::list("fail", view::FAIL, (0..=top).map(|f| Choice::new(view::fail_label(f, top - f), f.to_string())))
+            .half(),
+        Field::decimal("score", view::SCORE, "0".to_string()).asked_when(chaos),
+        // the method's own questions
+        Field::divider("method_questions"),
+        Field::pick(
+            "level",
+            view::LEVEL,
+            view::level_choices(&loaded).into_iter().map(|(label, level)| (label, level.to_string())),
+        )
+        .in_layer("trace", !chaos),
+        Field::pick(
+            "kind",
+            view::KIND,
+            view::kind_choices().into_iter().map(|(label, kind)| (label, kind.to_string())),
+        )
+        .in_layer("trace", !chaos),
+        Field::pick("fever", view::FEVER, flags(&view::flag_choices())).in_layer("trace", !chaos),
+        Field::pick("dexterity", view::DEXTERITY, bonus("dexterity")).in_layer("trace", !chaos),
+        Field::pick("guild", view::GUILD, bonus("guild")).in_layer("trace", !chaos),
+        Field::decimal("chaos_rate", view::CHAOS_RATE, decimal(rate)).half().in_layer("chaos", chaos),
+        Field::decimal("chaos_price", view::CHAOS_PRICE, num(price as f64))
+            .grouped()
+            .written_as(written_meso(&pairs, "chaos_price"))
+            .half()
+            .in_layer("chaos", chaos),
+        Field::decimal("trace_price", view::TRACE_PRICE, String::new())
+            .grouped()
+            .written_as(written_meso(&pairs, "trace_price"))
+            .in_layer("chaos", chaos),
+        Field::heading("weights", view::WEIGHTS).in_layer("chaos", chaos),
     ];
     for stat in CHAOS_STATS {
         let initial = decimal(default_chaos_weight(stat));
-        fields.push(Field::decimal(stat, view::stat_label(stat), initial).half().asked_when(chaos));
+        fields.push(Field::decimal(stat, view::stat_label(stat), initial).half().in_layer("chaos", chaos));
     }
-    fields.extend([
-        Field::decimal("target", view::TARGET, String::new()).asked_when(chaos),
-        Field::pick("succ", view::SUCC, (0..=n_slots).map(|s| (view::succ_label(s), s.to_string()))).spaced_when(true),
-        // How many failures fit depends on the successes, so this is never laid out as buttons.
-        Field::list("fail", view::FAIL, (0..=top).map(|f| Choice::new(view::fail_label(f, top - f), f.to_string()))),
-        Field::decimal("score", view::SCORE, "0".to_string()).asked_when(chaos),
-    ]);
+    fields.push(Field::decimal("target", view::TARGET, String::new()).in_layer("chaos", chaos));
     fields
 }
 
@@ -211,11 +245,7 @@ fn policy_cells(size: usize, cell: impl Fn(usize, usize) -> Option<ScrollPolicyC
 }
 
 enum Solved {
-    /// `trace_price`: meso per trace, when given.
-    Trace {
-        item: SolvedItem,
-        trace_price: Option<u64>,
-    },
+    Trace(SolvedItem),
     Chaos(Box<SolvedChaos>),
 }
 
@@ -235,10 +265,11 @@ fn typed_decimal(pairs: &[(&str, &str)], key: &str, label: &str, default: i64) -
     }
 }
 
-fn trace_price(pairs: &[(&str, &str)]) -> Result<Option<u64>, String> {
-    match answer(pairs, "trace_price").map(str::trim) {
+/// A typed meso amount: None while empty, an error naming the question when it cannot be read.
+fn typed_meso(pairs: &[(&str, &str)], key: &str, label: &str) -> Result<Option<u64>, String> {
+    match answer(pairs, key).map(str::trim) {
         None | Some("") => Ok(None),
-        Some(text) => parse_meso(text).map(Some).ok_or_else(|| view::bad_number(view::TRACE_PRICE)),
+        Some(text) => parse_meso(text).map(Some).ok_or_else(|| view::bad_number(label)),
     }
 }
 
@@ -248,7 +279,12 @@ fn chaos_config(pairs: &[(&str, &str)]) -> Result<ChaosConfig, String> {
     if !scroll::data::load_part(part).chaos {
         return Err(view::not_for_chaos(part));
     }
-    let trace_price = trace_price(pairs)?.ok_or_else(|| view::NEED_TRACE_PRICE.to_string())?;
+    let trace_price =
+        typed_meso(pairs, "trace_price", view::TRACE_PRICE)?.ok_or_else(|| view::NEED_TRACE_PRICE.to_string())?;
+    // A cleared rate or price is the 놀긍 of the data, as the form starts.
+    let (rate, price) = default_chaos_scroll();
+    let rate = typed_decimal(pairs, "chaos_rate", view::CHAOS_RATE, rate)?;
+    let price = typed_meso(pairs, "chaos_price", view::CHAOS_PRICE)?.unwrap_or(price);
     let (free_whites, free_innocents) = (number(pairs, "free_whites"), number(pairs, "free_innocents"));
     if free_whites > MAX_CHAOS_FREE_ITEMS || free_innocents > MAX_CHAOS_FREE_ITEMS {
         return Err(view::too_many_chaos_free_items(MAX_CHAOS_FREE_ITEMS));
@@ -262,6 +298,8 @@ fn chaos_config(pairs: &[(&str, &str)]) -> Result<ChaosConfig, String> {
         part,
         half: is_on(pairs, "half"),
         ark: is_on(pairs, "ark"),
+        rate,
+        price,
         trace_price,
         free_whites,
         free_innocents,
@@ -291,7 +329,7 @@ impl ScrollItem {
                     number(&pairs, "free_whites"),
                     number(&pairs, "free_innocents"),
                 )?;
-                Solved::Trace { item: SolvedItem::new(config), trace_price: trace_price(&pairs)? }
+                Solved::Trace(SolvedItem::new(config))
             }
             Method::Chaos => {
                 let config = chaos_config(&pairs)?;
@@ -307,7 +345,7 @@ impl ScrollItem {
     /// The result at a state; `score` is the typed current score, read only for 놀긍작.
     pub fn report(&self, succ: usize, fail: usize, score: &str) -> Result<ScrollReport, String> {
         match &self.solved {
-            Solved::Trace { item, trace_price } => trace_report(item, *trace_price, succ, fail),
+            Solved::Trace(item) => trace_report(item, succ, fail),
             Solved::Chaos(item) => {
                 let score = match score.trim() {
                     "" => 0,
@@ -319,7 +357,7 @@ impl ScrollItem {
     }
 }
 
-fn trace_report(item: &SolvedItem, trace_price: Option<u64>, succ: usize, fail: usize) -> Result<ScrollReport, String> {
+fn trace_report(item: &SolvedItem, succ: usize, fail: usize) -> Result<ScrollReport, String> {
     let n_slots = item.solution.params.n_slots;
     if succ + fail > n_slots {
         return Err(view::bad_state(succ, fail, n_slots));
@@ -337,9 +375,9 @@ fn trace_report(item: &SolvedItem, trace_price: Option<u64>, succ: usize, fail: 
     Ok(ScrollReport {
         succ,
         fail,
-        header: view::header(&report, trace_price).into_iter().map(Pair::from).collect(),
+        header: view::header(&report).into_iter().map(Pair::from).collect(),
         summary_title: view::SUMMARY_TITLE.into(),
-        summary: view::summary(&report, trace_price).into_iter().map(ScrollSummaryRow::from).collect(),
+        summary: view::summary(&report).into_iter().map(ScrollSummaryRow::from).collect(),
         complete: if report.options.is_empty() { view::COMPLETE.into() } else { String::new() },
         options_title: view::options_title(&report),
         option_headers: view::OPTION_HEADERS.map(String::from).to_vec(),
@@ -358,7 +396,7 @@ fn trace_report(item: &SolvedItem, trace_price: Option<u64>, succ: usize, fail: 
                 meaning: meaning.into(),
             })
             .collect(),
-        note: if view::has_free_items(&report) { view::FREE_ITEMS_NOTE.into() } else { String::new() },
+        note: view::free_items_note(report.params.free_whites, report.params.free_innocents).into(),
         pick_scores: Vec::new(),
     })
 }
@@ -404,14 +442,13 @@ fn chaos_report(item: &SolvedChaos, succ: usize, fail: usize, score: i64) -> Res
                 meaning,
             })
             .collect(),
-        note: if params.free_whites > 0 || params.free_innocents > 0 {
-            view::FREE_ITEMS_NOTE.into()
-        } else {
-            String::new()
-        },
-        // A score at the target stands with any successes: the item is done.
+        note: view::free_items_note(params.free_whites, params.free_innocents).into(),
+        // A score at the target stands with any successes that can have reached it: the item is done.
         pick_scores: (0..=n_slots)
-            .map(|s| decimal(if report.reached() { score } else { score.min(item.reach_score(s)) }))
+            .map(|s| {
+                let stands = report.reached() && item.solution.reaches_target(s);
+                decimal(if stands { score } else { score.min(item.reach_score(s)) })
+            })
             .collect(),
     })
 }

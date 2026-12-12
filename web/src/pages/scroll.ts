@@ -1,7 +1,12 @@
 // 주문서 (주흔작 and 놀긍작): the item form on the left, the result on the right. Every word and
 // number of the result comes from wasm (crates/maple-wasm/src/scroll_page.rs).
+//
+// A 놀긍작 item can take a while to solve, so, as on the star force page, an item is solved
+// only when the button under the form is pressed; a result whose item answers have changed
+// since is dimmed, with a note. Where the item stands is read off the item already solved, so
+// the state's answers and a click on the policy table show at once.
 
-import { ScrollItem, scroll_fields, type ScrollReport } from "../wasm/maple_wasm.js";
+import { ScrollItem, type ScrollReport, scroll_busy, scroll_fields, scroll_words } from "../wasm/maple_wasm.js";
 import {
   type Answers,
   allAnswerLines,
@@ -14,16 +19,16 @@ import {
   note,
   pairs,
   panel,
+  type Question,
   showResult,
+  type Solver,
+  solveOnPress,
   table,
 } from "../ui.ts";
 
 /** The answers that say where the item stands, not what it is: changing them does not solve
  * the item again. */
 const STATE_KEYS = ["succ", "fail", "score"];
-
-/** The class an action is coloured by; "done" is also a page-wide class, hence the suffix. */
-const actionClass = (action: string) => (action === "done" ? "done-action" : action);
 
 function policyTable(report: ScrollReport, pick: (succ: number, fail: number) => void): HTMLElement {
   // Each read copies the value out of wasm, so what the loops need is read once.
@@ -42,7 +47,7 @@ function policyTable(report: ScrollReport, pick: (succ: number, fail: number) =>
       // Under the text sits the cell as it reads when current, unseen: it gives every cell the
       // width of its widest form, so the columns stay put as the current state moves.
       const widest = el("span", "widest", [marked], { "aria-hidden": "true" });
-      const button = el("button", current ? "" : actionClass(action), [text, widest], {
+      const button = el("button", current ? "" : action, [text, widest], {
         type: "button",
         "aria-current": String(current),
         "aria-label": label,
@@ -75,7 +80,7 @@ function layOut(host: HTMLElement, report: ScrollReport, pick: (succ: number, fa
           report.option_headers.map((text, index) => ({ text, className: index > 0 ? "right" : "" })),
           report.options.map((row) => {
             const [label, total, versus] = row.available
-              ? [actionClass(row.action), "right", `right ${row.best ? "good" : "bad"}`]
+              ? [row.action, "right", `right ${row.best ? "good" : "bad"}`]
               : ["dim", "right dim", "right dim"];
             return {
               cells: [
@@ -89,7 +94,7 @@ function layOut(host: HTMLElement, report: ScrollReport, pick: (succ: number, fa
       ];
   const legend = el("dl", "legend", [
     ...report.legend.flatMap((row) => [
-      el("dt", actionClass(row.action), [row.mark]),
+      el("dt", row.action, [row.mark]),
       el("dd", "", [row.meaning]),
     ]),
     el("dt", "emphasis", [report.current_mark]),
@@ -109,24 +114,34 @@ function layOut(host: HTMLElement, report: ScrollReport, pick: (succ: number, fa
 
 export function scrollPage(host: HTMLElement, answers: Answers): () => void {
   const { form, result } = calculator(host);
-  let item: ScrollItem | undefined;
-  let itemKey = "";
+  const words = scroll_words();
+  const { calculate, waiting, stale } = words;
+  words.free();
 
-  const draw = (): void =>
-    keepFocus(host, () => {
-      const asked = ask(form, () => scroll_fields(allAnswerLines(answers)), answers, draw);
+  let asked: Question[] = [];
+  let shownState = ""; // the state answers the result was last laid out at
+
+  /** The answers that make the item (all but the state's), and those of the state. */
+  const itemAnswers = (): string =>
+    answerLines(
+      asked.filter((field) => !STATE_KEYS.includes(field.key)),
+      answers,
+    );
+  const stateAnswers = (): string => STATE_KEYS.map((key) => answers[key] ?? "").join("\n");
+
+  const solver: Solver<ScrollItem> = solveOnPress(
+    form,
+    result,
+    { calculate, waiting, stale, busy: scroll_busy() },
+    // only the item's answers dim the result: a new state is shown at once
+    () => {
+      const item = itemAnswers();
+      return { item, shown: item };
+    },
+    (key) => new ScrollItem(key),
+    (item) => {
+      shownState = stateAnswers();
       showResult(result, (hold) => {
-        // The answers that describe the item; while they stay the same it is not solved again.
-        const key = answerLines(
-          asked.filter((field) => !STATE_KEYS.includes(field.key)),
-          answers,
-        );
-        if (!item || key !== itemKey) {
-          item?.free();
-          item = undefined; // a failed solve must not leave the freed one in use
-          item = new ScrollItem(key);
-          itemKey = key;
-        }
         const report = hold(item.report(Number(answers.succ), Number(answers.fail), answers.score ?? ""));
         // Read now: the report is given back to wasm before a cell is picked.
         const pickScores = report.pick_scores;
@@ -137,11 +152,18 @@ export function scrollPage(host: HTMLElement, answers: Answers): () => void {
           draw();
         });
       });
+    },
+  );
+
+  const draw = (): void =>
+    keepFocus(host, () => {
+      asked = ask(form, () => scroll_fields(allAnswerLines(answers)), answers, draw);
+      // A new state is read off the item shown, without solving again; not while the item's
+      // own answers have changed since, for the state may not fit the item shown.
+      if (solver.fresh() && stateAnswers() !== shownState) solver.report();
+      solver.markStale();
     });
 
   draw();
-  return () => {
-    item?.free();
-    item = undefined;
-  };
+  return solver.dispose;
 }

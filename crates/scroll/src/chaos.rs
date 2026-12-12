@@ -146,8 +146,8 @@ fn after_success_row(grid: &Grid, values: &[Components], succ: usize, fail: usiz
     sum
 }
 
-/// Components of every legal action at `state`, in the order attempt, white, innocent.
-/// The single home of the transition rules.
+/// Components of every legal action at `state`, in the order attempt, white, innocent (None
+/// where not legal). The single home of the transition rules.
 ///
 /// values: this level's; (s, f+1, *) must already be filled. success(s', f', x): the
 /// expectation of this level's values over one success's gain from x, landing on (s', f').
@@ -158,19 +158,19 @@ fn options(
     grid: &Grid,
     below_white: Option<&ChaosLevel>,
     values: &[Components],
-    success: &dyn Fn(usize, usize, usize) -> Components,
+    success: impl Fn(usize, usize, usize) -> Components,
     state: ChaosState,
     reset: Components,
     fixed: Option<&[Action]>,
-) -> Vec<(Action, Components)> {
+) -> [Option<(Action, Components)>; 3] {
     let rate = params.success_rate;
     let (succ, fail, score) = state;
-    let mut found = Vec::with_capacity(3);
+    let mut found = [None; 3];
     if grid.n_slots - succ - fail > 0 {
         let attempt = Components::unit(SCROLL, 1.0)
             + rate * success(succ + 1, fail, score)
             + (1.0 - rate) * value(grid, values, (succ, fail + 1, score));
-        found.push((Action::Attempt, attempt));
+        found[0] = Some((Action::Attempt, attempt));
     } else if fail > 0 {
         let back = (succ, fail - 1, score);
         let white = if let Some(lower) = below_white {
@@ -185,13 +185,19 @@ fn options(
         } else {
             Components::unit(WHITE_PAID, 1.0) + reset
         };
-        found.push((Action::White, white));
+        found[1] = Some((Action::White, white));
     }
     // Added last so it loses ties; resetting an empty item is never useful.
     if state != (0, 0, 0) {
-        found.push((Action::Innocent, reset));
+        found[2] = Some((Action::Innocent, reset));
     }
     found
+}
+
+/// Whether `total` is cheaper than `best` by more than rounding: options equal in exact
+/// arithmetic tie, whatever order the sums were added in, and the earlier option keeps the tie.
+fn cheaper(total: f64, best: f64) -> bool {
+    total < best - 1e-9 * best.abs().max(1.0)
 }
 
 /// One backward pass over a level.
@@ -223,19 +229,18 @@ fn sweep(
             };
             for score in 0..=grid.reach(succ) {
                 let state = (succ, fail, score);
-                let found = options(params, grid, below_white, &values, &success, state, reset, fixed);
+                let mut found =
+                    options(params, grid, below_white, &values, success, state, reset, fixed).into_iter().flatten();
                 let (choice, chosen) = match fixed {
-                    // Strict `<` keeps the first of equal options, so innocent loses ties.
+                    // Only a clearly cheaper option replaces the first, so innocent loses ties.
                     None => found
-                        .into_iter()
-                        .reduce(|best, next| if next.1.dot(&prices) < best.1.dot(&prices) { next } else { best })
+                        .reduce(
+                            |best, next| if cheaper(next.1.dot(&prices), best.1.dot(&prices)) { next } else { best },
+                        )
                         .expect("every state below the target has an option"),
                     Some(policy) => {
                         let wanted = policy[grid.index(state)];
-                        found
-                            .into_iter()
-                            .find(|(action, _)| *action == wanted)
-                            .expect("fixed policy picks a legal action")
+                        found.find(|(action, _)| *action == wanted).expect("fixed policy picks a legal action")
                     }
                 };
                 let at = grid.index(state);
@@ -247,18 +252,33 @@ fn sweep(
     ChaosLevel { values, actions }
 }
 
-/// Exact value of a fixed policy on a level whose innocents are paid.
+/// Exact value of a fixed policy on a level whose innocents are paid, in one sweep.
+///
+/// Under a fixed policy every option is linear in the reset R (the paid white's closed form
+/// too), so each state's value is V_i = A_i + c_i R, with c_i the chance of resetting before
+/// the target. Sweeping with R = base + one unit in INNOCENT_FREE reads both at once: that
+/// lane is empty on a level whose innocents are paid (and on the levels below it in the same
+/// row), so it holds c_i. Then the start's own value fixes the real R = base + restart, with
+/// restart = A_0 + c_0 base looped 1 / (1 - c_0) times, and V_i follows without another sweep.
 fn evaluate_paid(params: &ChaosParams, grid: &Grid, below_white: Option<&ChaosLevel>, fixed: &[Action]) -> ChaosLevel {
     let start = grid.index((0, 0, 0));
     let base = Components::unit(INNOCENT_PAID, 1.0);
-    // Probe with a unit marker in SCROLL to read how often the policy loops back to the start.
-    let at_zero = sweep(params, grid, below_white, base, Some(fixed)).values[start];
-    let marked = base + Components::unit(SCROLL, 1.0);
-    let at_one = sweep(params, grid, below_white, marked, Some(fixed)).values[start];
-    let loop_prob = at_one[SCROLL] - at_zero[SCROLL];
+    let marker = Components::unit(INNOCENT_FREE, 1.0);
+    let mut level = sweep(params, grid, below_white, base + marker, Some(fixed));
+    // A_i + c_i base: the value with the marker taken out.
+    let unmarked = |value: Components| value + (-value[INNOCENT_FREE]) * marker;
+    let loop_prob = level.values[start][INNOCENT_FREE];
     assert!(loop_prob < 1.0, "the policy never reaches the target");
-    let restart = at_zero / (1.0 - loop_prob);
-    sweep(params, grid, below_white, base + restart, Some(fixed))
+    let restart = unmarked(level.values[start]) / (1.0 - loop_prob);
+    for succ in 0..=grid.n_slots {
+        for fail in 0..=grid.n_slots - succ {
+            for score in 0..=grid.reach(succ) {
+                let value = &mut level.values[grid.index((succ, fail, score))];
+                *value = unmarked(*value) + value[INNOCENT_FREE] * restart;
+            }
+        }
+    }
+    level
 }
 
 /// Never reset: go on while a slot is open, white while one was lost, innocent only when the
@@ -301,6 +321,11 @@ fn solve_level(
     let mut level = evaluate_paid(params, grid, below_white, &never_reset(grid));
     loop {
         let greedy = sweep(params, grid, below_white, paid(&level), None).actions;
+        if greedy == level.actions {
+            // A policy that improves on nothing is optimal; evaluating it again gives `level`.
+            let reset = paid(&level);
+            return (level, reset);
+        }
         let improved = evaluate_paid(params, grid, below_white, &greedy);
         let old = level.values[start].dot(&prices);
         let new = improved.values[start].dot(&prices);
@@ -368,12 +393,13 @@ impl ChaosSolution {
             &self.grid,
             self.below_white.as_ref(),
             values,
-            &success,
+            success,
             state,
             self.reset,
             Some(&self.top.actions),
         )
         .into_iter()
+        .flatten()
         .map(|(action, vec)| (action, vec.dot(&prices)))
         .collect()
     }
@@ -381,6 +407,11 @@ impl ChaosSolution {
     /// The highest score below the target that `succ` successes can have reached.
     pub fn reach(&self, succ: usize) -> usize {
         self.grid.reach(succ)
+    }
+
+    /// Whether `succ` successes can have reached the target.
+    pub fn reaches_target(&self, succ: usize) -> bool {
+        succ * self.grid.top_gain >= self.grid.target
     }
 
     /// The lowest score at (succ, fail) from which the policy goes on rather than resets; the

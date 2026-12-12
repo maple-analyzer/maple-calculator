@@ -32,14 +32,18 @@ for (let part = 0; part < wasm.sweep_parts(); part++) {
   console.log(`wasm part ${part}: ${lines} lines, ${same ? "same as native" : "DIFFERENT"}`);
 }
 
-// Arguments that come from JavaScript strings, and a bad one: an error, not a trap.
-console.log(wasm.scroll_dump("방어구", 200, "30%", true, true, false, 0, 0, 0, 0, 0).split("\n").slice(0, 3).join("\n"));
+// Answers that come from JavaScript strings, and a bad one: an error, not a trap.
+const item = new wasm.ScrollItem("method=trace\npart=방어구\nlevel=200\nkind=30%\nfever=true\nhalf=true");
+const report = item.report(0, 0, "");
+console.log(report.summary.map((row) => `${row.label}: ${row.value}`).slice(0, 3).join("\n"));
+report.free();
+item.free();
 try {
-  wasm.scroll_dump("없는 부위", 200, "30%", true, true, false, 0, 0, 0, 0, 0);
+  new wasm.ScrollItem("method=trace\npart=없는 부위");
   failed = true;
-  console.log("a bad argument did not throw");
+  console.log("a bad answer did not throw");
 } catch (error) {
-  console.log(`bad argument -> ${error}`);
+  console.log(`bad answer -> ${error}`);
 }
 
 process.exit(failed ? 1 : 0);

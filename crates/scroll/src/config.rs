@@ -105,6 +105,10 @@ pub struct ChaosConfig {
     pub part: &'static str, // a row of parts.csv whose 놀긍작 is O
     pub half: bool,         // the half-price event: whites and innocents take half the traces
     pub ark: bool,
+    /// The 놀긍's success chance in thousandths of a percent (60% is 60_000), as typed.
+    pub rate: i64,
+    /// Meso per 놀긍, as typed.
+    pub price: u64,
     /// Meso per 주문의 흔적, what whites and innocents are bought with.
     pub trace_price: u64,
     pub free_whites: usize,
@@ -118,6 +122,8 @@ pub struct ChaosConfig {
 /// Why a 놀긍작 goal is not worked out.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChaosError {
+    /// The success chance is 0% or over 100%.
+    BadRate,
     NoWeight,
     NoTarget,
     /// Even every success gaining the most falls short; `best` is that score in thousandths.
@@ -148,16 +154,17 @@ fn gcd(a: i64, b: i64) -> i64 {
 }
 
 /// The gain of one success in units: the weighted draws of every counted stat, added up.
-fn gain_distribution(weights: &[i64], unit: i64) -> Vec<f64> {
-    let draws = data::chaos_gains();
+/// A gain at or past `target` reaches it whatever came before, so it is kept in the last cell,
+/// `target`: the run ends there all the same, and the vector stays as short as the goal.
+fn gain_distribution(draws: &[(usize, f64)], weights: &[i64], unit: i64, target: usize) -> Vec<f64> {
     let mut gain = vec![1.0];
     for &weight in weights.iter().filter(|weight| **weight > 0) {
         let step = (weight / unit) as usize;
-        let top = draws.iter().map(|(amount, _)| *amount).max().unwrap_or(0);
-        let mut next = vec![0.0; gain.len() + top * step];
+        let top = draws.iter().map(|(amount, _)| amount * step).max().unwrap_or(0);
+        let mut next = vec![0.0; (gain.len() + top).min(target + 1)];
         for (score, &chance) in gain.iter().enumerate() {
-            for &(amount, draw) in &draws {
-                next[score + amount * step] += chance * draw;
+            for &(amount, draw) in draws {
+                next[(score + amount * step).min(target)] += chance * draw;
             }
         }
         gain = next;
@@ -171,6 +178,9 @@ pub fn build_chaos(config: &ChaosConfig) -> Result<ChaosGoal, ChaosError> {
     for count in [config.free_whites, config.free_innocents] {
         assert!(count <= MAX_CHAOS_FREE_ITEMS, "{count} free items is over the cap {MAX_CHAOS_FREE_ITEMS}");
     }
+    if config.rate <= 0 || config.rate > FULL_RATE {
+        return Err(ChaosError::BadRate);
+    }
     let unit = config.weights.iter().fold(0, |acc, &weight| gcd(weight, acc));
     if unit == 0 {
         return Err(ChaosError::NoWeight);
@@ -178,9 +188,10 @@ pub fn build_chaos(config: &ChaosConfig) -> Result<ChaosGoal, ChaosError> {
     if config.target <= 0 {
         return Err(ChaosError::NoTarget);
     }
-    let gain = gain_distribution(&config.weights, unit);
-    let top_gain = (gain.len() - 1) as i64;
-    let best = part.n_slots as i64 * top_gain * unit;
+    let draws = data::chaos_gains();
+    let top_draw = draws.iter().map(|(amount, _)| *amount).max().unwrap_or(0) as i64;
+    // Every counted stat at its top draw on every slot.
+    let best = part.n_slots as i64 * top_draw * config.weights.iter().filter(|weight| **weight > 0).sum::<i64>();
     if best < config.target {
         return Err(ChaosError::Unreachable { best });
     }
@@ -188,23 +199,23 @@ pub fn build_chaos(config: &ChaosConfig) -> Result<ChaosGoal, ChaosError> {
     if target > MAX_TARGET_UNITS {
         return Err(ChaosError::TooFine);
     }
+    let gain = gain_distribution(&draws, &config.weights, unit, target);
     let chance = round_chance(&gain, part.n_slots, target);
     if chance < MIN_ROUND_CHANCE {
         return Err(ChaosError::TooUnlikely);
     }
-    let (success_rate, scroll_cost) = data::chaos_scroll();
     let white_traces = special_traces("white", config.half);
     let innocent_traces = special_traces(innocent_key(config.ark), config.half);
-    let price = config.trace_price as f64;
+    let trace_price = config.trace_price as f64;
     Ok(ChaosGoal {
         params: ChaosParams {
             n_slots: part.n_slots,
-            success_rate,
+            success_rate: config.rate as f64 / FULL_RATE as f64,
             gain,
             target,
-            scroll_cost,
-            white_cost: white_traces * price,
-            innocent_cost: innocent_traces * price,
+            scroll_cost: config.price as f64,
+            white_cost: white_traces * trace_price,
+            innocent_cost: innocent_traces * trace_price,
             free_whites: config.free_whites,
             free_innocents: config.free_innocents,
         },
@@ -215,20 +226,25 @@ pub fn build_chaos(config: &ChaosConfig) -> Result<ChaosGoal, ChaosError> {
     })
 }
 
+/// 100% in the thousandths of a percent `ChaosConfig::rate` is kept in (`format::parse_decimal`).
+pub const FULL_RATE: i64 = 100 * crate::format::THOUSANDTHS;
+
+/// The 놀긍 of chaos.csv as the form starts with it: (success chance in thousandths of a
+/// percent, meso per scroll).
+pub fn default_chaos_scroll() -> (i64, u64) {
+    let (rate, price) = data::chaos_scroll();
+    ((rate * FULL_RATE as f64).round() as i64, price as u64)
+}
+
 /// Score in thousandths -> whole units, rounded down: a score between two units has not
 /// reached the higher one.
 pub fn score_units(score: i64, unit: i64) -> usize {
     (score.max(0) / unit) as usize
 }
 
-/// Score units -> thousandths.
-pub fn units_score(units: usize, unit: i64) -> i64 {
-    units as i64 * unit
-}
-
 /// The weights the form starts with, in thousandths: STR as the main stat and attack at 3, as
 /// 추가옵션's form starts.
-pub const DEFAULT_CHAOS_WEIGHTS: [(&str, i64); 2] = [("str", 1000), ("attack", 3000)];
+const DEFAULT_CHAOS_WEIGHTS: [(&str, i64); 2] = [("str", 1000), ("attack", 3000)];
 
 pub fn default_chaos_weight(stat: &str) -> i64 {
     DEFAULT_CHAOS_WEIGHTS.iter().find(|(key, _)| *key == stat).map_or(0, |(_, weight)| *weight)

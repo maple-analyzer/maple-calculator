@@ -4,10 +4,11 @@
 use std::time::Instant;
 
 use scroll::chaos::solve_chaos;
-use scroll::config::{ChaosConfig, MAX_CHAOS_FREE_ITEMS, build_chaos};
+use scroll::config::{ChaosConfig, MAX_CHAOS_FREE_ITEMS, build_chaos, default_chaos_scroll};
 
 fn main() {
     let most = MAX_CHAOS_FREE_ITEMS;
+    let (rate, price) = default_chaos_scroll();
     // (part, weights in thousandths in CHAOS_STATS order, target in thousandths, free items)
     let goals: [(&'static str, [i64; 6], i64, usize); 7] = [
         ("방어구", [1000, 0, 0, 0, 3000, 0], 80_000, 0),
@@ -23,6 +24,8 @@ fn main() {
             part,
             half: false,
             ark: false,
+            rate,
+            price,
             trace_price: 500,
             free_whites: free,
             free_innocents: free,
