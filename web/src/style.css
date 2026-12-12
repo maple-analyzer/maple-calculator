@@ -171,9 +171,16 @@ main {
   display: grid;
 }
 
+/* A layer's own box takes no click, so one lying on top lets clicks through to the
+   questions of the layer below; only its shown questions take them. */
 .layers > .layer {
   grid-area: 1 / 1;
   align-content: start;
+  pointer-events: none;
+}
+
+.layer > :not(.unseen) {
+  pointer-events: auto;
 }
 
 /* A question of the other mode, in a layer: unseen, but keeping its room. */
