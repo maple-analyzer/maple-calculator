@@ -50,11 +50,15 @@ score does not enter it.
   before the target. One pass with a marker in the free-innocent component (empty on a level
   whose innocents are paid) reads A and c at once; the start's own value then fixes R, and every
   state follows without another pass. Policy iteration improves the policy until it stops
-  changing (or, against ties, the start's total stops falling).
-- **Ties**: an option replaces an earlier one only when cheaper by more than rounding (1e-9 of
-  the total), so options equal in exact arithmetic keep the order attempt, white, innocent
-  however the sums were added. Ties are real when 놀긍 cost nothing: resetting a doomed item
-  now or after going on costs the same.
+  changing (or, against ties, the start's total stops falling). In the second case the result
+  is the greedy pass under that last reset, not the last evaluated policy: a state the start
+  cannot reach (every failure of a 100% 놀긍) moves no total, so the evaluated policy can keep
+  its starting actions there, while the greedy pass is optimal at every state.
+- **Ties**: options within rounding of each other (1e-9 of the total) tie, however the sums
+  were added, and innocent wins a tie (attempt and white are never both legal). Ties are real
+  when 놀긍 cost nothing: resetting an item that can no longer reach the target now or after
+  going on costs the same. Innocent then reads as the table does for the smallest 놀긍 price:
+  going on for nothing is not advice.
 - **Levels**: solved row by row. A level needs the level with one white fewer in full, and only
   the start of the level with one innocent fewer, so two levels are kept at a time.
 - Costs are kept per component (놀긍, free and paid whites, free and paid innocents), so the same

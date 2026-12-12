@@ -197,6 +197,8 @@ pub struct ScrollPolicyCell {
     pub marked: String,
     /// What a screen reader says for the cell.
     pub label: String,
+    /// Whether the state cannot happen, shown dim.
+    pub dim: bool,
 }
 
 #[wasm_bindgen(getter_with_clone)]
@@ -229,8 +231,8 @@ pub struct ScrollReport {
     pub current_mark: String,
     pub current_meaning: String,
     pub legend: Vec<ScrollLegendRow>,
-    /// The footnote under the policy table; empty when it does not apply.
-    pub note: String,
+    /// The footnotes under the policy table, one paragraph each.
+    pub notes: Vec<String>,
     /// 놀긍작: the score to keep when a policy cell with this many successes is picked, the
     /// typed one lowered to what they can have reached. Empty for 주흔작, which has no score.
     pub pick_scores: Vec<String>,
@@ -370,6 +372,7 @@ fn trace_report(item: &SolvedItem, succ: usize, fail: usize) -> Result<ScrollRep
             text: view::policy_cell(action, (succ, fail) == report.state),
             marked: view::policy_cell(action, true),
             label: view::policy_cell_label(succ, fail, action),
+            dim: false,
         })
     });
     Ok(ScrollReport {
@@ -396,7 +399,11 @@ fn trace_report(item: &SolvedItem, succ: usize, fail: usize) -> Result<ScrollRep
                 meaning: meaning.into(),
             })
             .collect(),
-        note: view::free_items_note(report.params.free_whites, report.params.free_innocents).into(),
+        notes: [view::free_items_note(report.params.free_whites, report.params.free_innocents)]
+            .into_iter()
+            .filter(|note| !note.is_empty())
+            .map(String::from)
+            .collect(),
         pick_scores: Vec::new(),
     })
 }
@@ -414,10 +421,10 @@ fn chaos_report(item: &SolvedChaos, succ: usize, fail: usize, score: i64) -> Res
                 text: cell.text,
                 marked: cell.marked,
                 label: cell.label,
+                dim: cell.dim,
             }
         })
     });
-    let params = &item.goal.params;
     Ok(ScrollReport {
         succ,
         fail,
@@ -442,7 +449,7 @@ fn chaos_report(item: &SolvedChaos, succ: usize, fail: usize, score: i64) -> Res
                 meaning,
             })
             .collect(),
-        note: view::free_items_note(params.free_whites, params.free_innocents).into(),
+        notes: view::chaos_policy_notes(item).into_iter().map(String::from).collect(),
         // A score at the target stands with any successes that can have reached it: the item is done.
         pick_scores: (0..=n_slots)
             .map(|s| {

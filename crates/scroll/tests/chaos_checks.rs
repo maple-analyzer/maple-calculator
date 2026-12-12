@@ -188,6 +188,13 @@ fn solved_goals() -> Vec<(String, ChaosSolution)> {
             }
         }
     }
+    // A 100% 놀긍 never fails: the states with a failure cannot happen, yet the table still
+    // shows them, so their actions must be optimal too.
+    for price in [0, 500_000] {
+        let config = ChaosConfig { rate: FULL_RATE, price, ..config("모자", [1000, 0, 0, 0, 3000, 0], 80_000, 0, 0) };
+        let goal = build_chaos(&config).expect("a goal");
+        solved.push((format!("100% at {price}"), solve_chaos(&goal.params)));
+    }
     solved
 }
 
@@ -352,4 +359,24 @@ fn score_past_the_successes_is_refused() {
     assert!(too_high(first - 1, target));
     assert!(!too_high(first, target));
     assert!(build_chaos_report(&item, first, 0, target).expect("a state it can be at").reached());
+}
+
+#[test]
+fn free_sure_scroll_resets_a_doomed_item() {
+    // A free 100% 놀긍 ties going on with resetting wherever the target is out of reach; the
+    // tie goes to innocent, so the table reads as it does for a 놀긍 of 1 meso.
+    let weights = [1000, 0, 0, 0, 3000, 0];
+    let solve = |price: u64| {
+        let config = ChaosConfig { rate: FULL_RATE, price, ..config("방어구", weights, 80_000, 0, 0) };
+        solve_chaos(&build_chaos(&config).expect("a goal").params)
+    };
+    let (free, cheap) = (solve(0), solve(1));
+    let n = free.params.n_slots;
+    for s in 0..=n {
+        for f in 0..=n - s {
+            assert_eq!(free.continue_from(s, f), cheap.continue_from(s, f), "({s}, {f})");
+        }
+    }
+    // Going on from 0 failures still pays wherever the target can be reached.
+    assert!(free.continue_from(n - 1, 0) > 0);
 }

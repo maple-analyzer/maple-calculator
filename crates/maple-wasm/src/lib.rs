@@ -243,13 +243,16 @@ fn scroll_report_text(report: &scroll_page::ScrollReport) -> String {
     }
     let _ = writeln!(out, "{}", report.policy_title);
     for row in report.policy.chunks(report.policy_size) {
-        let cells: Vec<String> = row.iter().map(|cell| format!("{}:{}", cell.action, cell.text)).collect();
+        let cells: Vec<String> = row
+            .iter()
+            .map(|cell| format!("{}:{}{}", cell.action, cell.text, if cell.dim { "~" } else { "" }))
+            .collect();
         let _ = writeln!(out, "policy {}", cells.join(" "));
     }
     for row in &report.legend {
         let _ = writeln!(out, "legend {} {} {}", row.action, row.mark, row.meaning);
     }
-    let _ = writeln!(out, "note {}", report.note);
+    let _ = writeln!(out, "note {}", report.notes.join(" | "));
     out
 }
 

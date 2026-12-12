@@ -40,14 +40,14 @@ function policyTable(report: ScrollReport, pick: (succ: number, fail: number) =>
   const rows = Array.from({ length: size }, (_, fail) => {
     const cells = Array.from({ length: size }, (_, succ) => {
       const cell = policy[fail * size + succ];
-      const { action, text, marked, label } = cell;
+      const { action, text, marked, label, dim } = cell;
       cell.free();
       if (!action) return el("td");
       const current = succ === atSucc && fail === atFail;
       // Under the text sits the cell as it reads when current, unseen: it gives every cell the
       // width of its widest form, so the columns stay put as the current state moves.
       const widest = el("span", "widest", [marked], { "aria-hidden": "true" });
-      const button = el("button", current ? "" : action, [text, widest], {
+      const button = el("button", [current ? "" : action, dim ? "dim" : ""].join(" ").trim(), [text, widest], {
         type: "button",
         "aria-current": String(current),
         "aria-label": label,
@@ -107,7 +107,7 @@ function layOut(host: HTMLElement, report: ScrollReport, pick: (succ: number, fa
     panel(report.policy_title, [
       policyTable(report, pick),
       legend,
-      ...(report.note ? [note(report.note)] : []),
+      ...report.notes.map(note),
     ]),
   );
 }

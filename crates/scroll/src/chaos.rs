@@ -187,7 +187,7 @@ fn options(
         };
         found[1] = Some((Action::White, white));
     }
-    // Added last so it loses ties; resetting an empty item is never useful.
+    // Resetting an empty item is never useful.
     if state != (0, 0, 0) {
         found[2] = Some((Action::Innocent, reset));
     }
@@ -195,7 +195,7 @@ fn options(
 }
 
 /// Whether `total` is cheaper than `best` by more than rounding: options equal in exact
-/// arithmetic tie, whatever order the sums were added in, and the earlier option keeps the tie.
+/// arithmetic tie, whatever order the sums were added in.
 fn cheaper(total: f64, best: f64) -> bool {
     total < best - 1e-9 * best.abs().max(1.0)
 }
@@ -232,11 +232,16 @@ fn sweep(
                 let mut found =
                     options(params, grid, below_white, &values, success, state, reset, fixed).into_iter().flatten();
                 let (choice, chosen) = match fixed {
-                    // Only a clearly cheaper option replaces the first, so innocent loses ties.
+                    // Innocent, the last option, wins ties: going on at a tie is going on for
+                    // nothing (a free 놀긍 on an item that cannot reach the target any more), and
+                    // the table then reads as it does for the smallest 놀긍 price. Attempt and
+                    // white are never both legal, so no other tie is decided.
                     None => found
-                        .reduce(
-                            |best, next| if cheaper(next.1.dot(&prices), best.1.dot(&prices)) { next } else { best },
-                        )
+                        .reduce(|best, next| {
+                            let (old, new) = (best.1.dot(&prices), next.1.dot(&prices));
+                            let take = if next.0 == Action::Innocent { !cheaper(old, new) } else { cheaper(new, old) };
+                            if take { next } else { best }
+                        })
                         .expect("every state below the target has an option"),
                     Some(policy) => {
                         let wanted = policy[grid.index(state)];
@@ -320,18 +325,20 @@ fn solve_level(
     let paid = |level: &ChaosLevel| Components::unit(INNOCENT_PAID, 1.0) + level.values[start];
     let mut level = evaluate_paid(params, grid, below_white, &never_reset(grid));
     loop {
-        let greedy = sweep(params, grid, below_white, paid(&level), None).actions;
-        if greedy == level.actions {
+        let reset = paid(&level);
+        let greedy = sweep(params, grid, below_white, reset, None);
+        if greedy.actions == level.actions {
             // A policy that improves on nothing is optimal; evaluating it again gives `level`.
-            let reset = paid(&level);
             return (level, reset);
         }
-        let improved = evaluate_paid(params, grid, below_white, &greedy);
+        let improved = evaluate_paid(params, grid, below_white, &greedy.actions);
         let old = level.values[start].dot(&prices);
         let new = improved.values[start].dot(&prices);
         if new >= old - 1e-9 * old.abs().max(1.0) {
-            let reset = paid(&level);
-            return (level, reset);
+            // The reset no longer improves, but `level` may still hold stale actions where the
+            // start's value does not look (states it cannot reach, such as every failure of a
+            // 100% scroll). The greedy sweep under this reset is optimal at every state.
+            return (greedy, reset);
         }
         level = improved;
     }
@@ -407,6 +414,11 @@ impl ChaosSolution {
     /// The highest score below the target that `succ` successes can have reached.
     pub fn reach(&self, succ: usize) -> usize {
         self.grid.reach(succ)
+    }
+
+    /// Whether a scroll can fail: at 100% no state with a failure ever happens.
+    pub fn can_fail(&self) -> bool {
+        self.params.success_rate < 1.0
     }
 
     /// Whether `succ` successes can have reached the target.

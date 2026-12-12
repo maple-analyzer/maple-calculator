@@ -435,6 +435,13 @@ fn threshold_text(thousandths: i64) -> String {
     format!("{}↑", decimal(thousandths))
 }
 
+/// A threshold cell in the legend, for any score N.
+const THRESHOLD_MARK: &str = "N↑";
+const THRESHOLD_MEANING: &str = "현재 점수가 N 이상이면 강화(남은 횟수가 0이면 순백), 아래면 이노";
+
+/// The note under the 놀긍작 table when a 놀긍 never fails, for its dim failure rows.
+pub const NEVER_FAILS_NOTE: &str = "성공 확률이 100%라 실패가 나지 않아요. 실패가 있는 칸은 흐리게 보여요.";
+
 /// One cell of the 놀긍작 policy table.
 pub struct ChaosCell {
     /// The action taken from the threshold on (attempt or white), or innocent when the cell
@@ -447,6 +454,8 @@ pub struct ChaosCell {
     pub marked: String,
     /// What a screen reader says for the cell.
     pub label: String,
+    /// Whether the state cannot happen: a failure with a 놀긍 that never fails.
+    pub dim: bool,
 }
 
 pub fn chaos_policy_cell(item: &SolvedChaos, succ: usize, fail: usize, current: bool) -> ChaosCell {
@@ -472,7 +481,8 @@ pub fn chaos_policy_cell(item: &SolvedChaos, succ: usize, fail: usize, current: 
     } else {
         format!("{} {fail}실패: {}", succ_label(succ), action_short(action))
     };
-    ChaosCell { action, threshold, text: marked(&word, current), marked: marked(&word, true), label }
+    let dim = fail > 0 && !solution.can_fail();
+    ChaosCell { action, threshold, text: marked(&word, current), marked: marked(&word, true), label, dim }
 }
 
 /// The 놀긍작 legend: (the action it is coloured as, None for a threshold; the mark; meaning).
@@ -481,12 +491,18 @@ pub fn chaos_legend() -> Vec<(Option<Action>, String, String)> {
         .into_iter()
         .map(|(action, meaning)| (Some(action), action_short(action).to_string(), meaning.to_string()))
         .collect();
-    // an example score, in thousandths
-    let example = 37_000;
-    rows.push((
-        None,
-        threshold_text(example),
-        format!("현재 점수가 {} 이상이면 강화(남은 횟수가 0이면 순백), 아래면 이노", score_text(example)),
-    ));
+    rows.push((None, THRESHOLD_MARK.to_string(), THRESHOLD_MEANING.to_string()));
     rows
+}
+
+/// The notes under the 놀긍작 table, in order; empty when there is nothing to say.
+pub fn chaos_policy_notes(item: &SolvedChaos) -> Vec<&'static str> {
+    let params = &item.goal.params;
+    [
+        (!item.solution.can_fail()).then_some(NEVER_FAILS_NOTE),
+        Some(free_items_note(params.free_whites, params.free_innocents)).filter(|note| !note.is_empty()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
