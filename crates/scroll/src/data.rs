@@ -12,6 +12,8 @@ fn csv_text(name: &str) -> &'static str {
         "prob.csv" => include_str!("../data/prob.csv"),
         "bonuses.csv" => include_str!("../data/bonuses.csv"),
         "special_scrolls.csv" => include_str!("../data/special_scrolls.csv"),
+        "chaos.csv" => include_str!("../data/chaos.csv"),
+        "chaos_gains.csv" => include_str!("../data/chaos_gains.csv"),
         "armor_required_counts.csv" => include_str!("../data/armor_required_counts.csv"),
         "glove_required_counts.csv" => include_str!("../data/glove_required_counts.csv"),
         "weapon_required_counts.csv" => include_str!("../data/weapon_required_counts.csv"),
@@ -54,6 +56,8 @@ fn other_columns(row: Row, key_col: &str) -> impl Iterator<Item = (&'static str,
 pub struct Part {
     pub n_slots: usize,
     pub cost_file: &'static str,
+    /// Whether 놀긍작 is worked out for this part (the weapon is not, a user decision).
+    pub chaos: bool,
 }
 
 pub fn part_names() -> Vec<&'static str> {
@@ -62,7 +66,11 @@ pub fn part_names() -> Vec<&'static str> {
 
 pub fn load_part(name: &str) -> Part {
     let row = find_row("parts.csv", "부위", name);
-    Part { n_slots: field(&row, "강화횟수").parse().expect("강화횟수"), cost_file: field(&row, "비용표") }
+    Part {
+        n_slots: field(&row, "강화횟수").parse().expect("강화횟수"),
+        cost_file: field(&row, "비용표"),
+        chaos: field(&row, "놀긍작") == "O",
+    }
 }
 
 /// Scroll label (e.g. "30%") -> base success probability, from prob.csv, in column order.
@@ -93,6 +101,20 @@ pub fn bonus_cap_total() -> u32 {
 /// Traces per use for `key` ("white" / "innocent" / "ark_innocent").
 pub fn special_cost(key: &str) -> f64 {
     field(&find_row("special_scrolls.csv", "key", key), "흔적").parse().expect("흔적")
+}
+
+/// The 놀긍 row of chaos.csv: (success rate, meso per scroll).
+pub fn chaos_scroll() -> (f64, f64) {
+    let row = find_row("chaos.csv", "key", "chaos");
+    (parse_percent(field(&row, "성공률")), field(&row, "가격").parse().expect("가격"))
+}
+
+/// What one option gains on a 놀긍 success: (amount, chance), from chaos_gains.csv.
+pub fn chaos_gains() -> Vec<(usize, f64)> {
+    read_rows("chaos_gains.csv")
+        .iter()
+        .map(|row| (field(row, "증가량").parse().expect("증가량"), parse_percent(field(row, "확률"))))
+        .collect()
 }
 
 /// Value of `label` in a (label, value) list as returned above.

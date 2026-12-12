@@ -4,9 +4,9 @@
 //! time of the port): optimal totals, the per-component expectation at one state, the totals of
 //! each legal option there, and the whole policy grid as one letter per state.
 
-use jh::config::ItemConfig;
-use jh::report::{SolvedItem, build_report};
-use jh::solver::Action;
+use scroll::config::ItemConfig;
+use scroll::report::{SolvedItem, build_report};
+use scroll::solver::Action;
 
 struct Golden {
     part: &'static str,

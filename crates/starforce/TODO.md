@@ -62,8 +62,8 @@
 - **너무 큰 금액에 "숫자가 아니에요" 대신 따로 알려줘요.** `parse_meso`는 숫자가 아닌 글자와
   i64를 넘는 수(약 922경 메소)를 똑같이 None으로 돌려줘요. 그렇게 큰 수를 넣을 일이 없어서
   미뤘어요(code-review, 2026-12-10).
-- **결과 요약 행 구조체를 하나로 합쳐요.** `StarforceRow`, `JhSummaryRow`, `AbilitySummaryRow`가 똑같은
-  {label, value, emphasis}이고, 요약 표를 그리는 TS도 jh와 비슷해요. 세 페이지를 같이 고쳐야 해서
+- **결과 요약 행 구조체를 하나로 합쳐요.** `StarforceRow`, `ScrollSummaryRow`, `AbilitySummaryRow`가 똑같은
+  {label, value, emphasis}이고, 요약 표를 그리는 TS도 scroll과 비슷해요. 세 페이지를 같이 고쳐야 해서
   미뤘어요(simplify, 2026-12-10).
 - **느린 계산을 미루는 코드를 `ui.ts`로 옮겨요.** busy 표시, 30ms 지연, 예산을 뺀 캐시 키가 스타포스
   페이지에만 있어요. 두 번째 페이지가 필요할 때 옮겨요.

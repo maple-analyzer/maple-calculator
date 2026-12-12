@@ -4,7 +4,7 @@ import { type Answers, el } from "./ui.ts";
 import { abilityPage } from "./pages/ability.ts";
 import { chuopPage } from "./pages/chuop.ts";
 import { hexaPage } from "./pages/hexa.ts";
-import { jhPage } from "./pages/jh.ts";
+import { scrollPage } from "./pages/scroll.ts";
 import { starforcePage } from "./pages/starforce.ts";
 
 /** A calculator: its tab and the function that fills the page. `mount` is given the page's
@@ -13,7 +13,7 @@ import { starforcePage } from "./pages/starforce.ts";
 type Page = { path: string; title: string; mount: (host: HTMLElement, answers: Answers) => (() => void) | void };
 
 const pages: Page[] = [
-  { path: "jh", title: "주문의 흔적", mount: jhPage },
+  { path: "scroll", title: "주문서", mount: scrollPage },
   { path: "chuop", title: "추가옵션", mount: chuopPage },
   { path: "ability", title: "어빌리티", mount: abilityPage },
   { path: "starforce", title: "스타포스", mount: starforcePage },
@@ -24,9 +24,13 @@ const app = document.querySelector<HTMLDivElement>("#app")!;
 const kept = new Map<Page, Answers>(pages.map((page) => [page, {}]));
 let leave: (() => void) | void;
 
-/** Draw the frame and the page the address names (`#/jh`), the first page by default. */
+/** Addresses a page had before it was renamed, so old links still land on it. */
+const formerPaths: Record<string, string> = { jh: "scroll" };
+
+/** Draw the frame and the page the address names (`#/scroll`), the first page by default. */
 function route(): void {
-  const path = location.hash.replace(/^#\/?/, "");
+  const named = location.hash.replace(/^#\/?/, "");
+  const path = formerPaths[named] ?? named;
   const page = pages.find((candidate) => candidate.path === path) ?? pages[0];
   const tabs = pages.map((candidate) =>
     el("a", "", [candidate.title], {

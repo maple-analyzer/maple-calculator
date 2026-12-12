@@ -1,10 +1,10 @@
-//! Rendering of a Report: lays out and colours the text `jh::view` writes. Computes nothing.
+//! Rendering of a Report: lays out and colours the text `scroll::view` writes. Computes nothing.
 
-use jh::report::Report;
-use jh::solver::Action;
-use jh::view;
 use maple_tui::table::{Cell, Justify, Table, grid};
 use maple_tui::theme::{EMPHASIS, GREEN, LABEL, NOTE, OVERLAY0, RED, SKY, Style, TEXT, VALUE, paint};
+use scroll::report::Report;
+use scroll::solver::Action;
+use scroll::view;
 
 const NUMBER: Style = Style::plain(TEXT);
 
@@ -18,7 +18,7 @@ fn action_style(action: Action) -> Style {
 }
 
 fn header(report: &Report) -> Vec<String> {
-    let cells: Vec<(Cell, Cell)> = view::header(report)
+    let cells: Vec<(Cell, Cell)> = view::header(report, None)
         .into_iter()
         .map(|(label, value)| (Cell::new(label, LABEL), Cell::new(value, VALUE)))
         .collect();
@@ -26,7 +26,7 @@ fn header(report: &Report) -> Vec<String> {
 }
 
 fn summary_table(report: &Report) -> Table {
-    let rows = view::summary(report)
+    let rows = view::summary(report, None)
         .into_iter()
         .map(|row| {
             let (label, value) = if row.emphasis { (EMPHASIS, EMPHASIS) } else { (LABEL, NUMBER) };

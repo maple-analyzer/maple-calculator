@@ -384,10 +384,15 @@ tr.emphasis > td {
   color: var(--note);
 }
 
-/* --- 주문의 흔적 ------------------------------------------------------------------------- */
+/* --- 주문서 ------------------------------------------------------------------------------- */
 
 .attempt {
   color: var(--green);
+}
+
+/* 놀긍작: a cell that resets below a score and goes on from it. */
+.threshold {
+  color: var(--yellow);
 }
 
 .white {

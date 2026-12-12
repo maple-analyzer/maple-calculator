@@ -1,13 +1,13 @@
 [package]
-name = "jh-tui"
+name = "scroll-tui"
 version = "0.1.3"
 edition.workspace = true
 
 [dependencies]
-jh = { version = "0.1.2", path = "../../crates/jh" }
+scroll = { version = "0.1.2", path = "../../crates/scroll" }
 maple-tui = { version = "0.1.0", path = "../../crates/maple-tui" }
 
 # The executable people download and run. This package's version is the released one.
 [[bin]]
-name = "jh-optimizer"
+name = "scroll-optimizer"
 path = "src/main.rs"

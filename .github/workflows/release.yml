@@ -1,5 +1,5 @@
-# Push a tag like jh-v0.1.3 -> build that program's Windows and macOS (Apple Silicon)
-# binaries -> draft release. The tag prefix (chuop, jh, ability) names the calculator: its
+# Push a tag like scroll-v0.1.3 -> build that program's Windows and macOS (Apple Silicon)
+# binaries -> draft release. The tag prefix (chuop, scroll, ability) names the calculator: its
 # crate under crates/ and its app `<prefix>-tui` under apps/. Each is released on its own.
 # The draft has only the files attached; release notes are written and published by hand.
 # No Linux binary: Linux users build it themselves (user decision, 2026-12-04).
@@ -7,7 +7,7 @@ name: release
 
 on:
   push:
-    tags: ["chuop-v*", "jh-v*", "ability-v*"]
+    tags: ["chuop-v*", "scroll-v*", "ability-v*"]
 
 permissions:
   contents: write
@@ -27,7 +27,7 @@ jobs:
           package="${GITHUB_REF_NAME%-v*}"
           case "$package" in
             chuop) binary=chuop; windows=chuop-windows.exe; macos=chuop-macos ;;
-            jh) binary=jh-optimizer; windows=jh-optimizer.exe; macos=jh-optimizer ;;
+            scroll) binary=scroll-optimizer; windows=scroll-optimizer.exe; macos=scroll-optimizer ;;
             ability) binary=ability-guide; windows=ability-guide-windows.exe; macos=ability-guide-macos ;;
             *) echo "no program for tag $GITHUB_REF_NAME" >&2; exit 1 ;;
           esac

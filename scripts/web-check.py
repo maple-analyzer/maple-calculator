@@ -5,8 +5,8 @@ web/dist with `vite preview` and drives Firefox over Marionette. Both listen on 
 on fixed ports, and both are stopped before the script returns.
 
     web-check.py                 # every page: text to target/web-check/<page>.txt, a screenshot
-    web-check.py jh              # one page
-    web-check.py jh action.js    # run a script file on that page first (e.g. click something)
+    web-check.py scroll              # one page
+    web-check.py scroll action.js    # run a script file on that page first (e.g. click something)
 
 A preview server already on the port (`just web-preview`) is used and left running.
 """
@@ -27,7 +27,7 @@ OUT = ROOT / "target" / "web-check"
 SITE_PORT = 41573  # web/vite.config.ts
 SITE = f"http://127.0.0.1:{SITE_PORT}/maple-calculator/"
 MARIONETTE_PORT = 41828  # set in the profile below; Firefox binds it to loopback only
-PAGES = ["jh", "chuop", "ability", "starforce", "hexa"]  # web/src/main.ts
+PAGES = ["scroll", "chuop", "ability", "starforce", "hexa"]  # web/src/main.ts
 WIDTHS = {"wide": 1280, "narrow": 420}
 TEXT_WIDTH = "wide"  # the width the page text is read at
 READY = "return document.querySelector('main') !== null || document.querySelector('.error') !== null"

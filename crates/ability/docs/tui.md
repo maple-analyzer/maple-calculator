@@ -5,19 +5,19 @@ replaced the Python `just guide` (removed 2026-12-02). Python stays for the tabl
 Status: built (2026-12-02); `just tui` runs it, `just test` holds it to Python. Decisions
 below are the user's, 2026-12-02.
 
-## Follow `../jh` first
+## Follow `../scroll` first
 
-Follow `../jh` (the scroll-trace calculator):
+Follow `../scroll` (the scroll-trace calculator):
 
 - crossterm only, drawn by hand, in the shared `crates/maple-tui` (`prompt.rs`, `theme.rs`
   (Catppuccin Mocha), `table.rs` (`unicode-width`)); the app's `main.rs` has the panic hook
   that restores the terminal. No inquire, no ratatui.
 - Same keys (j/k/arrows move, Enter/l answer, h/←/Esc back, Ctrl+C quits) and colours —
-  the list cursor is jh's bold Mauve. Add a multi-select prompt in jh's style for the targets.
+  the list cursor is scroll's bold Mauve. Add a multi-select prompt in scroll's style for the targets.
 - CSVs embedded in the binary. Same `[profile.release]`, same `rustfmt.toml`.
 - Dependencies are added by the user with `cargo add`, never by an agent.
 - The compute side (chart, strategy, remaining spend) is a Rust rewrite of `ability/`; a parity test
-  checks it against the Python numbers, as `jh/tests/parity.rs` does.
+  checks it against the Python numbers, as `scroll/tests/parity.rs` does.
 
 ## Screens
 
@@ -81,7 +81,7 @@ Regenerate it after changing the strategy, the CSVs or the mirrored config. Valu
 A2 the way the Python strategy does: where one line is rerolled, entered on an empty board
 ([strategy.md](strategy.md#the-identical-result-reroll-a2)).
 
-Release, as in jh: pushing an `ability-v*` tag runs the root `.github/workflows/release.yml`, which tests and
+Release, as in scroll: pushing an `ability-v*` tag runs the root `.github/workflows/release.yml`, which tests and
 builds on Windows and macOS (Apple Silicon) and attaches
 `ability-guide-windows.exe` and `ability-guide-macos` to a draft GitHub
 release; notes are written and published by hand.

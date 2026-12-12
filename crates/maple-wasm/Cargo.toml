@@ -10,6 +10,6 @@ crate-type = ["cdylib", "rlib"]
 ability = { version = "0.1.1", path = "../ability" }
 chuop = { version = "0.1.0", path = "../chuop" }
 hexa-stats = { version = "0.1.0", path = "../hexa-stats" }
-jh = { version = "0.1.2", path = "../jh" }
+scroll = { version = "0.1.2", path = "../scroll" }
 starforce = { version = "0.1.0", path = "../starforce" }
 wasm-bindgen = "0.2.130"

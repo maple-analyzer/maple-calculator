@@ -1,6 +1,6 @@
 //! Interactive front end: the goal once, then the result, then edit / save the figures / restart.
 //!
-//! The form flow is `maple_tui::form`, shared with jh. Decimal questions (weights, target)
+//! The form flow is `maple_tui::form`, shared with scroll. Decimal questions (weights, target)
 //! are typed. Lists the player usually picks from the top end (level, tier) are shown
 //! highest first.
 

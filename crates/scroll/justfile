@@ -1,12 +1,12 @@
 # Interactive calculator (the release binary, built if needed)
 tui:
-    cargo run --release -p jh-tui
+    cargo run --release -p scroll-tui
 
 # Solver checks: parity with the old Python solver, closed forms, Monte Carlo
 check:
-    cargo test --release -p jh -p jh-tui
+    cargo test --release -p scroll -p scroll-tui
 
 # rustfmt + clippy
 format:
-    cargo fmt -p jh -p jh-tui
-    cargo clippy -p jh -p jh-tui --all-targets
+    cargo fmt -p scroll -p scroll-tui
+    cargo clippy -p scroll -p scroll-tui --all-targets

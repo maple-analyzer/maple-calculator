@@ -1,6 +1,6 @@
 # TUI, figures and export
 
-## Follow `../jh` and `../ability`
+## Follow `../scroll` and `../ability`
 
 The terminal code is not in this crate: the screens are `apps/chuop-tui` (`main.rs`, `tui.rs`,
 `display.rs`), built on the shared `crates/maple-tui` (`prompt.rs`, `theme.rs`, `table.rs`).
@@ -8,9 +8,9 @@ The terminal code is not in this crate: the screens are `apps/chuop-tui` (`main.
 - crossterm only, drawn by hand (`maple-tui`); `main.rs` has the panic hook that restores
   the terminal. No ratatui.
 - Same keys (j/k/arrows move, Enter/l answer, h/Left/Esc back, Ctrl+C quits), same colour
-  roles (`LABEL`, `VALUE`, `EMPHASIS`, `NOTE`), same form flow as `jh/src/tui.rs`: ask the
+  roles (`LABEL`, `VALUE`, `EMPHASIS`, `NOTE`), same form flow as `scroll/src/tui.rs`: ask the
   steps once, show the result, then 입력값 수정 / 처음부터 다시 입력 / 종료.
-- The form flow is `maple_tui::form`, shared with jh: the app gives its steps and its result
+- The form flow is `maple_tui::form`, shared with scroll: the app gives its steps and its result
   screen (plus the menu item that saves the figures).
 - Compute side (`data`, `config`, `model`, `report`) never touches the terminal; the
   display side may read it, never the reverse.
@@ -43,7 +43,7 @@ goal (user decision 2026-12-07).
 
 ## Result screen
 
-- Header: the answers, as in jh. It always has the same four rows (아이템, 필수 옵션, 스탯 효율,
+- Header: the answers, as in scroll. It always has the same four rows (아이템, 필수 옵션, 스탯 효율,
   목표 추가옵션 값); a row the goal has nothing for says `없음`, dimmed (user decision
   2026-12-08: the screen must not change shape between goals).
 - One row per source: probability and expected uses with the source's unit. A priced source

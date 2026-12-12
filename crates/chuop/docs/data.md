@@ -1,7 +1,7 @@
 # Data
 
 Every game number lives in `data/*.csv`, embedded into the binary with `include_str!` and
-split by hand (no quotes, no embedded commas), as in `../jh/src/data.rs`. The Python side
+split by hand (no quotes, no embedded commas), as in `../scroll/src/data.rs`. The Python side
 (`verify/`) reads the same files. Do not restate these numbers in code.
 
 ## `options.csv`

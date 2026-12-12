@@ -1,6 +1,6 @@
 //! Self-checks for the solver (formerly `main.py check`).
 
-use jh::solver::{
+use scroll::solver::{
     Action, Components, INNOCENT_FREE, INNOCENT_PAID, Params, SCROLL, Solution, State, WHITE_FREE, WHITE_PAID,
     evaluate_threshold, option_totals, solve_optimal,
 };

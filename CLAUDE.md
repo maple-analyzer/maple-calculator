@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-MapleStory calculators in one Cargo workspace: `crates/chuop` (추가옵션), `crates/jh`
-(주문의 흔적), `crates/ability` (어빌리티), `crates/starforce` (스타포스, website only),
+MapleStory calculators in one Cargo workspace: `crates/chuop` (추가옵션), `crates/scroll`
+(주문서: 주문의 흔적, 놀라운 긍정의 혼돈 주문서), `crates/ability` (어빌리티), `crates/starforce` (스타포스, website only),
 `crates/hexa-stats` (헥사스탯, website only). Those crates only compute. `apps/<name>-tui` is each TUI calculator's terminal program, built on the
 shared `crates/maple-tui` (colours, tables, prompts).
 The palette is written once, in `theme/mocha.css`; Rust reads it through `crates/maple-theme`.
@@ -17,7 +17,7 @@ hold its model and rules; read them before touching that crate.
 ```sh
 just test                 # every Rust test
 just format               # rustfmt, clippy, ruff
-just jh tui               # a calculator's own recipe: just <chuop|jh|ability> <recipe>
+just scroll tui           # a calculator's own recipe: just <chuop|scroll|ability> <recipe>
 just --list --list-submodules
 just demo-gif chuop       # re-record docs/demo/<app>.gif
 just wasm-check           # build crates/maple-wasm and diff its output against native
@@ -25,7 +25,7 @@ just web                  # build the website into web/dist (wasm, tsc, vite bui
 just web-check            # page text and screenshots from headless Firefox, into target/web-check
 ```
 
-Release: push a tag `<name>-v<version>` (`jh-v0.1.3`, the version in `apps/jh-tui/Cargo.toml`);
+Release: push a tag `<name>-v<version>` (`scroll-v0.1.3`, the version in `apps/scroll-tui/Cargo.toml`);
 `.github/workflows/release.yml` builds only that program into a draft release.
 Each README links its own program's releases (`releases?q=<name>`), because GitHub's single
 "Latest" badge lands on whichever program was released last.

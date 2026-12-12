@@ -33,9 +33,9 @@ for (let part = 0; part < wasm.sweep_parts(); part++) {
 }
 
 // Arguments that come from JavaScript strings, and a bad one: an error, not a trap.
-console.log(wasm.jh_dump("방어구", 200, "30%", true, true, false, 0, 0, 0, 0, 0).split("\n").slice(0, 3).join("\n"));
+console.log(wasm.scroll_dump("방어구", 200, "30%", true, true, false, 0, 0, 0, 0, 0).split("\n").slice(0, 3).join("\n"));
 try {
-  wasm.jh_dump("없는 부위", 200, "30%", true, true, false, 0, 0, 0, 0, 0);
+  wasm.scroll_dump("없는 부위", 200, "30%", true, true, false, 0, 0, 0, 0, 0);
   failed = true;
   console.log("a bad argument did not throw");
 } catch (error) {

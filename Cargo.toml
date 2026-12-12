@@ -1,8 +1,8 @@
 # One workspace for every calculator. Members keep their own versions and are released
-# separately (tags `chuop-v*`, `jh-v*`, `ability-v*`).
+# separately (tags `chuop-v*`, `scroll-v*`, `ability-v*`).
 [workspace]
 resolver = "3"
-members = ["apps/ability-tui","apps/chuop-tui", "apps/jh-tui","crates/*"]
+members = ["apps/ability-tui","apps/chuop-tui", "apps/scroll-tui","crates/*"]
 
 # Shared by every member (`edition.workspace = true`, `crossterm.workspace = true`), so a
 # version is bumped in one place.

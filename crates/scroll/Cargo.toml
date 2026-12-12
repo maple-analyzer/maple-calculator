@@ -1,5 +1,5 @@
 [package]
-name = "jh"
+name = "scroll"
 version = "0.1.2"
 edition.workspace = true
 

@@ -1,7 +1,7 @@
-// 주문의 흔적: the item form on the left, the result on the right. Every word and number of
-// the result comes from wasm (crates/maple-wasm/src/jh_page.rs).
+// 주문서 (주흔작 and 놀긍작): the item form on the left, the result on the right. Every word and
+// number of the result comes from wasm (crates/maple-wasm/src/scroll_page.rs).
 
-import { JhItem, jh_fields, type JhReport } from "../wasm/maple_wasm.js";
+import { ScrollItem, scroll_fields, type ScrollReport } from "../wasm/maple_wasm.js";
 import {
   type Answers,
   allAnswerLines,
@@ -18,13 +18,14 @@ import {
   table,
 } from "../ui.ts";
 
-/** The answers that say where the item stands, not what it is. */
-const STATE_KEYS = ["succ", "fail"];
+/** The answers that say where the item stands, not what it is: changing them does not solve
+ * the item again. */
+const STATE_KEYS = ["succ", "fail", "score"];
 
 /** The class an action is coloured by; "done" is also a page-wide class, hence the suffix. */
 const actionClass = (action: string) => (action === "done" ? "done-action" : action);
 
-function policyTable(report: JhReport, pick: (succ: number, fail: number) => void): HTMLElement {
+function policyTable(report: ScrollReport, pick: (succ: number, fail: number) => void): HTMLElement {
   // Each read copies the value out of wasm, so what the loops need is read once.
   const { policy_size: size, policy, succ: atSucc, fail: atFail } = report;
   const head = el("tr", "", [
@@ -55,7 +56,7 @@ function policyTable(report: JhReport, pick: (succ: number, fail: number) => voi
   return el("div", "scroll", [el("table", "policy", [el("thead", "", [head]), el("tbody", "", rows)], { id: "policy" })]);
 }
 
-function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: number) => void): void {
+function layOut(host: HTMLElement, report: ScrollReport, pick: (succ: number, fail: number) => void): void {
   const summary = table(
     [],
     report.summary.map((row) => ({
@@ -106,14 +107,14 @@ function layOut(host: HTMLElement, report: JhReport, pick: (succ: number, fail: 
   );
 }
 
-export function jhPage(host: HTMLElement, answers: Answers): () => void {
+export function scrollPage(host: HTMLElement, answers: Answers): () => void {
   const { form, result } = calculator(host);
-  let item: JhItem | undefined;
+  let item: ScrollItem | undefined;
   let itemKey = "";
 
   const draw = (): void =>
     keepFocus(host, () => {
-      const asked = ask(form, () => jh_fields(allAnswerLines(answers)), answers, draw);
+      const asked = ask(form, () => scroll_fields(allAnswerLines(answers)), answers, draw);
       showResult(result, (hold) => {
         // The answers that describe the item; while they stay the same it is not solved again.
         const key = answerLines(
@@ -123,13 +124,16 @@ export function jhPage(host: HTMLElement, answers: Answers): () => void {
         if (!item || key !== itemKey) {
           item?.free();
           item = undefined; // a failed solve must not leave the freed one in use
-          item = new JhItem(key);
+          item = new ScrollItem(key);
           itemKey = key;
         }
-        const report = hold(item.report(Number(answers.succ), Number(answers.fail)));
+        const report = hold(item.report(Number(answers.succ), Number(answers.fail), answers.score ?? ""));
+        // Read now: the report is given back to wasm before a cell is picked.
+        const pickScores = report.pick_scores;
         layOut(result, report, (succ, fail) => {
           answers.succ = String(succ);
           answers.fail = String(fail);
+          if (pickScores.length) answers.score = pickScores[succ];
           draw();
         });
       });

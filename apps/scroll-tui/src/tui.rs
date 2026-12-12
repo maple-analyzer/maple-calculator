@@ -7,12 +7,12 @@
 use std::io;
 
 use crate::display::{print_policy_grid, print_report};
-use jh::config::{ItemConfig, MAX_FREE_ITEMS};
-use jh::data;
-use jh::report::{SolvedItem, build_report};
-use jh::view;
 use maple_tui::form::{self, Form, Input, Screen, Step};
 use maple_tui::prompt;
+use scroll::config::{ItemConfig, MAX_FREE_ITEMS};
+use scroll::data;
+use scroll::report::{SolvedItem, build_report};
+use scroll::view;
 
 /// One answer. Each step stores the variant its options carry.
 #[derive(Debug, Clone, Copy, PartialEq)]

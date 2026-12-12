@@ -14,7 +14,7 @@ pub mod ability_page;
 pub mod chuop_page;
 pub mod field;
 pub mod hexa_page;
-pub mod jh_page;
+pub mod scroll_page;
 pub mod starforce_page;
 
 use std::fmt::Write as _;
@@ -23,19 +23,19 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 use ability::guide::{self as ability_guide, Session};
 use chuop::config::{Kind, weight_components};
-use jh::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
-use jh::report::SolvedItem;
+use scroll::config::{ItemConfig, MAX_FREE_ITEMS, kind_labels};
+use scroll::report::SolvedItem;
 
 // --- 주문의 흔적 -----------------------------------------------------------------------------
 
 /// The `&'static str` in `known` equal to `text`: a string from JavaScript cannot be stored
 /// in a config, the crate's own copy can.
 fn known_text(known: &[&'static str], text: &str, what: &str) -> Result<&'static str, String> {
-    known.iter().copied().find(|item| *item == text).ok_or_else(|| jh::view::not_among(what, text, known))
+    known.iter().copied().find(|item| *item == text).ok_or_else(|| scroll::view::not_among(what, text, known))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn jh_config(
+fn scroll_config(
     part: &str,
     level: u32,
     kind: &str,
@@ -46,35 +46,35 @@ fn jh_config(
     free_whites: usize,
     free_innocents: usize,
 ) -> Result<ItemConfig, String> {
-    let part = known_text(&jh::data::part_names(), part, jh::view::PART)?;
-    let levels = jh::data::levels(&jh::data::load_part(part));
+    let part = known_text(&scroll::data::part_names(), part, scroll::view::PART)?;
+    let levels = scroll::data::levels(&scroll::data::load_part(part));
     if !levels.contains(&level) {
-        return Err(jh::view::bad_level(level, &levels));
+        return Err(scroll::view::bad_level(level, &levels));
     }
-    let kind = known_text(&kind_labels(), kind, jh::view::KIND)?;
-    let cap = jh::data::bonus_cap_total();
+    let kind = known_text(&kind_labels(), kind, scroll::view::KIND)?;
+    let cap = scroll::data::bonus_cap_total();
     if bonus > cap {
-        return Err(jh::view::bad_bonus(bonus, cap));
+        return Err(scroll::view::bad_bonus(bonus, cap));
     }
     if free_whites > MAX_FREE_ITEMS || free_innocents > MAX_FREE_ITEMS {
-        return Err(jh::view::too_many_free_items(MAX_FREE_ITEMS));
+        return Err(scroll::view::too_many_free_items(MAX_FREE_ITEMS));
     }
     Ok(ItemConfig { part, level, kind, fever, half, ark, bonus, free_whites, free_innocents })
 }
 
-fn jh_text(item: &SolvedItem, succ: usize, fail: usize) -> Result<String, String> {
-    use jh::format::num;
+fn scroll_text(item: &SolvedItem, succ: usize, fail: usize) -> Result<String, String> {
+    use scroll::format::num;
     let n_slots = item.solution.params.n_slots;
     if succ + fail > n_slots {
         return Err(format!("{succ}성공 {fail}실패: 강화 횟수 {n_slots}회를 넘음"));
     }
-    let report = jh::report::build_report(item, (succ, fail));
+    let report = scroll::report::build_report(item, (succ, fail));
     let params = &report.params;
     let mut out = String::new();
     let cfg = &report.config;
     let _ = writeln!(
         out,
-        "jh {} Lv.{} {} fever={} half={} ark={} bonus={} free={}/{} state={succ}/{fail}",
+        "scroll {} Lv.{} {} fever={} half={} ark={} bonus={} free={}/{} state={succ}/{fail}",
         cfg.part, cfg.level, cfg.kind, cfg.fever, cfg.half, cfg.ark, cfg.bonus, cfg.free_whites, cfg.free_innocents
     );
     let _ = writeln!(
@@ -105,7 +105,7 @@ fn jh_text(item: &SolvedItem, succ: usize, fail: usize) -> Result<String, String
 /// Everything the 주문의 흔적 result screen shows for one item and state.
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
-pub fn jh_dump(
+pub fn scroll_dump(
     part: &str,
     level: u32,
     kind: &str,
@@ -118,8 +118,8 @@ pub fn jh_dump(
     succ: usize,
     fail: usize,
 ) -> Result<String, String> {
-    let config = jh_config(part, level, kind, fever, half, ark, bonus, free_whites, free_innocents)?;
-    jh_text(&SolvedItem::new(config), succ, fail)
+    let config = scroll_config(part, level, kind, fever, half, ark, bonus, free_whites, free_innocents)?;
+    scroll_text(&SolvedItem::new(config), succ, fail)
 }
 
 // --- 추가옵션 --------------------------------------------------------------------------------
@@ -271,27 +271,103 @@ pub fn ability_solve(targets: &str, grades: &str, event: bool) -> Result<usize, 
 /// How many parts `sweep` has.
 #[wasm_bindgen]
 pub fn sweep_parts() -> usize {
-    4
+    5
 }
 
-/// Dumps over a broad set of inputs, enumerated from the game data. Part 0 is 주문의 흔적,
-/// 1 추가옵션, 2 어빌리티, 3 헥사스탯. Native and wasm must return the same text.
+/// Dumps over a broad set of inputs, enumerated from the game data. Part 0 is 주흔작,
+/// 1 추가옵션, 2 어빌리티, 3 헥사스탯, 4 놀긍작. Native and wasm must return the same text.
 #[wasm_bindgen]
 pub fn sweep(part: usize) -> String {
     match part {
-        0 => sweep_jh(),
+        0 => sweep_scroll(),
         1 => sweep_chuop(),
         2 => sweep_ability(),
         3 => hexa_page::sweep(),
+        4 => sweep_chaos(),
         _ => panic!("sweep has {} parts", sweep_parts()),
     }
 }
 
-fn sweep_jh() -> String {
+/// Everything a 주문서 result screen shows, as text.
+fn scroll_report_text(report: &scroll_page::ScrollReport) -> String {
     let mut out = String::new();
-    let cap = jh::data::bonus_cap_total();
-    for part in jh::data::part_names() {
-        for level in jh::data::levels(&jh::data::load_part(part)) {
+    for row in &report.header {
+        let _ = writeln!(out, "{}: {}", row.label, row.value);
+    }
+    let _ = writeln!(out, "{}", report.summary_title);
+    for row in &report.summary {
+        let _ = writeln!(out, "{} = {}{}", row.label, row.value, if row.emphasis { " *" } else { "" });
+    }
+    let _ = writeln!(out, "{}{}", report.options_title, report.complete);
+    for row in &report.options {
+        let _ = writeln!(out, "option {} {} {} {} {}", row.action, row.label, row.total, row.versus, row.available);
+    }
+    let _ = writeln!(out, "{}", report.policy_title);
+    for row in report.policy.chunks(report.policy_size) {
+        let cells: Vec<String> = row.iter().map(|cell| format!("{}:{}", cell.action, cell.text)).collect();
+        let _ = writeln!(out, "policy {}", cells.join(" "));
+    }
+    for row in &report.legend {
+        let _ = writeln!(out, "legend {} {} {}", row.action, row.mark, row.meaning);
+    }
+    let _ = writeln!(out, "note {}", report.note);
+    out
+}
+
+fn sweep_chaos() -> String {
+    let mut out = String::new();
+    for part in scroll::data::part_names().into_iter().filter(|part| scroll::data::load_part(part).chaos) {
+        let n_slots = scroll::data::load_part(part).n_slots;
+        // (weights as typed, target)
+        for (weights, target) in [
+            ("str=1 attack=3", "60"),
+            ("str=1 attack=3", "100"),
+            ("str=1 dex=0.1 attack=4", "90.5"),
+            ("int=1 magic=3.5", "75"),
+            ("str=1 attack=3", "500"),
+            ("", "50"),
+        ] {
+            for (half, ark, whites, innocents) in [(false, false, 0, 0), (true, true, 2, 1)] {
+                let mut answers = format!(
+                    "method=chaos\npart={part}\nhalf={half}\nark={ark}\ntrace_price=1,234\n\
+                     free_whites={whites}\nfree_innocents={innocents}\ntarget={target}\n"
+                );
+                for weight in weights.split_whitespace() {
+                    answers.push_str(weight);
+                    answers.push('\n');
+                }
+                let _ = writeln!(
+                    out,
+                    "chaos {part} {weights} target={target} half={half} ark={ark} free={whites}/{innocents}"
+                );
+                let item = match scroll_page::ScrollItem::new(&answers) {
+                    Ok(item) => item,
+                    Err(error) => {
+                        let _ = writeln!(out, "error {error}");
+                        continue;
+                    }
+                };
+                for (succ, fail, score) in
+                    [(0, 0, "0"), (1, 1, "7"), (n_slots / 2, 1, "12.5"), (n_slots - 1, 1, "30"), (2, 0, "99")]
+                {
+                    match item.report(succ, fail, score) {
+                        Ok(report) => out.push_str(&scroll_report_text(&report)),
+                        Err(error) => {
+                            let _ = writeln!(out, "state error {error}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn sweep_scroll() -> String {
+    let mut out = String::new();
+    let cap = scroll::data::bonus_cap_total();
+    for part in scroll::data::part_names() {
+        for level in scroll::data::levels(&scroll::data::load_part(part)) {
             for kind in kind_labels() {
                 // (fever, half, ark, bonus, free whites, free innocents)
                 for (fever, half, ark, bonus, whites, innocents) in [
@@ -300,12 +376,12 @@ fn sweep_jh() -> String {
                     (true, false, true, cap / 2, 2, 1),
                     (false, true, true, 1, 0, 3),
                 ] {
-                    let config = jh_config(part, level, kind, fever, half, ark, bonus, whites, innocents)
+                    let config = scroll_config(part, level, kind, fever, half, ark, bonus, whites, innocents)
                         .expect("enumerated from the data");
                     let item = SolvedItem::new(config);
                     let n_slots = item.solution.params.n_slots;
                     for (succ, fail) in [(0, 0), (1, 1), (n_slots / 2, n_slots - n_slots / 2), (n_slots - 1, 0)] {
-                        out.push_str(&jh_text(&item, succ, fail).expect("a state inside the slots"));
+                        out.push_str(&scroll_text(&item, succ, fail).expect("a state inside the slots"));
                     }
                 }
             }

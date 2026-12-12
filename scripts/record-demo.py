@@ -74,7 +74,7 @@ class Demo:
 DEMOS = {
     # Every question answered with its first option. The result screen for 방어구 is 46 rows,
     # 72 cells wide.
-    "jh": Demo("jh-optimizer", 74, 47, 1.2, [("\r", 0.7)] * 12, 12),
+    "scroll": Demo("scroll-optimizer", 74, 47, 1.2, [("\r", 0.7)] * 12, 12),
     # The advice table is 115 cells wide, the first one 36 rows.
     "ability": Demo(
         "ability-guide",

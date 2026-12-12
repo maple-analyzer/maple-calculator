@@ -1,7 +1,7 @@
-# Each calculator keeps its own recipes: `just jh tui`, `just chuop check`, `just ability verify`.
+# Each calculator keeps its own recipes: `just scroll tui`, `just chuop check`, `just ability verify`.
 # `just --list --list-submodules` shows them all. They run inside that calculator's folder.
 mod chuop 'crates/chuop'
-mod jh 'crates/jh'
+mod scroll 'crates/scroll'
 mod ability 'crates/ability'
 
 # Every Rust test in the workspace
@@ -15,7 +15,7 @@ format:
     ruff check --fix .
     ruff format .
 
-# Re-record docs/demo/<app>.gif (app: jh, ability or chuop). Needs agg and
+# Re-record docs/demo/<app>.gif (app: scroll, ability or chuop). Needs agg and
 # assets/fonts/D2Coding*.ttf, both local only.
 demo-gif app:
     cargo build --release -p {{app}}-tui
