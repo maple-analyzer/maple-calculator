@@ -78,15 +78,15 @@ pub fn session_view(session: &Session) -> SetupView {
     }
 }
 
-/// One cell per line: the locked target in its grade colour, or a dim dot.
-/// A target's name in its grade colour.
-fn target_cell(session: &Session, t: usize) -> Cell {
-    Cell::new(session.names[t].clone(), grade_style(session.goal.grades[t]))
+/// A target's name in the colour of the grade it can show at.
+fn target_cell(session: &Session, t: usize, grade: &str) -> Cell {
+    Cell::new(session.names[t].clone(), grade_style(grade))
 }
 
+/// The locked target of `line`, or a dim dot.
 fn board_cell(session: &Session, s: &State, line: usize) -> Cell {
     match s.on_line(line) {
-        Some(t) => target_cell(session, t),
+        Some(t) => target_cell(session, t, session.grade_on(line, t)),
         None => Cell::new(EMPTY_LINE, NOTE),
     }
 }
@@ -115,7 +115,7 @@ pub fn progress_box(session: &Session, marks: &[(usize, Mark)], title: &str) -> 
                 _ => Cell::new(line.to_string(), LABEL),
             };
             let value = match mark {
-                Mark::Target(t) => target_cell(session, t),
+                Mark::Target(t) => target_cell(session, t, session.grade_on(line, t)),
                 Mark::Nothing(text) => Cell::new(text, Style::plain(SUBTEXT0)),
                 Mark::Asking => Cell::new("?", Style::bold(MAUVE)),
                 Mark::Pending => Cell::new(EMPTY_LINE, NOTE),
@@ -169,7 +169,7 @@ pub fn single_hit_table(session: &Session, s: &State) -> Vec<String> {
         .map(|row| {
             vec![
                 Cell::new(row.line, LABEL),
-                target_cell(session, row.target),
+                target_cell(session, row.target, row.grade),
                 Cell::new(row.chance, NUMBER),
                 Cell::new(row.advice, advice_style(row.kind)),
                 Cell::new(row.cost, NUMBER),

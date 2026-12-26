@@ -184,6 +184,8 @@ pub struct AbilityTarget {
 pub struct AbilityHit {
     pub line: String,
     pub target: usize,
+    /// The grade's key the name is coloured by.
+    pub grade: String,
     pub chance: String,
     pub advice: String,
     /// "complete", "take" or "skip".
@@ -235,6 +237,8 @@ pub struct AbilityLockChoice {
     pub badge: String,
     /// Per line: the target position locked there, or -1.
     pub targets: Vec<i32>,
+    /// Per line: the grade's key that target is coloured by, "" where none is locked.
+    pub grades: Vec<String>,
     pub cost_label: String,
     pub cost: String,
     pub resets_label: String,
@@ -276,8 +280,8 @@ impl AbilityGuide {
         if self.session.problem.states.contains(&state) { Ok(state) } else { Err(bad()) }
     }
 
-    fn target_label(&self, target: usize) -> String {
-        view::target_label(&self.session.names[target], self.session.goal.grades[target])
+    fn target_label(&self, line: usize, target: usize) -> String {
+        view::target_label(&self.session.names[target], self.session.grade_on(line, target))
     }
 
     /// A question about one line: `none` (the empty answer) first, then each target that can
@@ -288,7 +292,8 @@ impl AbilityGuide {
         let none = Choice::new(none.to_string(), String::new());
         let targets = self.session.fitting(line, |_| true);
         let target = |t: usize| {
-            Choice::new(self.target_label(t), t.to_string()).open_when(open(t)).toned(self.session.goal.grades[t])
+            let grade = self.session.grade_on(line, t);
+            Choice::new(self.target_label(line, t), t.to_string()).open_when(open(t)).toned(grade)
         };
         Field::list(key, question, once(none).chain(targets.into_iter().map(target)))
     }
@@ -452,6 +457,7 @@ impl AbilityGuide {
             .map(|row| AbilityHit {
                 line: row.line,
                 target: row.target,
+                grade: row.grade.into(),
                 chance: row.chance,
                 advice: row.advice,
                 kind: match row.kind {
@@ -506,6 +512,10 @@ impl AbilityGuide {
                     state: state_text(&choice.lock),
                     badge: if choice.best { view::RECOMMENDED.into() } else { String::new() },
                     targets: lines.iter().map(|&line| choice.lock.on_line(line).map_or(-1, |t| t as i32)).collect(),
+                    grades: lines
+                        .iter()
+                        .map(|&line| choice.lock.on_line(line).map_or("", |t| session.grade_on(line, t)).into())
+                        .collect(),
                     cost_label: view::CHOICE_COST.into(),
                     cost: self.cost_texts(mean).join(view::COST_JOIN),
                     resets_label: view::CHOICE_RESETS.into(),

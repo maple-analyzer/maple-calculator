@@ -2,7 +2,7 @@
 //! targets, what the next reset can show, and every lock choice ranked. Computes nothing
 //! new; formats nothing.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::chart::Chart;
 use crate::config::{ABILITY_GRADE, MESO_VALUE, TARGET_GRADES, TARGET_OPTIONS, per_target_reset_type};
@@ -140,16 +140,34 @@ impl Session {
         options.into_iter().map(|lock| Choice { best: &lock == best, lock }).collect()
     }
 
-    /// Outcomes of one reset from `s` that show exactly one new target, likeliest first.
+    /// `shown` without the new hits no board can be completed with: locked alone, such a hit
+    /// leaves some other target without a line, so showing it is as good as not showing it.
+    /// The screens' reading only; the solver keeps every outcome.
+    fn useful(&self, s: &State, shown: &State) -> State {
+        let kept = |h: &&Hit| s.hits().contains(h) || self.problem.completable(&State::new([**h]));
+        State::new(shown.hits().iter().filter(kept).copied())
+    }
+
+    /// Outcomes of one reset from `s` that show exactly one new useful target, likeliest
+    /// first. Outcomes that differ only in useless hits are one row.
     pub fn single_hits(&self, s: &State) -> Vec<SingleHit> {
-        let mut out: Vec<SingleHit> = self.problem.shown[s]
-            .iter()
-            .filter_map(|(shown, p)| {
-                let new = shown.minus(s);
-                let &[hit] = new.hits() else { return None };
+        // hit -> (P, the likeliest outcome behind it and its P)
+        let mut rows: BTreeMap<Hit, (f64, f64, &State)> = BTreeMap::new();
+        for (shown, p) in &self.problem.shown[s] {
+            let new = self.useful(s, shown).minus(s);
+            let &[hit] = new.hits() else { continue };
+            let row = rows.entry(hit).or_insert((0.0, *p, shown));
+            row.0 += p;
+            if *p > row.1 {
+                (row.1, row.2) = (*p, shown);
+            }
+        }
+        let mut out: Vec<SingleHit> = rows
+            .into_iter()
+            .map(|(hit, (p, _, shown))| {
                 let completes = self.problem.terminal(shown);
                 let best = if completes { shown.clone() } else { self.solution.policy[s][shown].clone() };
-                Some(SingleHit { hit, p: *p, completes, best })
+                SingleHit { hit, p, completes, best }
             })
             .collect();
         out.sort_by(|a, b| b.p.total_cmp(&a.p).then_with(|| a.hit.cmp(&b.hit)));
@@ -163,12 +181,12 @@ impl Session {
         Some((*p, self.solution.policy[s][s].clone()))
     }
 
-    /// P(one reset from `s` shows two or more new targets without completing the board):
+    /// P(one reset from `s` shows two or more new useful targets without completing the board):
     /// the outcomes only "결과 입력" lists.
     pub fn multi_hit_mass(&self, s: &State) -> f64 {
         self.problem.shown[s]
             .iter()
-            .filter(|(shown, _)| shown.minus(s).len() >= 2 && !self.problem.terminal(shown))
+            .filter(|(shown, _)| self.useful(s, shown).minus(s).len() >= 2 && !self.problem.terminal(shown))
             .map(|(_, p)| p)
             .sum()
     }
@@ -180,6 +198,19 @@ impl Session {
 
     pub fn mean(&self, s: &State) -> &[f64] {
         &self.solution.remaining[s]
+    }
+
+    /// The grade target position `t` is written in on `line`: the lowest one that counts for
+    /// it and can show there, so a `unique` target on a line that only rolls higher reads as
+    /// that higher grade.
+    pub fn grade_on(&self, line: usize, t: usize) -> &'static str {
+        let chart = self.chart();
+        let option = self.goal.targets[t];
+        let shows = |grade: &&str| {
+            let g = chart.grade_index(grade);
+            chart.line_grade[&line][g] * chart.option[option][g] * self.problem.counts[&line][t][g] > 0.0
+        };
+        TARGET_GRADES.into_iter().rev().find(shows).unwrap_or(self.goal.grades[t])
     }
 
     /// Target positions that can show on `line` at a grade that counts, among `allowed`.

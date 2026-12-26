@@ -247,11 +247,13 @@ pub enum Advice {
     Skip,
 }
 
-/// One outcome that shows exactly one new target, and what the optimal policy does with it.
+/// One row of outcomes that show exactly one new useful target, and what the optimal policy does with it.
 pub struct HitRow {
     pub line: String,
     /// Target position, for its name and grade colour.
     pub target: usize,
+    /// The grade the name is coloured by (`Session::grade_on`).
+    pub grade: &'static str,
     pub chance: String,
     /// "2·3번 잠금", "3번만 잠금", "모두 풀기", "완성".
     pub advice: String,
@@ -275,6 +277,7 @@ fn hit_row(session: &Session, s: &State, hit: SingleHit) -> HitRow {
     HitRow {
         line: format!("{line}번 줄"),
         target,
+        grade: session.grade_on(line, target),
         chance: percent(hit.p),
         advice,
         kind,
@@ -283,7 +286,7 @@ fn hit_row(session: &Session, s: &State, hit: SingleHit) -> HitRow {
     }
 }
 
-/// Every outcome that shows one new target, likeliest first.
+/// Every row of `Session::single_hits`, likeliest first.
 pub fn single_hits(session: &Session, s: &State) -> Vec<HitRow> {
     session.single_hits(s).into_iter().map(|hit| hit_row(session, s, hit)).collect()
 }

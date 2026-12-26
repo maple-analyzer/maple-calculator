@@ -89,8 +89,8 @@ export function abilityPage(host: HTMLElement, answers: Answers): () => void {
     drawBoard();
   };
 
-  const targetCell = (targets: Target[], target: number) =>
-    el("td", `${targets[target].grade} wrap`, [targets[target].name]);
+  const targetCell = (targets: Target[], target: number, grade: string) =>
+    el("td", `${grade} wrap`, [targets[target].name]);
 
   const drawBoard = (): void => {
     answers[LOCKS] = boardText(locks);
@@ -175,7 +175,7 @@ export function abilityPage(host: HTMLElement, answers: Answers): () => void {
       const apply = () => (hit.kind === "complete" ? complete() : moveTo(hit.state));
       return el("tr", "", [
         el("td", "label", [hit.line]),
-        targetCell(targets, hit.target),
+        targetCell(targets, hit.target, hit.grade),
         el("td", "right", [hit.chance]),
         el("td", "", [actionButton(hit.advice, `action ${hit.kind}`, apply)]),
         el("td", "right", [hit.cost]),
@@ -210,11 +210,12 @@ export function abilityPage(host: HTMLElement, answers: Answers): () => void {
               "choices",
               outcome.choices.map((choice) => {
                 const kept = choice.targets; // each read copies the list out of wasm
+                const grades = choice.grades;
                 const rows = lines.flatMap((line, index) => {
                   const target = kept[index];
                   return [
                     el("span", "", [String(line)]),
-                    target < 0 ? el("span", "dim", [emptyLine]) : el("span", targets[target].grade, [targets[target].name]),
+                    target < 0 ? el("span", "dim", [emptyLine]) : el("span", grades[index], [targets[target].name]),
                   ];
                 });
                 const card = el("button", choice.badge ? "choice best" : "choice", [

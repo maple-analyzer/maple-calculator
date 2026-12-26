@@ -165,7 +165,11 @@ and tells the player little.
 
 The lock guide (TUI, [tui.md](tui.md)) shows, per state, the policy's pick after the
 no-hit outcome and after every single new hit, with the remaining mean per currency; and
-every choice after a multi-hit outcome with its remaining mean and reset count. When even the no-hit
+every choice after a multi-hit outcome with its remaining mean and reset count. A new hit no
+board can be completed with (locked alone, it leaves some target without a line) is shown as
+no hit: outcomes differing only in such hits are one row (`Session::single_hits`, user
+decision, 2026-12-27). The model itself keeps them. A target is coloured by the lowest
+counting grade its line can show (`Session::grade_on`). When even the no-hit
 outcome releases a lock, the state is not worth holding and the TUI says so.
 
 ## Fixed-order plans

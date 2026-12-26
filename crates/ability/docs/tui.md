@@ -45,7 +45,7 @@ Follow `../scroll` (the scroll-trace calculator):
   비용" (user decision 2026-12-04). Remaining
   expected spend per currency, expected resets; no standard deviation (user decision
   2026-12-04, [strategy.md](strategy.md#remaining-spend)).
-- "이번에 뜨면" table: each single new hit (target × free line); the no-hit outcome is left out, since the
+- "이번에 뜨면" table: each single new useful hit (target × free line, [strategy.md](strategy.md)); the no-hit outcome is left out, since the
   game's auto-reset skips it (user decision 2026-12-04). Per row the policy's advice
   as the lines left locked ("2·3번 잠금", "3번만 잠금", "모두 풀기"; user decision 2026-12-04) and the remaining cost after following it. Outcomes
   with two or more new hits are rare; they are shown only after "결과 입력", where the

@@ -257,7 +257,7 @@ fn ask_state(session: &Session, current: Option<&State>, mut message: Option<Str
         print_lines(progress_box(session, &marks, view::LOCKS_TITLE));
 
         let line = lines[picks.len()];
-        let options = target_options(session, NOT_LOCKED, session.fitting(line, |t| !picks.contains(&Some(t))));
+        let options = target_options(session, line, NOT_LOCKED, session.fitting(line, |t| !picks.contains(&Some(t))));
         let earlier = memory[picks.len()].unwrap_or_else(|| current.and_then(|s| s.on_line(line)));
         let default = options.iter().position(|(_, t)| *t == earlier).unwrap_or(0);
         match prompt::select(&view::locked_question(line), &options, default, true, true)? {
@@ -284,9 +284,9 @@ fn answer_mark(answer: Option<Option<usize>>, asking: bool, nothing: &'static st
 }
 
 /// `none` first, then each target as `name · grade` with the dots aligned.
-fn target_options(session: &Session, none: &str, targets: Vec<usize>) -> Vec<(String, Option<usize>)> {
+fn target_options(session: &Session, line: usize, none: &str, targets: Vec<usize>) -> Vec<(String, Option<usize>)> {
     let rows: Vec<(String, Option<String>)> =
-        targets.iter().map(|&t| (session.names[t].clone(), Some(grade_text(session.goal.grades[t])))).collect();
+        targets.iter().map(|&t| (session.names[t].clone(), Some(grade_text(session.grade_on(line, t))))).collect();
     let mut options = vec![(none.to_string(), None)];
     options.extend(dotted(&rows).into_iter().zip(targets.into_iter().map(Some)));
     options
@@ -344,7 +344,7 @@ fn ask_outcome(session: &Session, s: &State) -> io::Result<Step> {
             print_lines(progress_box(session, &marks, view::OUTCOME_TITLE));
             let line = free[picks.len()];
             let fitting = session.fitting(line, |t| !s.has_target(t) && !picks.contains(&Some(t)));
-            let options = target_options(session, &view::not_shown_choice(session), fitting);
+            let options = target_options(session, line, &view::not_shown_choice(session), fitting);
             let default = memory[picks.len()].and_then(|m| options.iter().position(|(_, t)| *t == m)).unwrap_or(0);
             match prompt::select(&view::shown_question(line), &options, default, true, true)? {
                 Answer::Value(t) => {
